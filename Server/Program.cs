@@ -233,6 +233,8 @@ static class Hosting
         app.Lifetime.ApplicationStarted.Register(() => ready?.Invoke(catalog, hub, pin));
         int result = 0;
         var lifetime = app.Lifetime;
+        if (service)
+            lifetime.ApplicationStarted.Register(() => _ = ServiceFingerprint.Local.Serve(pin, lifetime.ApplicationStopping));
         if (!testRun && !args.Contains("--local"))
             lifetime.ApplicationStarted.Register(() => _ = LanDiscovery.Advertise(pin, lifetime.ApplicationStopping));
         if (watchUpdates)

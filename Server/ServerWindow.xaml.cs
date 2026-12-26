@@ -72,7 +72,7 @@ public partial class ServerWindow : Window
                     ReconnectService.IsEnabled = false;
                     ServiceProgress.Text = "Verbindung wird geprüft …";
                 }
-                var result = await ServiceStatus.CheckAsync(Origin, ServiceStatus.Data, manualPin);
+                var result = await ServiceStatus.CheckAsync(Origin, ServiceStatus.Data, manualPin, ServiceFingerprint.Local);
                 if (!IsVisible || run != null) return;
                 if (result.Fingerprint is string fingerprint)
                 {

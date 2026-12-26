@@ -10,6 +10,47 @@ using Microsoft.Web.WebView2.Core;
 
 static class WindowChecks
 {
+    static async Task BlockedFingerprint(Uri origin, string root, string pin)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(root, "blocked")).FullName;
+        var file = new FileInfo(Path.Combine(folder, "Fingerprint.txt"));
+        File.WriteAllText(file.FullName, pin);
+        using var session = WindowsIdentity.GetCurrent();
+        var original = file.GetAccessControl();
+        var restricted = file.GetAccessControl();
+        restricted.AddAccessRule(new FileSystemAccessRule(session.User!, FileSystemRights.ReadData, AccessControlType.Deny));
+        var name = "LANlib.Test." + Guid.NewGuid().ToString("N");
+        var channel = new ServiceFingerprint(name, session.User!);
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var service = channel.Serve(pin, stop.Token);
+        try
+        {
+            file.SetAccessControl(restricted);
+            var denied = await ServiceStatus.CheckAsync(origin, folder);
+            if (!denied.AllowManual || !denied.Message.Contains("Lesezugriff")) throw new Exception("Testdatei nicht gesperrt");
+            Console.WriteLine("OK  Windows verweigert den Lesezugriff auf die Testdatei");
+            var wrongOwner = new ServiceFingerprint(name, new SecurityIdentifier(WellKnownSidType.LocalServiceSid, null));
+            if (await wrongOwner.ReadAsync(stop.Token) != null) throw new Exception("Falsches Dienstkonto akzeptiert");
+            Console.WriteLine("OK  Gleichnamiger Kanal mit falschem Windows-Eigentümer abgewiesen");
+            for (int i = 0; i < 3; i++)
+                if ((await ServiceStatus.CheckAsync(origin, folder, channel: channel)).Fingerprint != pin)
+                    throw new Exception("Kein authentifizierter Fingerabdruck über den Dienstkanal");
+            Console.WriteLine("OK  Automatische Verbindung zur Anmeldeseite trotz gesperrter Datei");
+            var stale = new ServiceFingerprint(name + ".stale", session.User!);
+            service = Task.WhenAll(service, stale.Serve(new string('0', 64), stop.Token));
+            var mismatch = await ServiceStatus.CheckAsync(origin, folder, pin, stale);
+            if (mismatch.Fingerprint != null || mismatch.AllowManual || !mismatch.Message.Contains("Zertifikat"))
+                throw new Exception("Abweichender Dienstfingerabdruck wurde übergangen");
+            Console.WriteLine("OK  Abweichendes Zertifikat trotz manueller Eingabe abgewiesen");
+        }
+        finally
+        {
+            file.SetAccessControl(original);
+            stop.Cancel();
+            await service.WaitAsync(TimeSpan.FromSeconds(4));
+        }
+    }
+
     static async Task Wait(Func<Task<bool>> condition, string name)
     {
         for (int i = 0; i < 120; i++)
@@ -40,6 +81,7 @@ static class WindowChecks
         {
             var (catalog, pin) = await started.Task.WaitAsync(TimeSpan.FromSeconds(20));
             var origin = new Uri(Package.Read<string>(Path.Combine(root, "endpoint.json")));
+            await BlockedFingerprint(origin, root, pin);
             var pins = Directory.CreateDirectory(Path.Combine(root, "service")).FullName;
             var publicFile = Path.Combine(pins, "Fingerprint.txt");
             if (await ServiceStatus.CheckAsync(origin, pins) is not { Fingerprint: null, AllowManual: true } ||
