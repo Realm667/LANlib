@@ -96,7 +96,11 @@ th{font-size:14px}
  <label><input id="enabled" type="checkbox">P2P im LAN</label>
  <div class="row"><label>Serverlimit (MB/s) <input id="limit" type="number" min="0" max="10000" required></label>
  <button id="save">Übernehmen</button></div>
- <div class="row push"><label><input id="lancade" type="checkbox" checked>LANcade automatisch von GitHub laden</label><small id="lancadeInfo"></small></div>
+ <div class="row push">
+  <label><input id="lancade" type="checkbox" disabled>LANcade automatisch von GitHub laden</label>
+  <button id="saveLancade" disabled>Speichern</button>
+  <small id="lancadeInfo" role="status"></small>
+ </div>
 </section>
 <section id="imports" hidden><div class="row"><strong class="accent" id="importTitle">Paketimport</strong></div><div id="importRows"></div></section>
 <div class="columns">
@@ -155,6 +159,7 @@ const node=(tag,text)=>{const el=document.createElement(tag);if(text!=null)el.te
 const size=n=>n>=2**30?(n/2**30).toLocaleString('de',{maximumFractionDigits:2})+' GB':
  n>=2**20?(n/2**20).toLocaleString('de',{maximumFractionDigits:1})+' MB':Math.ceil(n/1024)+' KB';
 let data,menuId,editing,dirty=false,serial=0;
+let lancadeDirty=false,lancadeSaving=false;
 function tell(msg){$('notice').textContent=msg}
 async function request(path,body){
  const opts={cache:'no-store'};
@@ -247,7 +252,7 @@ function showUpdate(status){
 }
 $('checkUpdate').onclick=async()=>{
  if(requestingUpdate||data?.update?.busy)return;
- if(dirty){tell('Bitte erst die geänderten Einstellungen übernehmen.');return}
+ if(dirty||lancadeDirty||lancadeSaving){tell('Bitte erst die geänderten Einstellungen speichern.');return}
  requestingUpdate=true;
  showUpdate({busy:true,message:'Suche nach Updates …'});
  try{
@@ -268,7 +273,7 @@ async function refresh(){
   $('state').textContent=data.message;$('traffic').textContent=size(data.network.saved)+' über P2P';
   $('logout').hidden=data.desktop;$('local').hidden=$('stop').hidden=!data.desktop;$('clientLink').hidden=!data.client;
   if(!dirty){$('limit').value=data.network.policy.serverLimit;$('enabled').checked=data.network.policy.enabled}
-  $('lancade').checked=data.lancade.enabled;$('lancadeInfo').textContent=data.lancade.enabled?data.lancade.message:'';
+  if(!lancadeDirty&&!lancadeSaving)renderLancade();
   $('errors').hidden=!data.errors.length;$('errors').textContent=data.errors.join(' · ');
   const changed=JSON.stringify(previous?.network.clients)!==JSON.stringify(data.network.clients);
   if(changed||JSON.stringify(previous?.profiles)!==JSON.stringify(data.profiles))clients();
@@ -287,10 +292,36 @@ $('save').onclick=async()=>{
  if(!$('limit').reportValidity())return;
  if(await send('/policy',{enabled:$('enabled').checked,serverLimit:Number($('limit').value)},'Einstellungen gespeichert.'))dirty=false
 };
-$('lancade').onchange=async()=>{
- $('lancade').disabled=true;
- if(!await send('/lancade',{enabled:$('lancade').checked},'LANcade-Einstellung gespeichert.'))await refresh();
- $('lancade').disabled=false
+function renderLancade(message='',failed=false){
+ const box=$('lancade'),save=$('saveLancade'),info=$('lancadeInfo');
+ if(!lancadeDirty&&!lancadeSaving)box.checked=data.lancade.enabled;
+ box.disabled=lancadeSaving;
+ save.disabled=lancadeSaving||!lancadeDirty;
+ save.classList.toggle('primary',lancadeDirty);
+ info.classList.toggle('warn',failed);
+ info.textContent=message||(lancadeDirty?'Noch nicht gespeichert':data.lancade.enabled?data.lancade.message||'Aktiv':'Deaktiviert')
+}
+$('lancade').onchange=()=>{
+ lancadeDirty=$('lancade').checked!==data.lancade.enabled;
+ renderLancade()
+};
+$('saveLancade').onclick=async()=>{
+ if(!lancadeDirty||lancadeSaving)return;
+ const enabled=$('lancade').checked;
+ lancadeSaving=true;
+ renderLancade('Speichern …');
+ try{
+  const saved=await (await request('/lancade',{enabled})).json();
+  if(saved.enabled!==enabled)throw Error('Einstellung nicht übernommen. Bitte erneut speichern.');
+  ++serial;
+  data.lancade=saved;
+  lancadeDirty=lancadeSaving=false;
+  renderLancade('Gespeichert');
+  tell('LANcade-Import '+(enabled?'aktiviert.':'deaktiviert.'))
+ }catch(e){
+  lancadeSaving=false;
+  renderLancade(e.message,true)
+ }
 };
 $('copyUrl').onclick=async()=>{
  const url='https://'+data.host+':'+location.port+'/';

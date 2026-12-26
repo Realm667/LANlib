@@ -42,6 +42,15 @@
     <Image Source="Server.ico" Width="64" Height="64" Margin="0,0,0,10"/>
     <TextBlock FontFamily="./Assets/#Barlow Condensed ExtraBold" FontWeight="ExtraBold" FontSize="40" HorizontalAlignment="Center"><TextBlock.LayoutTransform><SkewTransform AngleX="-10"/></TextBlock.LayoutTransform><Run Foreground="#5BF4EA">LAN</Run>lib <Run Foreground="#FF77C9">Server</Run></TextBlock>
     <TextBlock Name="State" Text="Dienst wird geprüft …" Foreground="#BFC2E5" Margin="0,16" TextWrapping="Wrap" TextAlignment="Center"/>
+    <StackPanel Name="ServiceActions" Visibility="Collapsed" Margin="0,0,0,14">
+     <TextBox Name="ManualPin" Visibility="Collapsed" MaxLength="64" Width="560" FontFamily="Consolas" FontSize="13"
+              Margin="0,0,0,10" ToolTip="SHA-256 aus der Fingerprint.txt des Dienstes" AutomationProperties.Name="SHA-256 des Dienstes"/>
+     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+      <Button Name="ReconnectService" Click="RetryService" Content="Erneut verbinden" Background="#5BF4EA" Foreground="#101026"/>
+      <Button Content="Webadresse kopieren" Click="CopyUrl" Margin="10,0,0,0"/>
+     </StackPanel>
+     <TextBlock Name="ServiceProgress" Foreground="#BFC2E5" FontSize="13" TextAlignment="Center" Margin="0,8,0,0"/>
+    </StackPanel>
     <Button Name="CheckUpdates" Content="Nach Updates suchen" HorizontalAlignment="Center"
             ToolTip="Neue Serverversionen werden direkt installiert."/>
     <TextBlock Name="UpdateFeedback" Visibility="Collapsed" Foreground="#5BF4EA" Margin="0,10,0,0" TextWrapping="Wrap" TextAlignment="Center"/>

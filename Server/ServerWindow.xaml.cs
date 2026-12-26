@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Threading;
@@ -16,6 +15,8 @@ public partial class ServerWindow : Window
     Catalog? catalog;
     NetworkHub? hub;
     bool checking, closing, managed, online;
+    int attempts;
+    string? manualPin;
     string? pin, key;
     ServerView? view;
     readonly UpdateCheck updates = new();
@@ -48,6 +49,13 @@ public partial class ServerWindow : Window
         Closed += (_, _) => { timer.Stop(); CloseView(); };
     }
 
+    async void RetryService(object sender, RoutedEventArgs args)
+    {
+        if (checking) return;
+        if (ManualPin.IsVisible) manualPin = ManualPin.Text.Trim();
+        await DetectService();
+    }
+
     async Task DetectService()
     {
         if (checking || run != null) return;
@@ -59,27 +67,40 @@ public partial class ServerWindow : Window
             managed = service != null;
             if (service?.Running == true)
             {
-                try
+                if (!online)
                 {
-                    using var client = new TcpClient();
-                    await client.ConnectAsync("127.0.0.1", 8743).WaitAsync(TimeSpan.FromSeconds(1));
-                    var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-                        "LANlib", "Server", "Fingerprint.txt");
-                    var fingerprint = File.ReadAllText(file).Trim();
-                    if (fingerprint.Length != 64) throw new IOException();
-                    if (IsVisible && (!online || pin != fingerprint)) Connected(fingerprint);
+                    ReconnectService.IsEnabled = false;
+                    ServiceProgress.Text = "Verbindung wird geprüft …";
+                }
+                var result = await ServiceStatus.CheckAsync(Origin, ServiceStatus.Data, manualPin);
+                if (!IsVisible || run != null) return;
+                if (result.Fingerprint is string fingerprint)
+                {
+                    attempts = 0;
+                    ServiceActions.Visibility = Visibility.Collapsed;
+                    if (!online || pin != fingerprint) Connected(fingerprint);
                     return;
                 }
-                catch (Exception ex) when (ex is SocketException or TimeoutException or IOException or UnauthorizedAccessException)
-                {
-                    service = new("Dienst läuft. Warte auf den Server und seinen Zertifikat-Fingerabdruck …");
-                }
+                // A short interruption must not discard an open editor.
+                if (++attempts < 3 && online) return;
+                ServiceActions.Visibility = Visibility.Visible;
+                ManualPin.Visibility = result.AllowManual ? Visibility.Visible : Visibility.Collapsed;
+                ReconnectService.Content = result.AllowManual ? "Fingerabdruck prüfen" : "Erneut verbinden";
+                ServiceProgress.Text = $"Versuch {attempts} · {DateTime.Now:HH:mm:ss} · Automatische Wiederholung aktiv";
+                service = new(result.Message);
+            }
+            else
+            {
+                attempts = 0;
+                manualPin = null;
+                ManualPin.Clear();
+                ServiceActions.Visibility = Visibility.Collapsed;
             }
             if (online) Disconnected();
             Controls();
             State.Text = service?.Label ?? "Paketordner auswählen und den Server starten.";
         }
-        finally { checking = false; }
+        finally { checking = false; ReconnectService.IsEnabled = true; }
     }
 
     void Controls()

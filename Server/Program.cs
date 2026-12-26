@@ -84,8 +84,8 @@ static class Hosting
         Directory.CreateDirectory(data);
         using var certificate = Identity.Load(data);
         var pin = certificate.GetCertHashString(HashAlgorithmName.SHA256);
-        File.WriteAllText(Path.Combine(data, "Fingerprint.txt"), pin);
-        if (service) ServiceStatus.ShareFingerprint(data);
+        if (service) ServiceStatus.PublishFingerprint(data, pin);
+        else File.WriteAllText(Path.Combine(data, "Fingerprint.txt"), pin);
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             Args = [], ContentRootPath = AppContext.BaseDirectory
@@ -164,8 +164,22 @@ static class Hosting
         admin.MapPost("/policy", IResult (Policy policy) => hub.Change(policy) ? Results.Ok() : Results.BadRequest());
         admin.MapPost("/lancade", IResult (LancadeSetting setting) =>
         {
-            try { catalog.EnableLancade(setting.Enabled); return Results.Ok(); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Results.BadRequest(); }
+            try
+            {
+                catalog.EnableLancade(setting.Enabled);
+                var enabled = catalog.LancadeEnabled;
+                if (enabled != setting.Enabled)
+                    return Results.Text("Einstellung nicht übernommen. Bitte den Paketordner prüfen.", statusCode: 409);
+                return Results.Json(new { enabled, message = catalog.LancadeMessage });
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Results.Text("Speichern fehlgeschlagen. Dem Server fehlen Änderungsrechte im Unterordner LANcade-GitHub.", statusCode: 403);
+            }
+            catch (IOException)
+            {
+                return Results.Text("Speichern fehlgeschlagen. Prüfe den Ordner LANcade-GitHub und die Datei github.disabled auf Sperren oder Verknüpfungen.", statusCode: 409);
+            }
         });
         app.MapGet("/art/{hash}/{asset}", IResult (string hash, string asset) =>
         {

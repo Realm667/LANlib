@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Security.Cryptography;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Windows;
 using Microsoft.Web.WebView2.Core;
 
@@ -38,6 +40,25 @@ static class WindowChecks
         {
             var (catalog, pin) = await started.Task.WaitAsync(TimeSpan.FromSeconds(20));
             var origin = new Uri(Package.Read<string>(Path.Combine(root, "endpoint.json")));
+            var pins = Directory.CreateDirectory(Path.Combine(root, "service")).FullName;
+            var publicFile = Path.Combine(pins, "Fingerprint.txt");
+            if (await ServiceStatus.CheckAsync(origin, pins) is not { Fingerprint: null, AllowManual: true } ||
+                (await ServiceStatus.CheckAsync(origin, pins, pin)).Fingerprint != pin ||
+                (await ServiceStatus.CheckAsync(origin, pins, new string('0', 64))).Fingerprint != null)
+                throw new Exception("Manuelle Zertifikatsprüfung");
+            Console.WriteLine("OK  Fehlende Datei, manuell geprüfter Fingerabdruck und falscher Wert");
+            File.WriteAllText(publicFile, new string('0', 64));
+            if ((await ServiceStatus.CheckAsync(origin, pins, pin)).Fingerprint != null)
+                throw new Exception("Abweichende Dienstidentität übergangen");
+            ServiceStatus.PublishFingerprint(pins, pin);
+            var users = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
+            var rules = new FileInfo(publicFile).GetAccessControl().GetAccessRules(true, false, typeof(SecurityIdentifier));
+            if (!rules.Cast<FileSystemAccessRule>().Any(r => r.IdentityReference.Equals(users) &&
+                r.AccessControlType == AccessControlType.Allow && (r.FileSystemRights & FileSystemRights.Read) == FileSystemRights.Read &&
+                (r.FileSystemRights & FileSystemRights.Write) == 0) ||
+                (await ServiceStatus.CheckAsync(origin, pins)).Fingerprint != pin)
+                throw new Exception("Öffentliche Dienstdatei oder HTTPS-Verbindung fehlerhaft");
+            Console.WriteLine("OK  Dienstdatei erneuert, Leserecht und Anmeldung per HTTPS geprüft");
             var connection = await Connection.Discover(origin.AbsoluteUri.TrimEnd('/'));
             using var guest = connection.Open();
             guest.DefaultRequestHeaders.Add(WebAdmin.WindowHeader, "wrong");
@@ -81,6 +102,14 @@ static class WindowChecks
                         Task<string> Js(string js) => page.ExecuteScriptAsync(js);
                         Task Until(string js, string name) => Wait(async () => await Js(js) == "true", name);
                         await Until("document.querySelectorAll('#games tr').length===1", "Lokale Verwaltung ohne Internet");
+                        await Js("$('lancade').click();refresh()");
+                        await Task.Delay(2300);
+                        await Until("!$('lancade').checked && !$('saveLancade').disabled && lancadeDirty", "Ungespeicherte Änderung übersteht Statusabruf");
+                        if (!catalog.LancadeEnabled) throw new Exception("Vor Bestätigung gespeichert");
+                        await Js("$('saveLancade').click()");
+                        await Until("!lancadeDirty && !$('lancade').checked && $('saveLancade').disabled", "LANcade im Programm abgeschaltet");
+                        using (var afterSave = new Catalog(folder, root, TimeSpan.FromSeconds(15)))
+                            if (afterSave.LancadeEnabled) throw new Exception("Auswahl verloren");
                         await Js("$('checkUpdate').click()");
                         await Until("$('checkUpdate').disabled && $('updateStatus').textContent.includes('Suche')", "Serverprüfung im Programm");
                         await Wait(() => Task.FromResult(updates.Status.Busy), "Prüfung beim Server angekommen");
@@ -119,6 +148,17 @@ static class WindowChecks
                         await Until("!!document.querySelector('#login')", "Browser ohne lokalen Schlüssel fordert Login");
                         await Js("document.querySelector('#login').value='intern';document.querySelector('#password').value='test';document.querySelector('button').click()");
                         await Until("document.querySelectorAll('#games tr').length===1", "Angemeldeter Admin sieht dieselbe Verwaltung");
+                        await Until("!$('lancade').checked && !$('lancade').disabled", "Gespeicherte Einstellung im Browser");
+                        using (var block = File.Open(Path.Combine(catalog.LancadeFolder, "github.disabled"), FileMode.Open, FileAccess.Read, FileShare.None))
+                        {
+                            await Js("$('lancade').click();$('saveLancade').click()");
+                            await Until("$('lancadeInfo').classList.contains('warn') && $('lancade').checked && !$('saveLancade').disabled",
+                                "Speicherfehler bleibt sichtbar und Häkchen erhalten");
+                        }
+                        await Js("$('saveLancade').click()");
+                        await Until("!lancadeDirty && $('lancade').checked && $('saveLancade').disabled", "LANcade als Admin erneut aktiviert");
+                        using (var afterSave = new Catalog(folder, root, TimeSpan.FromSeconds(15)))
+                            if (!afterSave.LancadeEnabled) throw new Exception("Aktivierung verloren");
                         await Js("$('checkUpdate').click()");
                         await Wait(() => Task.FromResult(updates.Status.Busy), "Serverprüfung als angemeldeter Admin");
                         updates.Set("", false);

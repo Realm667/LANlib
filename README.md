@@ -25,6 +25,8 @@ Eine erkannte neuere Programmversion ist Pflicht. Nach Prüfung von Signatur, Da
 
 Der Dienst verwendet einen festen Windows-Dienststarter und eine aktualisierbare Serverkopie im Verzeichnis **%ProgramData%\LANlib\Server\Updates\Runtime**. Fehler beim Start protokolliert der Starter dort in **Updatefehler.txt**. Für die automatische Aktualisierung im laufenden Dienst muss der Dienststarter mindestens Version 0.4.0 haben. Bei älteren Diensten zuerst mit **.\Dienst.ps1 -Entfernen** abmelden und mit der aktuellen **Dienst.ps1** und demselben Paketordner neu registrieren. Die Desktop-EXE lässt sich danach unabhängig vom Dienst ersetzen.
 
+Beim Start stellt der Dienst den öffentlichen SHA-256-Fingerabdruck in **%ProgramData%\LANlib\Server\Fingerprint.txt** für lokale Benutzer bereit. Das Programm prüft damit die HTTPS-Anmeldeseite auf Port 8743. Falls das Fenster die Datei nicht lesen kann, öffne sie auf dem Server-PC mit Administratorrechten und übernimm den 64-stelligen Wert ins Fenster. Mit **Fingerabdruck prüfen** bestätigst du ihn für diese Sitzung. Ein abweichendes Zertifikat wird abgewiesen. Die LANdash-Admin-Anmeldung bleibt erforderlich.
+
 Ein Klick auf eine Spielkarte öffnet die Spieleansicht. Die Seitenleiste bleibt dabei sichtbar. In der Medienleiste wechselst du zwischen Titelgrafik, Screenshots und YouTube-Player. Rechts stehen die Beschreibung, die Spieldaten und Spielmodi sowie die Paketaktionen. Der Client speichert geladene Galeriebilder lokal. Für Gameplay-Videos benötigt er eine Internetverbindung und die Microsoft Edge WebView2 Runtime. Mit **Bibliothek** oder **Esc** kehrst du zur Übersicht zurück. Die zuletzt gewählte Karte bleibt türkis umrandet.
 
 Über **Einstellungen → Standard** wählst du wieder den Ordner **games**. Bei einem abweichenden Speicherort verwendet der Client wie bisher den Unterordner **LANlib**. Vorhandene Bibliotheken bleiben an ihrem bisherigen Ort.
@@ -45,7 +47,7 @@ Beim ersten Verbinden gilt der aktuelle Katalog als Ausgangsbestand. Später hin
 
 ## LANcade über GitHub
 
-**LANcade automatisch von GitHub laden** ist standardmäßig eingeschaltet. Der Server prüft beim Start und alle 15 Minuten auf neue Versionen. Beim Abschalten bleibt das vorhandene Paket erhalten. LANlib merkt sich diese Auswahl für den jeweiligen Paketordner.
+**LANcade automatisch von GitHub laden** ist standardmäßig eingeschaltet. Ändere das Häkchen und klicke direkt daneben auf **Speichern**. Die Auswahl bleibt bei der automatischen Aktualisierung der Ansicht erhalten. Erst die Bestätigung des Servers schließt das Speichern ab. Bei einem Fehler steht der Grund neben dem Häkchen. Der Server prüft beim Einschalten, beim Start und alle 15 Minuten auf neue Versionen. Beim Abschalten bleibt das vorhandene Paket erhalten. LANlib merkt sich diese Auswahl für den jeweiligen Paketordner.
 
 LANlib verwendet ausschließlich das [stabile Windows-Release von LANcade](https://github.com/Bibedibabedibuh/LANcade/releases/latest). Der Server prüft Dateigröße, SHA-256, ZIP-Inhalt, Produktname und EXE-Version. Erst danach ersetzt er das Paket unter **LANcade-GitHub\lancade.lanlib.zip**. Bei einem Fehler bleibt die bisherige Version erhalten. Der Side-Ordner **LANcade-GitHub\lancade.lanlib** enthält die bearbeitbaren Metadaten, die Grafiken und die Screenshots. Beim Abschalten wird **LANcade-GitHub\github.disabled** angelegt. Beim Löschen des verwalteten Pakets wird der automatische Import ebenfalls abgeschaltet.
 
