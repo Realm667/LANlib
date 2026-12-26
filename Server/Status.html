@@ -12,10 +12,20 @@ input[type=checkbox]{accent-color:#5bf4ea;margin-right:10px}
 input[type=number]{width:90px}button{background:#5bf4ea;color:#101026;cursor:pointer;font-weight:600}
 label{display:inline-flex;align-items:center;margin:5px 12px 5px 0}
 li small{white-space:pre-line;text-align:right}#notice{color:#ffda80}
+#imports ul{margin:0;max-height:300px;overflow:auto}
+#imports li{display:grid;grid-template-columns:minmax(0,1.3fr) 150px minmax(100px,1fr) 54px 190px}
+#imports strong{overflow-wrap:anywhere}#imports span{text-align:right}
+#imports progress{width:100%;height:12px;accent-color:#5bf4ea}
+@media(max-width:850px){
+ #imports li{grid-template-columns:1fr auto}
+ #imports strong{grid-column:1/-1}#imports small{grid-area:2/2}
+ #imports progress{grid-area:3/1}#imports span{grid-area:3/2}
+}
 </style>
 <main><header><b><em>LAN</em>lib</b><span id="host"></span><button id="logout">Abmelden</button></header>
 <h1>Verteilung im LAN</h1><p id="state">Verbinde …</p><ul id="errors"></ul>
 <span id="traffic"></span>
+<div id="imports" hidden><h2 id="importTitle">Paketimport</h2><ul id="importRows"></ul></div>
 <section>
  <label><input id="lancade" type="checkbox">LANcade automatisch von GitHub laden</label>
  <small id="lancadeInfo"></small>
@@ -93,5 +103,30 @@ async function refresh(){
   render('errors',data.errors.map(error=>[error]));
  }catch{state.textContent='Server nicht erreichbar'}
 }
-refresh();setInterval(refresh,5000)
+async function refreshImports(){
+ try{
+  const response=await fetch('/imports',{cache:'no-store'});
+  if(response.status===401){location.replace('/login');return}
+  const items=await response.json();
+  field('imports').hidden=!items.length;
+  field('importTitle').textContent='Paketimport · '+items.length;
+  const rows=field('importRows');
+  items.forEach((item,index)=>{
+   let row=rows.children[index];
+   if(!row){
+    row=document.createElement('li');
+    for(const tag of ['strong','div','progress','span','small'])row.append(document.createElement(tag));
+    rows.append(row);
+   }
+   const [name,phase,bar,percent,size]=row.children;
+   name.textContent=item.fileName;phase.textContent=item.phase;
+   bar.max=100;bar.setAttribute('aria-label',item.fileName+' · '+item.phase);
+   if(item.indeterminate)bar.removeAttribute('value');else bar.value=item.percent;
+   percent.textContent=item.label;size.textContent=item.amount;
+  });
+  while(rows.children.length>items.length)rows.lastElementChild.remove();
+ }catch{field('imports').hidden=true}
+ finally{setTimeout(refreshImports,document.hidden?5000:1000)}
+}
+refreshImports();refresh();setInterval(refresh,5000)
 </script></html>

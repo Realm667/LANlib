@@ -126,7 +126,7 @@ partial class Catalog
                 if (!File.Exists(Sidecar.Xml(file))) CreateMetadata(file, probe, item, latest.Published);
                 else Sidecar.Load(file);
                 File.Move(temp, file, previous > new Version(0, 0, 0));
-                dirty[file] = 0;
+                dirty[file] = -1;
                 RefreshMetadata();
                 LancadeMessage = $"LANcade {latest.Version} · importiert";
             }

@@ -289,7 +289,7 @@ static async Task TestAdministration(string packages, string root, Release item)
             for (int i = 0; i < 80 && !catalog.Files.ContainsKey(item.Hash); i++) await Task.Delay(100);
             Check(catalog.Files.ContainsKey(item.Hash), "Umbenanntes Paket wird automatisch erkannt");
         }
-        await TestNetwork(connection, item, root);
+        await TestNetwork(connection, item, root, packages);
         var target = catalog.Files[item.Hash];
         var versions = catalog.VersionsOf(target);
         using (File.Open(Sidecar.Xml(target.Path), FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -311,7 +311,7 @@ static async Task TestAdministration(string packages, string root, Release item)
     finally { stop.Cancel(); await host; }
 }
 
-static async Task TestNetwork(Connection connection, Release item, string root)
+static async Task TestNetwork(Connection connection, Release item, string root, string packages)
 {
     using var http = connection.Open();
     http.DefaultRequestHeaders.Add("X-LANlib", "1");
@@ -319,8 +319,29 @@ static async Task TestNetwork(Connection connection, Release item, string root)
         await http.PostAsJsonAsync("login", new { login, password = "test" });
     Check(!(await Login("spieler")).IsSuccessStatusCode && !(await Login("unbekannt")).IsSuccessStatusCode &&
         !(await http.GetAsync("status")).IsSuccessStatusCode, "Spieler und falsche Zugangsdaten abgewiesen");
+    Check((await http.GetAsync("imports")).StatusCode == System.Net.HttpStatusCode.Unauthorized,
+        "Paketfortschritt ist ohne Anmeldung gesperrt");
     Check((await Login("intern")).IsSuccessStatusCode && (await http.GetStringAsync("/")).Contains("Verteilung im LAN"),
         "Lokale LANdash-Adminantwort akzeptiert");
+    Check((await http.GetFromJsonAsync<PackageProgress[]>("imports"))?.Length == 0,
+        "Angemeldeter Admin sieht die leere Importliste");
+    var pending = Path.Combine(packages, "web-test.lanlib.zip");
+    using (var writer = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite))
+    {
+        writer.Write("partial"u8);
+        writer.Flush();
+        var shown = false;
+        for (int i = 0; i < 60 && !shown; i++)
+        {
+            await Task.Delay(100);
+            var json = await http.GetFromJsonAsync<System.Text.Json.JsonElement>("imports");
+            shown = json.EnumerateArray().Any(row => row.GetProperty("fileName").GetString() == Path.GetFileName(pending)
+                && row.GetProperty("bytes").GetInt64() == writer.Length && row.GetProperty("indeterminate").GetBoolean()
+                && row.GetProperty("amount").GetString()!.Contains("7 B"));
+        }
+        Check(shown, "Webansicht zeigt die aktive Kopie mit Dateiname und Größe ohne lokalen Pfad");
+    }
+    File.Move(pending, pending + ".part");
     (await http.PostAsync("logout", null)).EnsureSuccessStatusCode();
     Check(!(await http.GetAsync("status")).IsSuccessStatusCode, "Abmeldung sperrt Statuszugriff");
     var loginResponse = await Login("extern");

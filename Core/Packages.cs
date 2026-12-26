@@ -111,7 +111,7 @@ public static class Package
         }
     }
 
-    public static Release Inspect(Stream stream, CancellationToken token = default)
+    public static Release Inspect(Stream stream, CancellationToken token = default, Action<long>? hashed = null)
     {
         using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var blocks = new List<string>();
@@ -123,6 +123,7 @@ public static class Package
             if (count == 0) throw new EndOfStreamException();
             digest.AppendData(bytes, 0, count);
             blocks.Add(Convert.ToHexString(SHA256.HashData(bytes.AsSpan(0, count))));
+            hashed?.Invoke(stream.Position);
         }
         string hash = Convert.ToHexString(digest.GetHashAndReset());
         stream.Position = 0;

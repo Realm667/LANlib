@@ -119,6 +119,7 @@ static class Hosting
         using var reader = new StreamReader(page);
         string status = reader.ReadToEnd();
         admin.MapGet("/", () => Results.Content(status, "text/html; charset=utf-8"));
+        admin.MapGet("/imports", () => Results.Json(catalog.Imports()));
         admin.MapGet("/status", () => Results.Json(new
         {
             host = Environment.MachineName, catalog.Message, catalog.Errors,
@@ -227,11 +228,18 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
     public IEnumerable<Release> Current() => Files.Values.Select(item => item.Info)
         .GroupBy(info => info.Game.Id).Select(group => group.MaxBy(info => Version.Parse(info.Game.Version))!);
 
-    readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> dirty = new(StringComparer.OrdinalIgnoreCase);
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> dirty = new(StringComparer.OrdinalIgnoreCase);
 
     void PackageChanged(object sender, FileSystemEventArgs change)
     {
-        dirty[change.FullPath] = 0;
+        if (!change.FullPath.EndsWith(".lanlib.zip", StringComparison.OrdinalIgnoreCase))
+        {
+            RefreshMetadata();
+            return;
+        }
+        dirty[change.FullPath] = -1;
+        try { dirty.TryUpdate(change.FullPath, new FileInfo(change.FullPath).Length, -1); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         RefreshMetadata();
     }
 
@@ -306,11 +314,13 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
         var settling = false;
         IEnumerable<FileInfo> archives = new DirectoryInfo(root).GetFiles("*.lanlib.zip").OrderBy(f => f.Name);
         if (File.Exists(LancadePath) && ManagedPath(LancadePath)) archives = archives.Append(new FileInfo(LancadePath));
-        foreach (var file in archives)
+        foreach (var listed in archives)
         {
             token.ThrowIfCancellationRequested();
-            var path = file.FullName;
+            var path = listed.FullName;
             previous.TryGetValue(path, out var cached);
+            // Directory enumeration on Windows can report a stale size until the writer closes.
+            var file = cached == null || IsPending(path) ? new FileInfo(path) : listed;
             void Defer()
             {
                 finished.Remove(path);
@@ -318,7 +328,7 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
             }
             try
             {
-                if (file.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+                if (!file.Exists || file.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
                 observed.Add(path);
                 var entry = cached;
                 if (!Settled(file, entry, errors))
@@ -332,23 +342,20 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
                 if (dirty.ContainsKey(path) || stream.Length != file.Length ||
                     File.GetLastWriteTimeUtc(path) != file.LastWriteTimeUtc)
                 {
-                    dirty[path] = 0;
+                    dirty[path] = -1;
                     Defer();
                     RefreshMetadata();
                     continue;
                 }
                 if (entry == null || copies.ContainsKey(path))
                 {
-                    try { CheckZip(stream, token); }
-                    catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
-                    {
-                        throw new InvalidDataException("Paket unvollständig oder beschädigt. " + ex.Message, ex);
-                    }
-                    var info = Package.Inspect(stream, token);
+                    var state = copies[path];
+                    var info = InspectCopy(file.Name, stream, token,
+                        progress => copies[path] = state with { Progress = progress, Error = null });
                     if (dirty.ContainsKey(path) || stream.Length != file.Length ||
                         File.GetLastWriteTimeUtc(path) != file.LastWriteTimeUtc)
                     {
-                        dirty[path] = 0;
+                        dirty[path] = -1;
                         Defer();
                         continue;
                     }
@@ -384,7 +391,8 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
             }
             catch (IOException e) when ((e.HResult & 0xffff) is 32 or 33 || e is FileNotFoundException)
             {
-                copies[path] = new(file.Length, file.LastWriteTimeUtc, Environment.TickCount64);
+                copies[path] = new(file.Length, file.LastWriteTimeUtc, Environment.TickCount64,
+                    Progress: new(file.Name, "Kopieren", file.Length));
                 Defer();
             }
             catch (Exception e) when (e is not OperationCanceledException)
@@ -412,8 +420,6 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
             if (!observed.Contains(path) && !File.Exists(path)) dirty.TryRemove(path, out _);
         Errors = errors.ToArray();
         Message = $"Letzte Prüfung um {DateTime.Now:HH:mm:ss}";
-        var waiting = copies.Values.Count(c => c.Error == null);
-        if (waiting > 0) Message += $" · Kopieren oder Prüfen ausstehend: {waiting}";
         if (!settling || next.Count > 0) Ready = true;
     }
 }

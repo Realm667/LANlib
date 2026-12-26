@@ -149,7 +149,71 @@
             ToolTip="Downloadlink für neue PCs im LAN kopieren"/>
    <TextBlock/>
   </DockPanel>
-  <Grid Grid.Row="2">
+  <DockPanel Grid.Row="2">
+   <Border Name="ImportPanel" DockPanel.Dock="Top" Visibility="Collapsed" CornerRadius="10" Background="#16152E"
+           Padding="13,7" Margin="0,0,0,12">
+    <DockPanel>
+     <TextBlock Name="ImportTitle" Foreground="#5BF4EA" FontWeight="SemiBold" VerticalAlignment="Center"
+                Margin="0,0,14,0"/>
+     <Border Width="1" Background="#393858" Margin="0,1,14,1"/>
+     <ScrollViewer Name="ImportScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="90">
+      <ItemsControl Name="ImportRows" AutomationProperties.Name="Laufende Paketimporte">
+       <ItemsControl.ItemTemplate>
+        <DataTemplate>
+         <Grid Height="30" Margin="0,0,4,0">
+          <Grid.ColumnDefinitions>
+           <ColumnDefinition Width="1.5*"/><ColumnDefinition Width="148"/><ColumnDefinition Width="*"/>
+           <ColumnDefinition Width="58"/><ColumnDefinition Width="185"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock VerticalAlignment="Center" Text="{Binding FileName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                     ToolTip="{Binding FileName}" Margin="0,0,10,0"/>
+          <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding Phase}" Foreground="#BFC2E5" FontSize="14"/>
+          <ProgressBar Grid.Column="2" Height="8" Maximum="100" Value="{Binding Percent, Mode=OneWay}"
+                       IsIndeterminate="{Binding Indeterminate}" Foreground="#5BF4EA" Background="#393858"
+                       BorderThickness="0" AutomationProperties.Name="{Binding FileName}">
+           <ProgressBar.Style>
+            <Style TargetType="ProgressBar">
+             <Style.Triggers>
+              <Trigger Property="IsIndeterminate" Value="True">
+               <Setter Property="Template"><Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                 <Border x:Name="Track" CornerRadius="4">
+                  <Border.Background>
+                   <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                    <LinearGradientBrush.RelativeTransform><TranslateTransform/></LinearGradientBrush.RelativeTransform>
+                    <GradientStop Color="#393858" Offset=".29"/><GradientStop Color="#5BF4EA" Offset=".42"/>
+                    <GradientStop Color="#5BF4EA" Offset=".58"/><GradientStop Color="#393858" Offset=".71"/>
+                   </LinearGradientBrush>
+                  </Border.Background>
+                 </Border>
+                 <ControlTemplate.Triggers>
+                  <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                   <BeginStoryboard><Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Track" Storyboard.TargetProperty="(Border.Background).(Brush.RelativeTransform).(TranslateTransform.X)"
+                                     From="-.35" To=".35" Duration="0:0:1.2" AutoReverse="True" RepeatBehavior="Forever"/>
+                   </Storyboard></BeginStoryboard>
+                  </EventTrigger>
+                 </ControlTemplate.Triggers>
+                </ControlTemplate>
+               </Setter.Value></Setter>
+              </Trigger>
+             </Style.Triggers>
+            </Style>
+           </ProgressBar.Style>
+          </ProgressBar>
+          <TextBlock Grid.Column="3" VerticalAlignment="Center" Text="{Binding Label}" TextAlignment="Right"
+                     Foreground="#78FFD1" FontWeight="SemiBold"/>
+          <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="{Binding Amount}" TextAlignment="Right"
+                     FontSize="13" Foreground="#BFC2E5"
+                     ToolTip="Beim Kopieren wird die aktuelle Dateigröße angezeigt. Die Prüfung umfasst ZIP-Inhalt und Archiv."/>
+         </Grid>
+        </DataTemplate>
+       </ItemsControl.ItemTemplate>
+      </ItemsControl>
+     </ScrollViewer>
+    </DockPanel>
+   </Border>
+  <Grid>
    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
    <Border CornerRadius="12" Background="#16152E" Padding="12,14,12,12">
     <DockPanel><TextBlock DockPanel.Dock="Top" Name="PackageTitle" Text="Spielepakete" FontSize="21" FontWeight="Bold" Margin="0,0,0,10"/>
@@ -217,6 +281,7 @@
     </DockPanel>
    </Border>
   </Grid>
+  </DockPanel>
   <DockPanel Grid.Row="3" Margin="0,18,0,14">
    <Button Name="Queue" Content="LAN vorbereiten" DockPanel.Dock="Right" Click="Prepare" IsEnabled="False" Background="#5BF4EA" Foreground="#101026"/>
    <StackPanel>

@@ -4,7 +4,7 @@ using System.Text.Json;
 
 static class CopyChecks
 {
-    static byte[] Archive(string id, string version)
+    static byte[] Archive(string id, string version, int extraBytes = 0)
     {
         using var buffer = new MemoryStream();
         using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, true))
@@ -13,6 +13,7 @@ static class CopyChecks
                 JsonSerializer.Serialize(manifest, new Game(id, id, version, "probe.exe"), Package.Json);
             using var payload = zip.CreateEntry("probe.exe", CompressionLevel.NoCompression).Open();
             payload.Write("payload-0123456789"u8);
+            if (extraBytes > 0) payload.Write(new byte[extraBytes]);
         }
         return buffer.ToArray();
     }
@@ -31,6 +32,17 @@ static class CopyChecks
 
     public static async Task Run(string root)
     {
+        using (var stream = new MemoryStream(Archive("large", "1.0.0", Release.BlockSize + 1024)))
+        {
+            var steps = new List<PackageProgress>();
+            var result = Catalog.InspectCopy("large.lanlib.zip", stream, default, steps.Add);
+            Check(steps[0].Percent == 0 && steps[^1].Percent == 100 &&
+                steps.All(s => s.Total == result.Bytes + result.Expanded && !s.Indeterminate) &&
+                steps.Any(s => s.Phase == "ZIP prüfen" && s.Percent > 0) &&
+                steps.Any(s => s.Phase == "SHA-256 prüfen" && s.Bytes > result.Expanded && s.Percent < 100) &&
+                steps.Zip(steps.Skip(1)).All(pair => pair.First.Bytes <= pair.Second.Bytes),
+                "ZIP- und SHA-256-Fortschritt durchgehend von 0 bis 100 Prozent");
+        }
         var folder = Directory.CreateDirectory(Path.Combine(root, "games")).FullName;
         var path = Path.Combine(folder, "probe.lanlib.zip");
         var history = Path.Combine(root, "versions.json");
@@ -44,11 +56,16 @@ static class CopyChecks
             await catalog.StartAsync(default);
             await Wait(() => catalog.IsPending(path), "Teilkopie beim Serverstart erkannt");
             await Task.Delay(3200);
+            Check(catalog.Imports() is [{ FileName: "probe.lanlib.zip", Phase: "Kopieren",
+                Bytes: 40, Indeterminate: true, Label: "" }], "Kopie mit Dateigröße ohne geschätzte Prozentzahl");
             Check(catalog.Files.Count == 0 && !File.Exists(history) && !Directory.Exists(Sidecar.Folder(path))
                 && catalog.Errors.Length == 0, "Kopierpause ohne Import oder Fehlalarm");
             writer.Write(first.AsSpan(40));
             writer.Flush();
             File.WriteAllBytes(Path.Combine(folder, "other.lanlib.zip"), Archive("other", "1.0.0"));
+            await Wait(() => catalog.Imports() is { Length: 2 } rows &&
+                rows.Any(r => r.FileName == "probe.lanlib.zip" && r.Bytes == first.Length) &&
+                rows.Any(r => r.FileName == "other.lanlib.zip"), "Zwei Importe und Größenänderungen live sichtbar");
             await Wait(() => catalog.Ready && catalog.Current().Any(g => g.Game.Id == "other"),
                 "Unabhängiges Paket wird während der Kopie importiert");
             Check(catalog.Files.Count == 1 && !Directory.Exists(Sidecar.Folder(path)) &&
@@ -56,6 +73,7 @@ static class CopyChecks
                 "Auch vollständige ZIP bleibt bei offenem Schreibzugriff gesperrt");
         }
         await Wait(() => catalog.Files.Count == 2 && !catalog.IsPending(path), "Automatischer Import nach Freigabe");
+        Check(catalog.Imports().Length == 0, "Fertige Pakete verschwinden aus dem Fortschrittsbereich");
         var revision = catalog.Revision;
         var original = File.ReadAllText(Sidecar.Xml(path));
         var versions = File.ReadAllText(history);
@@ -65,6 +83,7 @@ static class CopyChecks
 
         File.WriteAllBytes(path, update[..^24]);
         await Wait(() => catalog.Errors.Any(s => s.Contains("unvollständig")), "Abgebrochene Kopie erkannt");
+        Check(catalog.Imports().Length == 0, "Fehler bleibt nicht als aktiver Import stehen");
         Unchanged("Katalog, Versionshistorie und Metadaten bleiben erhalten");
         var broken = update.ToArray();
         broken[broken.AsSpan().IndexOf("payload-"u8)] ^= 1;

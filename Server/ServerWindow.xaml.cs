@@ -18,6 +18,7 @@ public partial class ServerWindow : Window
     Catalog? catalog;
     NetworkHub? hub;
     bool closing;
+    string? importError;
 
     ServiceStatus? service;
     bool checkingService;
@@ -65,6 +66,9 @@ public partial class ServerWindow : Window
         var local = Path.Combine(AppContext.BaseDirectory, "games");
         if (!Directory.Exists(Folder.Text) && Directory.Exists(local)) Folder.Text = local;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        var imports = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        imports.Tick += (_, _) => RenderImports(catalog?.Imports() ?? []);
+        imports.Start();
         ServiceLink.Visibility = ClientLink.Visibility;
         Standalone.Visibility = Visibility.Collapsed;
         State.Text = "Dienst wird geprüft …";
@@ -90,7 +94,7 @@ public partial class ServerWindow : Window
             e.Cancel = closing = true;
             run.Cancel();
         };
-        Closed += (_, _) => timer.Stop();
+        Closed += (_, _) => { timer.Stop(); imports.Stop(); };
     }
 
     void CopyClient(object sender, RoutedEventArgs args)
@@ -137,6 +141,7 @@ public partial class ServerWindow : Window
         {
             run = null;
             catalog = null;
+            RenderImports([]);
             hub = null;
             Browse.IsEnabled = Folder.IsEnabled = true;
             Controls.IsEnabled = LancadeBox.IsEnabled = Queue.IsEnabled = false;
@@ -236,6 +241,21 @@ public partial class ServerWindow : Window
         }));
     }
 
+    void RenderImports(PackageProgress[] snapshot)
+    {
+        var rows = ImportRows.Items;
+        if (snapshot.Length == 0 && rows.Count == 0) return;
+        ImportPanel.Visibility = snapshot.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        ImportTitle.Text = $"Import · {snapshot.Length}";
+        ImportScroll.MaxHeight = ActualHeight < 740 ? 30 : 90;
+        for (int i = 0; i < snapshot.Length; i++)
+        {
+            if (i == rows.Count) rows.Add(snapshot[i]);
+            else if ((PackageProgress)rows[i] != snapshot[i]) rows[i] = snapshot[i];
+        }
+        while (rows.Count > snapshot.Length) rows.RemoveAt(rows.Count - 1);
+    }
+
     void Render()
     {
         if (catalog == null || hub == null) return;
@@ -245,7 +265,10 @@ public partial class ServerWindow : Window
         LancadeBox.IsChecked = catalog.LancadeEnabled;
         LancadeInfo.ToolTip = LancadeInfo.Text = catalog.LancadeEnabled ? catalog.LancadeMessage : "";
         Summary.Text = $"{catalog.Message}   ·   {state.Saved / 1048576d:N2} MB über P2P";
-        if (catalog.Errors.Length > 0) Hint.Text = catalog.Errors[0];
+        var error = catalog.Errors.FirstOrDefault();
+        if (error != null) Hint.Text = error;
+        else if (Hint.Text == importError) Hint.Text = "Spiele und Ziel-PCs auswählen, um Archive vorzuladen.";
+        importError = error;
     }
 
     void ToggleLancade(object sender, RoutedEventArgs args)
