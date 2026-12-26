@@ -85,7 +85,7 @@ internal record ServiceStatus(string Label, bool Running = false)
             if (fingerprint != null) reason = null;
             else fingerprint = manual?.Trim().ToUpperInvariant();
             if (fingerprint == null || fingerprint.Length != 64 || !fingerprint.All(char.IsAsciiHexDigit))
-                return new(null, $"{reason}. Der Dienst hat noch keinen Fingerabdruck geliefert.\nBitte den Dienst auf 0.4.9 oder neuer aktualisieren. Alternativ den SHA-256-Wert aus {file} als Administrator ablesen und hier eingeben.", true);
+                return new(null, $"{reason}. Der Dienst hat noch keinen Fingerabdruck geliefert.\nBei älteren Installationen unten „Dienst aktualisieren“ wählen. Alternativ den SHA-256-Wert aus {file} als Administrator ablesen und hier eingeben.", true);
         }
         try
         {

@@ -121,6 +121,7 @@ public partial class MainWindow
                     var key = ArtKey(game, asset);
                     if (images.ContainsKey(key) || await LoadImage(game, asset) is not { } image) return false;
                     images[key] = image;
+                    images.Remove(ArtKey(game, "gray"));
                     return true;
                 }
                 if (Sidecar.IsTitleArt(game.Details.TitleArt)) changed |= await Load("0");

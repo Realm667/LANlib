@@ -14,7 +14,7 @@ public partial class ServerWindow : Window
     CancellationTokenSource? run;
     Catalog? catalog;
     NetworkHub? hub;
-    bool checking, closing, managed, online;
+    bool checking, closing, managed, online, maintaining;
     int attempts;
     string? manualPin;
     string? pin, key;
@@ -39,7 +39,7 @@ public partial class ServerWindow : Window
         timer.Tick += async (_, _) => await DetectService();
         timer.Start();
         StartupUpdate.Monitor(this, UpdateNotice, updates, CheckUpdates, UpdateFeedback, () => new Updates(Updates.Server),
-            () => checking || view?.Editing == true || run != null && (hub == null || hub.Busy),
+            () => checking || maintaining || view?.Editing == true || run != null && (hub == null || hub.Busy),
             () => run != null && !run.IsCancellationRequested ? ["--resume"] : []);
         Closing += (_, e) =>
         {
@@ -57,9 +57,53 @@ public partial class ServerWindow : Window
         await DetectService();
     }
 
-    void ShowVersions(Version? runtime, string unavailable)
+    async void UpdateInstalledService(object sender, RoutedEventArgs args)
+    {
+        if (maintaining || !managed || run != null) return;
+        if (view?.Editing == true || updates.Status.Busy)
+        {
+            MessageBox.Show(this, "Bitte zuerst die Bearbeitung oder Updateprüfung abschließen.", "LANlib");
+            return;
+        }
+        maintaining = true;
+        try
+        {
+            if (MessageBox.Show(this, $"Windows-Dienst auf LANlib {Updates.Current} aktualisieren?\n\n" +
+                "LANlib prüft die signierte Version, stoppt den Dienst kurz und startet ihn wieder. " +
+                "Laufende Übertragungen werden unterbrochen. Die Anmeldung kann erneut erforderlich sein.",
+                "LANlib · Dienst aktualisieren", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            VersionStatus.Text = "Dienstupdate läuft …";
+            UpdateServiceButton.IsEnabled = CheckUpdates.IsEnabled = Viewport.IsEnabled = false;
+            using var helper = Process.Start(new ProcessStartInfo(Environment.ProcessPath!)
+            {
+                UseShellExecute = true, Verb = "runas", Arguments = ServiceMaintenance.Command,
+                WorkingDirectory = Environment.SystemDirectory
+            }) ?? throw new IOException("Windows konnte das Dienstupdate nicht starten.");
+            await helper.WaitForExitAsync();
+            if (helper.ExitCode == 0 && IsVisible)
+            {
+                Disconnected();
+                manualPin = null;
+                ManualPin.Clear();
+            }
+        }
+        catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) { }
+        catch (Exception e) { MessageBox.Show(this, e.Message, "Dienstupdate fehlgeschlagen"); }
+        finally
+        {
+            maintaining = false;
+            UpdateServiceButton.IsEnabled = CheckUpdates.IsEnabled = Viewport.IsEnabled = true;
+            if (IsVisible) await DetectService();
+        }
+    }
+
+    void ShowVersions(Version? runtime, string unavailable, bool running = false)
     {
         VersionBar.Visibility = managed ? Visibility.Visible : Visibility.Collapsed;
+        UpdateServiceButton.Visibility = running && (runtime == null || runtime < Updates.Current)
+            ? Visibility.Visible : Visibility.Collapsed;
+        if (!updates.Status.Busy) CheckUpdates.Content = managed ? "Oberfläche auf Updates prüfen" : "Nach Updates suchen";
         ServiceVersion.Text = runtime?.ToString() ?? "–";
         VersionStatus.Text = runtime == null ? unavailable : ServiceStatus.CompareVersion(runtime);
         VersionStatus.SetResourceReference(ForegroundProperty, runtime == null ? "VersionUnknown"
@@ -68,12 +112,12 @@ public partial class ServerWindow : Window
 
     async Task DetectService()
     {
-        if (checking || run != null) return;
+        if (checking || maintaining || run != null) return;
         checking = true;
         try
         {
             var service = await Task.Run(ServiceStatus.Read);
-            if (!IsVisible || run != null) return;
+            if (!IsVisible || maintaining || run != null) return;
             managed = service != null;
             if (service?.Running == true)
             {
@@ -83,12 +127,12 @@ public partial class ServerWindow : Window
                     ServiceProgress.Text = "Verbindung wird geprüft …";
                 }
                 var result = await ServiceStatus.CheckAsync(Origin, ServiceStatus.Data, manualPin, ServiceFingerprint.Local);
-                if (!IsVisible || run != null) return;
+                if (!IsVisible || maintaining || run != null) return;
                 var runtime = result.Runtime;
                 if (runtime == null && result.Fingerprint != null && pin == result.Fingerprint && view != null)
                     runtime = await view.DashboardVersion(Origin);
-                if (!IsVisible || run != null) return;
-                ShowVersions(runtime, result.Fingerprint == null ? "Verbindung wird geprüft" : "Dienstversion noch unbekannt");
+                if (!IsVisible || maintaining || run != null) return;
+                ShowVersions(runtime, result.Fingerprint == null ? "Verbindung wird geprüft" : "Dienstversion noch unbekannt", true);
                 if (result.Fingerprint is string fingerprint)
                 {
                     attempts = 0;

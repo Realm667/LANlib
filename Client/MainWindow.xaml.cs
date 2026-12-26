@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
@@ -377,22 +378,56 @@ public partial class MainWindow : Window
         if (Math.Abs(scroll.Margin.Right + gutter) > .5) scroll.Margin = new Thickness(0, 0, -gutter, 0);
     }
 
+    ImageSource GrayTile(Release game, ImageSource art)
+    {
+        var key = ArtKey(game, "gray");
+        if (images.TryGetValue(key, out var cached)) return cached;
+        // Flatten logo and artwork together once, keeping the same crop as the colour layer.
+        var scale = 360 / Math.Max(art.Width, art.Height);
+        var width = Math.Max(1, (int)Math.Round(art.Width * scale));
+        var height = Math.Max(1, (int)Math.Round(art.Height * scale));
+        var visual = new DrawingVisual();
+        using (var draw = visual.RenderOpen())
+        {
+            var rect = new Rect(0, 0, width, height);
+            draw.DrawRectangle((Brush)FindResource("Panel"), null, rect);
+            draw.DrawImage(art, rect);
+        }
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        var gray = new FormatConvertedBitmap(bitmap, PixelFormats.Gray8, null, 0);
+        gray.Freeze();
+        return images[key] = gray;
+    }
+
+    static void Fade(UIElement element, double opacity, int milliseconds)
+    {
+        double from = element.Opacity;
+        element.Opacity = opacity;
+        element.BeginAnimation(OpacityProperty, new DoubleAnimation(from, opacity, TimeSpan.FromMilliseconds(milliseconds))
+        {
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop
+        });
+    }
+
     void AddCard(Release game)
     {
         var layout = new StackPanel();
         var local = installed.GetValueOrDefault(game.Game.Id);
         var status = new TextBlock { FontSize = 13, FontWeight = FontWeights.Bold };
         ShowInstallation(status, local != null);
+        var artwork = Picture(game);
+        var layers = new Grid();
         layout.Children.Add(new Border
         {
             Height = 122, CornerRadius = new CornerRadius(10, 10, 0, 0),
-            Child = new Border
-            {
-                Child = status, Background = new SolidColorBrush(Color.FromArgb(232, 9, 9, 26)),
-                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
-                CornerRadius = new CornerRadius(5), Margin = new Thickness(7), Padding = new Thickness(7, 3, 7, 3)
-            },
-            Background = new ImageBrush(Picture(game)) { Stretch = Stretch.UniformToFill }
+            Child = layers, Background = new ImageBrush(artwork) { Stretch = Stretch.UniformToFill }
+        });
+        layers.Children.Add(new Border
+        {
+            Child = status, Background = new SolidColorBrush(Color.FromArgb(232, 9, 9, 26)),
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+            CornerRadius = new CornerRadius(5), Margin = new Thickness(7), Padding = new Thickness(7, 3, 7, 3)
         });
         layout.Children.Add(new TextBlock
         {
@@ -401,14 +436,24 @@ public partial class MainWindow : Window
             Margin = new Thickness(14, 9, 12, 2)
         });
         bool update = Update(game);
-        layout.Children.Add(new TextBlock
+        var footer = new DockPanel { Margin = new Thickness(14, 0, 12, 13) };
+        footer.SetValue(TextBlock.FontSizeProperty, 14d);
+        if (game.Details?.PlayersMax is int max && max > 0)
+        {
+            var players = new TextBlock { Text = $"{max} Spieler", ToolTip = "Maximale Spielerzahl",
+                Margin = new Thickness(6, 0, 0, 0), Foreground = (Brush)FindResource("Muted") };
+            DockPanel.SetDock(players, Dock.Right);
+            footer.Children.Add(players);
+        }
+        footer.Children.Add(new TextBlock
         {
             Text = update && local != null ? "Update erforderlich" :
                 local != null ? $"Version {local.Release.Game.Version}" :
                 File.Exists(library.Archive(game)) ? "Vorgeladen" : Size(game.Bytes),
             Foreground = update ? (Brush)FindResource("Gold") : (Brush)FindResource("Muted"),
-            FontSize = 14, Margin = new Thickness(14, 0, 12, 13)
+            TextTrimming = TextTrimming.CharacterEllipsis
         });
+        layout.Children.Add(footer);
         var face = new Grid();
         face.Children.Add(layout);
         if (update || cache?.Unread.Contains(game.Game.Id) == true)
@@ -428,6 +473,16 @@ public partial class MainWindow : Window
             HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(7, 0, 7, 15),
             Background = (Brush)FindResource("Panel"), ToolTip = game.Game.Title };
         if (outline.Visibility == Visibility.Visible) activeOutline = outline;
+        if (local == null)
+        {
+            button.Opacity = .82;
+            var gray = new Border { CornerRadius = new CornerRadius(10, 10, 0, 0), Opacity = .3,
+                Background = new ImageBrush(GrayTile(game, artwork)) { Stretch = Stretch.UniformToFill },
+                IsHitTestVisible = false };
+            layers.Children.Insert(0, gray);
+            button.MouseEnter += (_, _) => { Fade(button, 1, 180); Fade(gray, 0, 180); };
+            button.MouseLeave += (_, _) => { Fade(button, .82, 240); Fade(gray, .3, 240); };
+        }
         button.Click += (_, _) =>
         {
             if (activeOutline != null) activeOutline.Visibility = Visibility.Hidden;

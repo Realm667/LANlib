@@ -6,6 +6,7 @@ using Microsoft.Net.Http.Headers;
 using System.IO;
 
 if (StartupUpdate.IsHelper(args, Updates.Server)) return 0;
+if (args is [ServiceMaintenance.Command]) return await ServiceMaintenance.Run();
 if (args.Contains("--service") && Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService())
 {
     UpdateService.RunHost(args[0]);

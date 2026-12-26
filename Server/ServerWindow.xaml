@@ -30,9 +30,11 @@
   <Border Name="VersionBar" DockPanel.Dock="Bottom" Background="#101027" BorderBrush="#353451" BorderThickness="0,1,0,0"
           Padding="24,8" Visibility="Collapsed" TextElement.FontSize="14">
    <DockPanel LastChildFill="False">
-    <TextBlock Name="VersionStatus" DockPanel.Dock="Right" FontWeight="Bold"/>
-    <TextBlock Foreground="#BFC2E5">Oberfläche  <Run Name="UiVersion" Foreground="#F5F4FF" FontWeight="Bold"/></TextBlock>
-    <TextBlock Margin="24,0,0,0" Foreground="#BFC2E5">Windows-Dienst  <Run Name="ServiceVersion" Foreground="#F5F4FF" FontWeight="Bold"/></TextBlock>
+    <Button Name="UpdateServiceButton" DockPanel.Dock="Right" Click="UpdateInstalledService" Content="Dienst aktualisieren"
+            Margin="16,0,0,0" Padding="12,6" Background="#5BF4EA" Foreground="#101026" Visibility="Collapsed"/>
+    <TextBlock Name="VersionStatus" DockPanel.Dock="Right" FontWeight="Bold" VerticalAlignment="Center"/>
+    <TextBlock VerticalAlignment="Center" Foreground="#BFC2E5">Oberfläche  <Run Name="UiVersion" Foreground="#F5F4FF" FontWeight="Bold"/></TextBlock>
+    <TextBlock VerticalAlignment="Center" Margin="24,0,0,0" Foreground="#BFC2E5">Windows-Dienst  <Run Name="ServiceVersion" Foreground="#F5F4FF" FontWeight="Bold"/></TextBlock>
    </DockPanel>
   </Border>
   <TextBlock Name="UpdateNotice" DockPanel.Dock="Top" Visibility="Collapsed" Foreground="#FFD27A"

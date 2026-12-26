@@ -38,6 +38,36 @@ static class UpdateChecks
         }
         var c = Manifest(client, Updates.Client);
         var s = Manifest(server, Updates.Server);
+        var serviceCache = Directory.CreateDirectory(Path.Combine(root, "service-cache")).FullName;
+        var calls = new List<string>();
+        void Stop() => calls.Add("stop");
+        void Start() => calls.Add("start");
+        try { ServiceMaintenance.Install(serviceCache, client, s, Stop, Start); throw new Exception("Falsche Datei akzeptiert"); }
+        catch (InvalidDataException) { }
+        try { ServiceMaintenance.Install(serviceCache, server, c, Stop, Start); throw new Exception("Falsches Manifest akzeptiert"); }
+        catch (InvalidDataException) { }
+        Check(calls.Count == 0, "Ungültige Dienstupdates stoppen den Dienst nicht");
+        ServiceMaintenance.Install(serviceCache, server, s, Stop, Start);
+        var offlineService = new Updates(Updates.Server, serviceCache, new Version(0, 4, 5), Offline, null);
+        Check(calls.SequenceEqual(["stop", "start"]) && await offlineService.Prepare() == s &&
+            s.Matches(offlineService.Download), "Dienst übernimmt die signierte Version beim Neustart ohne GitHub");
+        calls.Clear();
+        using (var locked = File.OpenRead(offlineService.Download))
+        {
+            try { ServiceMaintenance.Install(serviceCache, server, s, Stop, Start); throw new Exception("Dateisperre ignoriert"); }
+            catch (IOException) { }
+        }
+        Check(calls.SequenceEqual(["stop", "start"]) && !Directory.EnumerateFiles(serviceCache, "*.part*").Any(),
+            "Neustart auch bei Dateisperre und temporäre Dateien entfernt");
+        calls.Clear();
+        File.WriteAllText(offlineService.Download, "previous");
+        using (var locked = File.OpenRead(Path.Combine(serviceCache, Updates.Server + ".required.json")))
+        {
+            try { ServiceMaintenance.Install(serviceCache, server, s, Stop, Start); throw new Exception("Manifest-Sperre ignoriert"); }
+            catch (IOException) { }
+        }
+        Check(calls.SequenceEqual(["stop", "start"]) && File.ReadAllText(offlineService.Download) == "previous",
+            "Bisherige Dienstdatei nach fehlgeschlagenem Manifestwechsel wiederhergestellt");
         async Task<string> ManualResult(Func<HttpClient> github, Func<HttpClient>? lan = null)
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
