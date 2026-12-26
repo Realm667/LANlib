@@ -19,22 +19,44 @@ public static class SystemChecks
         return false;
     }
 
+    internal static bool IsPhysXRuntime(string id, string? name, string? publisher)
+    {
+        // NVIDIA localizes the display name but retains the Display.PhysX component identifier.
+        if (id.EndsWith("_Display.PhysX", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(publisher, "NVIDIA Corporation", StringComparison.OrdinalIgnoreCase)) return true;
+        if (name == null || name.Contains("Legacy", StringComparison.OrdinalIgnoreCase)) return false;
+        var product = string.Concat(name.Where(char.IsLetterOrDigit));
+        return product.Contains("PhysXSystemSoftware", StringComparison.OrdinalIgnoreCase);
+    }
+
     static bool PhysX()
     {
         foreach (var view in new[] { RegistryView.Registry32, RegistryView.Registry64 })
         {
             using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+            using var runtime = machine.OpenSubKey(@"SOFTWARE\NVIDIA Corporation\PhysX_SystemSoftware");
+            if (runtime?.GetValue("PhysX (GPU) Version") is string version &&
+                Version.TryParse(version, out var installed) && installed.Major > 0) return true;
             using var apps = machine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
             if (apps == null) continue;
             foreach (var id in apps.GetSubKeyNames())
             {
-                using var key = apps.OpenSubKey(id);
-                if (key?.GetValue("DisplayName") is string name && name.Contains("PhysX System Software", StringComparison.OrdinalIgnoreCase))
-                    return true;
+                try
+                {
+                    using var key = apps.OpenSubKey(id);
+                    if (key != null && IsPhysXRuntime(id, key.GetValue("DisplayName") as string,
+                        key.GetValue("Publisher") as string)) return true;
+                }
+                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+                {
+                    // An unrelated, inaccessible application must not hide a later entry.
+                }
             }
         }
         return false;
     }
+
+    public static bool VersionAlreadyInstalled(int exitCode) => exitCode is 1638 or unchecked((int)0x80070666);
 
     static readonly Dictionary<string, (string Name, Func<bool> Detect)> checks = Build();
     static Dictionary<string, (string, Func<bool>)> Build()

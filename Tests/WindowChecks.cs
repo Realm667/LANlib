@@ -169,6 +169,14 @@ static class WindowChecks
             Console.WriteLine("OK  Dienstdatei erneuert, Leserecht und Anmeldung per HTTPS geprüft");
             var connection = await Connection.Discover(origin.AbsoluteUri.TrimEnd('/'));
             using var guest = connection.Open();
+            using (var icon = await guest.GetAsync("favicon.ico"))
+            {
+                var bytes = await icon.Content.ReadAsByteArrayAsync();
+                if (!icon.IsSuccessStatusCode || icon.Content.Headers.ContentType?.MediaType != "image/x-icon" ||
+                    !bytes.SequenceEqual(File.ReadAllBytes("Server/Server.ico")))
+                    throw new Exception("Falsches Favicon");
+                Console.WriteLine("OK  Favicon ohne Anmeldung entspricht dem LANlib-Serversymbol");
+            }
             guest.DefaultRequestHeaders.Add(WebAdmin.WindowHeader, "wrong");
             await Wait(() => Task.FromResult(catalog.Ready && catalog.Current().Any()), "Testpaket");
             var hash = catalog.Current().Single().Hash;
@@ -272,9 +280,12 @@ static class WindowChecks
                         await remote.Connect(origin, pin, null, Path.Combine(root, "web"));
                         page = remote.CoreWebView2;
                         await Until("!!document.querySelector('#login')", "Browser ohne lokalen Schlüssel fordert Login");
+                        const string iconLoaded = "document.querySelector('link[rel=icon]')?.href===location.origin+'/favicon.ico'";
+                        await Until(iconLoaded, "Favicon auf der Anmeldeseite verlinkt");
                         if (await remote.DashboardVersion(origin) != null) throw new Exception("Login meldet eine Dashboard-Version");
                         await Js("document.querySelector('#login').value='intern';document.querySelector('#password').value='test';document.querySelector('button').click()");
                         await Until("document.querySelectorAll('#games tr').length===1", "Angemeldeter Admin sieht dieselbe Verwaltung");
+                        await Until(iconLoaded, "Favicon in der Webverwaltung verlinkt");
                         if (await remote.DashboardVersion(origin) != Updates.Current) throw new Exception("Versionsabruf der Webverwaltung");
                         Console.WriteLine("OK  Versionsvergleich über angemeldete Webverwaltung für ältere Dienste");
                         await Until("$('componentCount').textContent==='1' && $('games').textContent.includes('Neuer Titel')",

@@ -267,11 +267,20 @@ public partial class MainWindow
                 var prefix = $"{i + 1} von {steps.Length}   ·   ";
                 try
                 {
-                    if (!single && !(await Task.Run(() => SystemChecks.Inspect(ids))).Any(c => c.Present == false))
+                    var current = await Task.Run(() => SystemChecks.Inspect(ids));
+                    if (current.All(c => c.Present == true) || !single && !current.Any(c => c.Present == false))
                         continue;
                     cancel.Token.ThrowIfCancellationRequested();
                     if (updateRequired) { notes.Add("Bitte zuerst LANlib aktualisieren."); break; }
                     var code = await RunSetup(package, prefix, cancel);
+                    if (SystemChecks.VersionAlreadyInstalled(code))
+                    {
+                        var verified = await Task.Run(() => SystemChecks.Inspect(ids));
+                        notes.Add(package.Game.Title + (verified.All(c => c.Present == true)
+                            ? " ist bereits installiert."
+                            : " meldet eine vorhandene Version. Bitte die noch fehlenden Komponenten prüfen."));
+                        continue;
+                    }
                     if (code is 1602 or 1223 or unchecked((int)0x80070642) or unchecked((int)0x800704C7))
                     {
                         notes.Add(package.Game.Title + " wurde abgebrochen. Weitere Setups wurden gestoppt.");

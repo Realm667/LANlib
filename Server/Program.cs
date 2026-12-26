@@ -117,6 +117,8 @@ static class Hosting
             finally { Interlocked.Decrement(ref hub.Transfers); }
         });
         ClientDistribution.Map(app);
+        app.MapGet("/favicon.ico", () => Results.Stream(
+            typeof(Catalog).Assembly.GetManifestResourceStream("LANlib.Server.Favicon.ico")!, "image/x-icon"));
         app.MapGet("/fonts/{name}", IResult (string name) =>
         {
             var file = name switch

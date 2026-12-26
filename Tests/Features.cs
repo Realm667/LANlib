@@ -31,6 +31,18 @@ static class Features
             plan.Single(s => s.Package.Game.Id == "runtime-directx").Components.Length == 6 &&
             plan.Single(s => s.Package.Game.Id == "runtime-openal").Components.Length == 2,
             "Sammelinstallation gruppiert elf fehlende Komponenten in fünf Setups");
+        Check(SystemChecks.IsPhysXRuntime("test", "NVIDIA PhysX-Systemsoftware 9.26.0904", null) &&
+            SystemChecks.IsPhysXRuntime("test", "NVIDIA PhysX System Software 9.23.1019", null) &&
+            SystemChecks.IsPhysXRuntime("test_Display.PhysX", "NVIDIA PhysX", "NVIDIA Corporation") &&
+            !SystemChecks.IsPhysXRuntime("test", "NVIDIA PhysX Legacy System Software", null) &&
+            !SystemChecks.IsPhysXRuntime("test", "NVIDIA PhysX SDK", "NVIDIA Corporation"),
+            "PhysX-Systemsoftware über deutschen oder englischen Namen und NVIDIA-Kennung erkannt");
+        var remaining = SystemChecks.MissingSetups(missing.Select(c => c.Id == "physx" ? c with { Present = true } : c), 26100, Find);
+        Check(remaining.Length == 4 && remaining.Sum(s => s.Components.Length) == 10 &&
+            remaining.All(s => s.Package.Game.Id != "runtime-physx"), "Vorhandenes PhysX übersprungen, restliche Setups eingeplant");
+        Check(SystemChecks.VersionAlreadyInstalled(1638) && SystemChecks.VersionAlreadyInstalled(unchecked((int)0x80070666)) &&
+            !SystemChecks.VersionAlreadyInstalled(1602) && !SystemChecks.VersionAlreadyInstalled(1603) &&
+            !SystemChecks.VersionAlreadyInstalled(1223), "Versionskonflikt von Abbruch und Installationsfehler unterschieden");
         Component[] mixed = [new("net35", "", false), new("directplay", "", false), new("physx", "", null),
             new("vc14-x64", "", true), new("net48", "", false)];
         Check(SystemChecks.MissingSetups(mixed, 26100, Find).Length == 0 &&

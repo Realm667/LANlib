@@ -12,6 +12,7 @@
     <Using Include="System.IO" />
     <Using Include="System.Net.Http" />
     <Resource Include="Server.ico" />
+    <EmbeddedResource Include="Server.ico" LogicalName="LANlib.Server.Favicon.ico"/>
     <Resource Include="../Client/Assets/*.ttf" Link="Assets/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../Client/Assets/*.ttf" LogicalName="Fonts.%(Filename)%(Extension)" />
     <Compile Include="../Shared/StartupUpdate.cs" Link="StartupUpdate.cs"/>
