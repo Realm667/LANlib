@@ -116,6 +116,7 @@ internal static class StartupUpdate
         var dialog = new Window
         {
             Title = "LANlib · " + updates.Component, Width = 480, Height = 146,
+            ShowInTaskbar = name != Updates.Server,
             WindowStartupLocation = WindowStartupLocation.CenterScreen, ResizeMode = ResizeMode.NoResize,
             Background = new SolidColorBrush(Color.FromRgb(16, 16, 38)),
             Content = new StackPanel { Margin = new Thickness(22,16,22,12), Children = {

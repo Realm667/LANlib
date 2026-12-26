@@ -2,6 +2,8 @@
   <PropertyGroup>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>Server.ico</ApplicationIcon>
+    <Product>LANlib Server</Product>
+    <Description>LANlib Server</Description>
     <OutputType>WinExe</OutputType>
     <IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
     <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>

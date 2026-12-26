@@ -57,6 +57,7 @@ public partial class ServerWindow : Window
     public ServerWindow(bool resume = false)
     {
         InitializeComponent();
+        ServerTaskbar.Attach(this);
         Title = "LANlib Server · " + Updates.Current;
         ClientLink.Visibility = ClientDistribution.Available ? Visibility.Visible : Visibility.Collapsed;
         ClientLink.Content = "Client " + Updates.Current + " · Link kopieren";

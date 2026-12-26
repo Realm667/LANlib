@@ -15,6 +15,7 @@ if (args.Length == 0 || args is ["--resume"])
 {
     var window = new Thread(() =>
     {
+        ServerTaskbar.Initialize();
         var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
         if (!StartupUpdate.Allow(Updates.Server, args)) return;
         app.ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose;
