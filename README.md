@@ -15,6 +15,8 @@ Die Suche verwendet UDP 8743 im privaten IPv4-Subnetz und auf dem eigenen PC. De
 
 ## Programmupdates
 
+Im Client steht die laufende Version neben dem LANlib-Logo und in den Einstellungen. Im Dienstbetrieb vergleicht das Serverfenster unten die Version der Oberfläche mit der des laufenden Serverprozesses. Grün bedeutet Übereinstimmung. Bei einer Abweichung zeigt die gelbe Meldung, welche Seite älter ist. Ab Dienstversion 0.4.10 funktioniert die Anzeige schon vor der Anmeldung über die geprüfte lokale HTTPS-Verbindung. Bei älteren Diensten liest das Fenster die Version nach der Anmeldung aus der Webverwaltung. Fehlt die Angabe, bleibt der Vergleich offen. Im Browser steht die Serverversion neben dem Logo.
+
 Server und Client prüfen beim Start und alle zehn Minuten im Betrieb die neueste stabile [GitHub-Veröffentlichung](https://github.com/Realm667/LANlib/releases/latest). Version 0.3.0 holt diese Funktion beim nächsten Start. Bei älteren Installationen die EXE-Dateien einmalig ersetzen. Die Spieleordner bleiben bestehen.
 
 Mit **Nach Updates suchen** kannst du die Prüfung sofort starten. Im Client findest du die Schaltfläche oben in den **Einstellungen**. Auf dem Server steht sie neben der Versionsnummer im Programm und in der Webverwaltung sowie im Startfenster bei gestopptem Server. In der Webverwaltung ist dafür die Admin-Anmeldung erforderlich. Im Dienstbetrieb aktualisiert die Verwaltung den laufenden Serverdienst. Eine neuere Version wird direkt geladen und installiert, sobald laufende Vorgänge abgeschlossen sind. Wenn keine Quelle erreichbar ist, zeigt LANlib das gesondert an.
@@ -51,7 +53,7 @@ Beim ersten Verbinden gilt der aktuelle Katalog als Ausgangsbestand. Später hin
 
 **LANcade automatisch von GitHub laden** ist standardmäßig eingeschaltet. Ändere das Häkchen und klicke direkt daneben auf **Speichern**. Die Auswahl bleibt bei der automatischen Aktualisierung der Ansicht erhalten. Erst die Bestätigung des Servers schließt das Speichern ab. Bei einem Fehler steht der Grund neben dem Häkchen. Der Server prüft beim Einschalten, beim Start und alle 15 Minuten auf neue Versionen. Beim Abschalten bleibt das vorhandene Paket erhalten. LANlib merkt sich diese Auswahl für den jeweiligen Paketordner.
 
-LANlib verwendet ausschließlich das [stabile Windows-Release von LANcade](https://github.com/Bibedibabedibuh/LANcade/releases/latest). Der Server prüft Dateigröße, SHA-256, ZIP-Inhalt, Produktname und EXE-Version. Erst danach ersetzt er das Paket unter **LANcade-GitHub\lancade.lanlib.zip**. Bei einem Fehler bleibt die bisherige Version erhalten. Der Side-Ordner **LANcade-GitHub\lancade.lanlib** enthält die bearbeitbaren Metadaten, die Grafiken und die Screenshots. Beim Abschalten wird **LANcade-GitHub\github.disabled** angelegt. Beim Löschen des verwalteten Pakets wird der automatische Import ebenfalls abgeschaltet.
+LANlib verwendet ausschließlich das [stabile Windows-Release von LANcade](https://github.com/Bibedibabedibuh/LANcade/releases/latest). Der Server prüft Dateigröße, SHA-256, ZIP-Inhalt, Produktname und EXE-Version. Erst danach ersetzt er das Paket unter **lancade-github\lancade.lanlib.zip**. Bei einem Fehler bleibt die bisherige Version erhalten. Der Side-Ordner **lancade-github\lancade.lanlib** enthält die bearbeitbaren Metadaten, die Grafiken und die Screenshots. Beim Abschalten wird **lancade-github\github.disabled** angelegt. Beim Löschen des verwalteten Pakets wird der automatische Import ebenfalls abgeschaltet.
 
 Für eine einmalige Einrichtung über die Kommandozeile aktiviert der folgende Aufruf den automatischen Import und lädt die aktuelle Fassung direkt in den angegebenen Paketordner.
 
@@ -61,7 +63,7 @@ Für eine einmalige Einrichtung über die Kommandozeile aktiviert der folgende A
 
 Ab LANlib 0.4.3 und LANcade 1.28.1 übernimmt der LANlib-Server die Versionsprüfung für LANcade. Beim Start über die Spielkarte startet LANcade keinen eigenen GitHub-Updater. Du klickst bei einem neuen Paket auf **Aktualisieren**. Die Downloads kommen aus dem LAN, das Archiv bleibt auf dem PC. Vor dem nächsten Spielstart muss ein bekanntes Paketupdate installiert sein. Beim direkten Start von **LANcade.exe** bleibt die eigenständige Updateprüfung aktiv.
 
-Bei einem Windows-Dienst benötigt **LocalService** Änderungsrechte im Unterordner **LANcade-GitHub**. Das Dienstskript ab 0.4.2 richtet sie ein. Bei älteren Dienstinstallationen den Unterordner vorab anlegen und dem Dienstkonto dort Änderungsrechte geben.
+Bei einem Windows-Dienst benötigt **LocalService** Änderungsrechte im Unterordner **lancade-github**. Das Dienstskript ab 0.4.2 richtet sie ein. Bei älteren Dienstinstallationen den Unterordner vorab anlegen und dem Dienstkonto dort Änderungsrechte geben.
 
 ## Spiele über P2P verteilen
 
@@ -211,7 +213,9 @@ Das Pflichtfeld **exe** und die Einträge in **launchers** unterstützen `.exe`,
 
 Unterstützt werden **net35**, **net48**, **directplay**, **physx** sowie **vc14**, **openal**, **d3dx9**, **xinput** und **xaudio** jeweils mit **-x86** oder **-x64**. Für ein offline verfügbares Setup kannst du einen zur Weitergabe freigegebenen Installer als eigenes LANlib-Paket mit der ID **runtime-** plus Komponenten-ID bereitstellen, etwa **runtime-vc14-x64**. Der Systemcheck bietet dieses Paket bei Bedarf an. Der Client startet das Setup erst nach Bestätigung. Windows entscheidet über die benötigten Rechte. Firewallregeln und Windows-Funktionen ändert LANlib nicht automatisch.
 
-Für Windows 11 kannst du die Setups direkt in den Paketordner des Servers legen. Der Systemcheck bietet jedes benötigte Paket einmal an. Die Installationsdateien erscheinen nicht als Spiele in der Client-Bibliothek.
+Entpacke **LANlib-Windows-Komponenten.zip** ab Server 0.4.10 direkt in den gewählten Paketordner. Das ZIP enthält bereits **components/** mit den Setup-Paketen, dazugehörigen Side-Ordnern, Anleitung und Prüfsummen. Bei einem Paketordner namens **games** liegt zum Beispiel **games/components/runtime-directx.lanlib.zip** neben **games/components/runtime-directx.lanlib/**.
+
+Der Server zeigt diese Pakete unter **Komponenten** an. Im Client bietet der Systemcheck jedes benötigte Paket einmal an. Bestehende **runtime-**-Pakete im Hauptordner bleiben nutzbar. Du kannst sie zusammen mit ihren Side-Ordnern nach **components** verschieben. Spiele gehören in den Hauptordner.
 
 Mit **Alle fehlenden Komponenten installieren** startest du alle verfügbaren Setups für den gesamten PC, auch aus der Spielansicht. Prüfe die Paketliste vor der Bestätigung. LANlib lädt fehlende Pakete bei Bedarf, entpackt sie und wartet jeweils auf das Ende des Installationsprogramms. Bereits vorhandene Pakete werden wiederverwendet. Bestätige die Windows- und Herstellerdialoge einzeln. **Abbrechen** stoppt den Download oder beendet die Reihe nach dem laufenden Setup. Zum Schluss prüft LANlib den PC erneut. Komponenten mit unklarem Status und Windows-Features ohne Paket bleiben zur manuellen Prüfung sichtbar.
 

@@ -3,6 +3,9 @@
  Title="LANlib Server" Background="#09091A" Foreground="#F5F4FF" FontFamily="./Assets/#Chakra Petch Medium, Segoe UI" FontSize="15"
  Width="1220" Height="810" MinWidth="930" MinHeight="650" WindowStartupLocation="CenterScreen">
  <Window.Resources>
+  <SolidColorBrush x:Key="VersionMatch" Color="#78FFD1"/>
+  <SolidColorBrush x:Key="VersionMismatch" Color="#FFD27A"/>
+  <SolidColorBrush x:Key="VersionUnknown" Color="#BFC2E5"/>
   <Style TargetType="Button">
    <Setter Property="Background" Value="#2C2B4A"/><Setter Property="Foreground" Value="White"/>
    <Setter Property="Padding" Value="15,10"/><Setter Property="Cursor" Value="Hand"/>
@@ -24,6 +27,14 @@
   </Style>
  </Window.Resources>
  <DockPanel>
+  <Border Name="VersionBar" DockPanel.Dock="Bottom" Background="#101027" BorderBrush="#353451" BorderThickness="0,1,0,0"
+          Padding="24,8" Visibility="Collapsed" TextElement.FontSize="14">
+   <DockPanel LastChildFill="False">
+    <TextBlock Name="VersionStatus" DockPanel.Dock="Right" FontWeight="Bold"/>
+    <TextBlock Foreground="#BFC2E5">Oberfläche  <Run Name="UiVersion" Foreground="#F5F4FF" FontWeight="Bold"/></TextBlock>
+    <TextBlock Margin="24,0,0,0" Foreground="#BFC2E5">Windows-Dienst  <Run Name="ServiceVersion" Foreground="#F5F4FF" FontWeight="Bold"/></TextBlock>
+   </DockPanel>
+  </Border>
   <TextBlock Name="UpdateNotice" DockPanel.Dock="Top" Visibility="Collapsed" Foreground="#FFD27A"
              Margin="18,8" TextWrapping="Wrap"/>
   <Border Name="Launcher" DockPanel.Dock="Bottom" Background="#16152E" Padding="16,10">

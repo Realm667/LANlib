@@ -9,6 +9,21 @@ sealed class ServerView : WebView2
     internal event Action<string, string>? FileAction;
     internal bool Editing { get; private set; }
 
+    // Older services report their version only in the authenticated dashboard.
+    internal async Task<Version?> DashboardVersion(Uri origin)
+    {
+        var web = CoreWebView2;
+        if (web == null || web.Source != origin.AbsoluteUri) return null;
+        try
+        {
+            var value = await web.ExecuteScriptAsync("typeof data === 'object' ? data?.version : null");
+            return Version.TryParse(System.Text.Json.JsonSerializer.Deserialize<string>(value), out var version)
+                && version.Build >= 0 && version.Revision < 0 ? version : null;
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Text.Json.JsonException
+            or System.Runtime.InteropServices.COMException) { return null; }
+    }
+
     internal async Task Connect(Uri origin, string pin, string? windowKey, string profile)
     {
         if (origin.Scheme != "https" || origin.Host != "127.0.0.1") throw new ArgumentException(nameof(origin));

@@ -43,7 +43,20 @@ internal record ServiceStatus(string Label, bool Running = false)
         }
     }
 
-    internal record Probe(string? Fingerprint, string Message, bool AllowManual = false);
+    internal const string VersionHeader = "X-LANlib-Service-Version";
+    internal record Probe(string? Fingerprint, string Message, bool AllowManual = false, Version? Runtime = null);
+
+    internal static Version? ReadVersion(HttpResponseMessage response) =>
+        response.Headers.TryGetValues(VersionHeader, out var values) &&
+        Version.TryParse(values.FirstOrDefault(), out var version) && version.Build >= 0 && version.Revision < 0
+            ? version : null;
+
+    internal static string CompareVersion(Version runtime) => runtime.CompareTo(Updates.Current) switch
+    {
+        < 0 => "Windows-Dienst ist älter",
+        > 0 => "Oberfläche ist älter",
+        _ => "Versionen stimmen überein"
+    };
 
     internal static async Task<Probe> CheckAsync(Uri origin, string data, string? manual = null,
         ServiceFingerprint? channel = null)
@@ -80,7 +93,7 @@ internal record ServiceStatus(string Label, bool Running = false)
             using var response = await client.GetAsync("login", HttpCompletionOption.ResponseHeadersRead, limit.Token);
             if (!response.IsSuccessStatusCode)
                 return new(null, $"Dienst erreichbar, aber die Anmeldeseite meldet HTTP {(int)response.StatusCode}.");
-            return new(fingerprint, "Dienst verbunden");
+            return new(fingerprint, "Dienst verbunden", Runtime: ReadVersion(response));
         }
         catch (HttpRequestException ex) when (ex.HttpRequestError == HttpRequestError.SecureConnectionError)
         {

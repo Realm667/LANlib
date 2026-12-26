@@ -37,7 +37,7 @@ internal sealed class LancadeFeed(Catalog catalog) : BackgroundService
 partial class Catalog
 {
     // Keep write permissions separate from the server's read-only manual packages.
-    internal string LancadeFolder => Path.Combine(root, "LANcade-GitHub");
+    internal string LancadeFolder => Path.Combine(root, "lancade-github");
     internal string LancadePath => Path.Combine(LancadeFolder, "lancade.lanlib.zip");
     string DisabledMarker => Path.Combine(LancadeFolder, "github.disabled");
     readonly SemaphoreSlim lancadeCheck = new(0, 1);

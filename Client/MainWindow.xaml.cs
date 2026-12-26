@@ -65,6 +65,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Title = "LANlib · " + Updates.Current;
+        HeaderVersion.Text = "Client " + Updates.Current;
         room = GameArt.Source;
         PreviewKeyDown += GameKey;
         Directory.CreateDirectory(data);

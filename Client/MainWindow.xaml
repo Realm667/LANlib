@@ -25,6 +25,9 @@
     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
      <Path Fill="#FF77C9" VerticalAlignment="Center" Data="M0 5H8V31H0Z M12 1H20V31H12Z M23 6L30 4 38 29 31 31Z" Margin="0,0,12,0"/>
      <TextBlock Style="{StaticResource Heading}" FontSize="40"><TextBlock.LayoutTransform><TransformGroup><SkewTransform AngleX="-10"/><ScaleTransform ScaleX="1.08"/></TransformGroup></TextBlock.LayoutTransform><Run Foreground="#5BF4EA">LAN</Run>lib</TextBlock>
+     <Border VerticalAlignment="Center" CornerRadius="6" Background="#22223F" Margin="20,3,0,0" Padding="9,4">
+      <TextBlock Name="HeaderVersion" FontSize="14" Foreground="{StaticResource Muted}" ToolTip="Laufende Clientversion"/>
+     </Border>
     </StackPanel>
     <Button DockPanel.Dock="Right" Content="Einstellungen" Click="Configure" x:Name="SettingsButton"/>
     <Button DockPanel.Dock="Right" x:Name="Network" Click="RefreshClick" Background="#102D32" BorderBrush="#245153" FontSize="14" Padding="12,8" Foreground="{StaticResource Muted}" Margin="0,0,10,0" ToolTip="Katalog aktualisieren"/>

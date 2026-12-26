@@ -26,6 +26,7 @@ public partial class ServerWindow : Window
         InitializeComponent();
         ServerTaskbar.Attach(this);
         Title = "LANlib Server · " + Updates.Current;
+        UiVersion.Text = Updates.Current.ToString();
         if (File.Exists(config)) Folder.Text = File.ReadAllText(config);
         var local = Path.Combine(AppContext.BaseDirectory, "games");
         if (!Directory.Exists(Folder.Text) && Directory.Exists(local)) Folder.Text = local;
@@ -56,6 +57,15 @@ public partial class ServerWindow : Window
         await DetectService();
     }
 
+    void ShowVersions(Version? runtime, string unavailable)
+    {
+        VersionBar.Visibility = managed ? Visibility.Visible : Visibility.Collapsed;
+        ServiceVersion.Text = runtime?.ToString() ?? "–";
+        VersionStatus.Text = runtime == null ? unavailable : ServiceStatus.CompareVersion(runtime);
+        VersionStatus.SetResourceReference(ForegroundProperty, runtime == null ? "VersionUnknown"
+            : runtime == Updates.Current ? "VersionMatch" : "VersionMismatch");
+    }
+
     async Task DetectService()
     {
         if (checking || run != null) return;
@@ -74,6 +84,11 @@ public partial class ServerWindow : Window
                 }
                 var result = await ServiceStatus.CheckAsync(Origin, ServiceStatus.Data, manualPin, ServiceFingerprint.Local);
                 if (!IsVisible || run != null) return;
+                var runtime = result.Runtime;
+                if (runtime == null && result.Fingerprint != null && pin == result.Fingerprint && view != null)
+                    runtime = await view.DashboardVersion(Origin);
+                if (!IsVisible || run != null) return;
+                ShowVersions(runtime, result.Fingerprint == null ? "Verbindung wird geprüft" : "Dienstversion noch unbekannt");
                 if (result.Fingerprint is string fingerprint)
                 {
                     attempts = 0;
@@ -91,6 +106,7 @@ public partial class ServerWindow : Window
             }
             else
             {
+                ShowVersions(null, service?.Label ?? "");
                 attempts = 0;
                 manualPin = null;
                 ManualPin.Clear();

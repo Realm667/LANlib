@@ -104,6 +104,8 @@ static class Hosting
         app.Use(async (context, next) =>
         {
             var path = context.Request.Path;
+            if (service && path == "/login" && context.Connection.RemoteIpAddress is { } ip && IPAddress.IsLoopback(ip))
+                context.Response.Headers[ServiceStatus.VersionHeader] = Updates.Current.ToString();
             if (!path.StartsWithSegments("/packages") && path != "/updates/LANlib.exe")
             {
                 await next(context);
@@ -149,13 +151,14 @@ static class Hosting
             return Results.Json(new
             {
                 host = Environment.MachineName, catalog.Message, catalog.Errors, catalog.Ready,
-                network, desktop, fingerprint = desktop ? pin : null, version = Updates.Current.ToString(), client = ClientDistribution.Available,
+                network, desktop, service, fingerprint = desktop ? pin : null, version = Updates.Current.ToString(), client = ClientDistribution.Available,
                 update = updateCheck?.Status,
                 profiles = desktop ? network.Clients.Select(c => new { c.Id, c.RealName, c.Computer, c.PlayerColor, c.Avatar }) : null,
                 lancade = new { enabled = catalog.LancadeEnabled, message = catalog.LancadeMessage },
                 releases = catalog.Current().OrderBy(item => item.Game.Title).Select(item => new
                 {
                     item.Hash, item.Label, item.Bytes, item.Game.Title, item.Game.Version, genre = item.Details?.Genre,
+                    component = item.Game.Id.StartsWith("runtime-", StringComparison.Ordinal),
                     status = item.Status.ToString(), color = item.Status.ColorHex()
                 })
             });
@@ -174,11 +177,11 @@ static class Hosting
             }
             catch (UnauthorizedAccessException)
             {
-                return Results.Text("Speichern fehlgeschlagen. Dem Server fehlen Änderungsrechte im Unterordner LANcade-GitHub.", statusCode: 403);
+                return Results.Text("Speichern fehlgeschlagen. Dem Server fehlen Änderungsrechte im Unterordner lancade-github.", statusCode: 403);
             }
             catch (IOException)
             {
-                return Results.Text("Speichern fehlgeschlagen. Prüfe den Ordner LANcade-GitHub und die Datei github.disabled auf Sperren oder Verknüpfungen.", statusCode: 409);
+                return Results.Text("Speichern fehlgeschlagen. Prüfe den Ordner lancade-github und die Datei github.disabled auf Sperren oder Verknüpfungen.", statusCode: 409);
             }
         });
         app.MapGet("/art/{hash}/{asset}", IResult (string hash, string asset) =>
@@ -277,8 +280,16 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
 
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> dirty = new(StringComparer.OrdinalIgnoreCase);
 
+    string ComponentsFolder => Path.Combine(root, "components");
+    bool InComponents(string path) =>
+        string.Equals(Path.GetDirectoryName(path), ComponentsFolder, StringComparison.OrdinalIgnoreCase);
+    bool AllowedPackage(string path) =>
+        string.Equals(Path.GetDirectoryName(path), Path.TrimEndingDirectorySeparator(root), StringComparison.OrdinalIgnoreCase)
+        || ManagedPath(path) || InComponents(path) && !Linked(ComponentsFolder);
+
     void PackageChanged(object sender, FileSystemEventArgs change)
     {
+        if (!AllowedPackage(change.FullPath)) return;
         if (!change.FullPath.EndsWith(".lanlib.zip", StringComparison.OrdinalIgnoreCase))
         {
             RefreshMetadata();
@@ -294,7 +305,7 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
     {
         try
         {
-            var watcher = new FileSystemWatcher(root, "*.lanlib.zip");
+            var watcher = new FileSystemWatcher(root, "*.lanlib.zip") { IncludeSubdirectories = true };
             watcher.Created += PackageChanged;
             watcher.Changed += PackageChanged;
             watcher.Deleted += (_, _) => RefreshMetadata();
@@ -316,8 +327,7 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
             try
             {
                 Files = Package.Read<Dictionary<string, Entry>>(index)
-                    .Where(pair => ManagedPath(pair.Value.Path) || string.Equals(Path.GetDirectoryName(pair.Value.Path),
-                        Path.TrimEndingDirectorySeparator(root), StringComparison.OrdinalIgnoreCase))
+                    .Where(pair => AllowedPackage(pair.Value.Path))
                     .ToDictionary();
             }
             catch (Exception e) { Console.Error.WriteLine(e.Message); }
@@ -360,6 +370,15 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
         var observed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var settling = false;
         IEnumerable<FileInfo> archives = new DirectoryInfo(root).GetFiles("*.lanlib.zip").OrderBy(f => f.Name);
+        var components = new DirectoryInfo(ComponentsFolder);
+        if (components.Exists && !components.Attributes.HasFlag(FileAttributes.ReparsePoint))
+        {
+            try { archives = archives.Concat(components.GetFiles("*.lanlib.zip").OrderBy(f => f.Name)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                errors.Add("Windows-Komponenten · Ordner nicht lesbar");
+            }
+        }
         if (File.Exists(LancadePath) && ManagedPath(LancadePath)) archives = archives.Append(new FileInfo(LancadePath));
         foreach (var listed in archives)
         {
@@ -399,6 +418,8 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
                     var state = copies[path];
                     var info = InspectCopy(file.Name, stream, token,
                         progress => copies[path] = state with { Progress = progress, Error = null });
+                    if (InComponents(path) && !info.Game.Id.StartsWith("runtime-", StringComparison.Ordinal))
+                        throw new InvalidDataException("Im Ordner components sind nur Windows-Komponenten erlaubt.");
                     if (dirty.ContainsKey(path) || stream.Length != file.Length ||
                         File.GetLastWriteTimeUtc(path) != file.LastWriteTimeUtc)
                     {

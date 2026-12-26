@@ -96,6 +96,24 @@ static class CopyChecks
         await Wait(() => !catalog.IsPending(path) && catalog.Revision != revision && catalog.Errors.Length == 0 &&
             catalog.Current().Any(g => g.Game.Id == "probe" && g.Game.Version == "2.0.0"),
             "Fortsetzung mit gleicher Größe und Zeit wird ohne Neustart übernommen");
+        var components = Directory.CreateDirectory(Path.Combine(folder, "components")).FullName;
+        var setup = Path.Combine(components, "runtime-test.lanlib.zip");
+        var misplaced = Path.Combine(components, "game.lanlib.zip");
+        File.WriteAllBytes(setup, Archive("runtime-test", "1.0.0"));
+        File.WriteAllBytes(misplaced, Archive("misplaced", "1.0.0"));
+        await Wait(() => catalog.Current().Any(g => g.Game.Id == "runtime-test") &&
+            catalog.Errors.Any(e => e.Contains("nur Windows-Komponenten")), "Nur Komponenten im Setup-Ordner zugelassen");
+        Check(!catalog.Current().Any(g => g.Game.Id == "misplaced"), "Falsch abgelegtes Spiel bleibt außerhalb des Katalogs");
+        File.Delete(misplaced);
         await catalog.StopAsync(default);
+        using var restarted = new Catalog(folder, root, TimeSpan.FromSeconds(15));
+        await restarted.StartAsync(default);
+        await Wait(() => restarted.Ready && restarted.Current().Any(g => g.Game.Id == "runtime-test"),
+            "Komponenten überstehen einen Katalogneustart");
+        var entry = restarted.Files.Values.Single(e => e.Info.Game.Id == "runtime-test");
+        restarted.DeleteGame(entry, [entry]);
+        Check(!File.Exists(setup) && !Directory.Exists(Sidecar.Folder(setup)) && File.Exists(path),
+            "Komponente mit Side-Ordner separat entfernt");
+        await restarted.StopAsync(default);
     }
 }

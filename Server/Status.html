@@ -81,7 +81,11 @@ th{font-size:14px}
 .bar,.panel,#imports,dialog,.menu{border-color:#353451}
 #editor .media p{min-height:32px}.fields .video{grid-column:span 3}
 @media(max-width:1100px){h1{font-size:34px}button{font-size:14px}th,#games td b,.profile b{font-size:13px}.bar{font-size:14px}.bar button{padding:8px 10px}}
-@media(max-width:620px){h2{font-size:23px}#version{display:none}.fields .video{grid-column:1/-1}}
+.packageTabs{display:flex;gap:4px;padding:4px;background:#0e0e24;border-radius:10px}
+.packageTabs button{color:var(--muted);background:transparent;padding:6px 10px}
+.packageTabs button[aria-pressed=true]{background:#2c2b4a;color:white}
+.packageTabs span{margin-left:5px;color:var(--mint)}
+@media(max-width:620px){h2{font-size:23px}.fields .video{grid-column:1/-1}}
 </style></head>
 <body><main>
 <header>
@@ -105,9 +109,12 @@ th{font-size:14px}
 <section id="imports" hidden><div class="row"><strong class="accent" id="importTitle">Paketimport</strong></div><div id="importRows"></div></section>
 <div class="columns">
  <section class="panel">
-  <div class="row"><h2>Spielepakete <span id="count"></span></h2><input id="search" class="push" type="search" placeholder="Spiele suchen" aria-label="Spiele suchen"></div>
+  <div class="row"><div class="packageTabs" role="group" aria-label="Paketart">
+   <button id="gameTab" aria-pressed="true">Spielepakete <span id="count"></span></button>
+   <button id="componentTab" aria-pressed="false" title="Windows-Komponenten für den Systemcheck">Komponenten <span id="componentCount"></span></button>
+  </div><input id="search" class="push" type="search" placeholder="Spiele suchen" aria-label="Pakete suchen"></div>
   <div class="scroll"><table id="gamesTable"><thead><tr>
-   <th>Spiel / Version</th><th style="width:14%">Größe</th><th style="width:19%">Genre</th><th style="width:16%">Status</th><th style="width:10%">Bereit</th><th style="width:44px"></th>
+   <th id="packageTitle">Spiel / Version</th><th style="width:14%">Größe</th><th style="width:19%">Genre</th><th style="width:16%">Status</th><th style="width:10%">Bereit</th><th style="width:44px"></th>
   </tr></thead><tbody id="games"></tbody></table><div class="empty" id="noGames"></div></div>
  </section>
  <section class="panel">
@@ -195,12 +202,26 @@ $('menu').onclick=e=>{
  if(cmd==='edit'||cmd==='delete')openItem(menuId,cmd);
  else if(data.desktop)window.chrome?.webview?.postMessage(cmd+':'+menuId)
 };
+let components=false;
+function selectPackages(value){
+ components=value;
+ $('gameTab').setAttribute('aria-pressed',!value);
+ $('componentTab').setAttribute('aria-pressed',value);
+ $('search').value='';
+ $('search').placeholder=value?'Komponenten suchen':'Spiele suchen';
+ $('packageTitle').textContent=value?'Komponente / Version':'Spiel / Version';
+ games()
+}
+$('gameTab').onclick=()=>selectPackages(false);
+$('componentTab').onclick=()=>selectPackages(true);
 function games(){
  if(!data)return;
  const q=$('search').value.toLowerCase().trim(),clients=data.network.clients;
- const list=data.releases.filter(r=>(r.label+' '+(r.genre||'')).toLowerCase().includes(q));
- $('count').textContent=q?list.length+' / '+data.releases.length:list.length;
- $('noGames').textContent=!data.ready?'Katalog wird geprüft …':q?'Keine Treffer':'Noch keine Spielepakete';
+ const packages=data.releases.filter(r=>!!r.component===components);
+ const list=packages.filter(r=>(r.label+' '+(r.genre||'')).toLowerCase().includes(q));
+ $(components?'componentCount':'count').textContent=q?list.length+' / '+packages.length:list.length;
+ $(components?'count':'componentCount').textContent=data.releases.length-packages.length;
+ $('noGames').textContent=!data.ready?'Katalog wird geprüft …':q?'Keine Treffer':components?'Noch keine Windows-Komponenten':'Noch keine Spielepakete';
  $('noGames').hidden=!!list.length;
  $('games').replaceChildren(...list.map(r=>{
   const tr=node('tr'),name=tr.insertCell();
@@ -267,7 +288,7 @@ async function refresh(){
   const fresh=await (await request('/status')).json();
   if(ticket!==serial)return;
   const previous=data;data=fresh;
-  $('version').textContent='v'+data.version;$('host').textContent='● Online  ·  '+data.host+':'+(location.port||8743);
+  $('version').textContent=(data.service?'Dienst ':'v')+data.version;$('host').textContent='● Online  ·  '+data.host+':'+(location.port||8743);
   if(!requestingUpdate)showUpdate(data.update);
   $('host').title=data.fingerprint?'SHA-256 · '+data.fingerprint:'';
   $('state').textContent=data.message;$('traffic').textContent=size(data.network.saved)+' über P2P';
@@ -426,7 +447,7 @@ async function commit(remove,body){
  busy=true;$('commit').disabled=$('confirm').disabled=true;error.textContent=remove?'Wird gelöscht …':'Speichern …';
  try{
   await request('/manage/'+editing.hash+(remove?'/delete':''),body);
-  dialog.close();tell(remove?'Spiel gelöscht.':'Metadaten gespeichert.');
+  dialog.close();tell(remove?'Paket gelöscht.':'Metadaten gespeichert.');
   await refresh();if(!remove)setTimeout(refresh,1000)
  }catch(e){error.textContent=e.message}
  finally{busy=false;$('commit').disabled=$('confirm').disabled=false}

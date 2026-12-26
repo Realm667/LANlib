@@ -63,6 +63,20 @@ static class WindowChecks
 
     public static async Task Run(string root)
     {
+        using (var response = new HttpResponseMessage())
+        {
+            if (ServiceStatus.ReadVersion(response) != null) throw new Exception("Fehlende Version übernommen");
+            response.Headers.Add(ServiceStatus.VersionHeader, "unbekannt");
+            if (ServiceStatus.ReadVersion(response) != null) throw new Exception("Ungültige Version übernommen");
+            response.Headers.Remove(ServiceStatus.VersionHeader);
+            response.Headers.Add(ServiceStatus.VersionHeader, Updates.Current.ToString());
+            if (ServiceStatus.ReadVersion(response) != Updates.Current ||
+                ServiceStatus.CompareVersion(Updates.Current) != "Versionen stimmen überein" ||
+                ServiceStatus.CompareVersion(new Version(0, 0, 1)) != "Windows-Dienst ist älter" ||
+                ServiceStatus.CompareVersion(new Version(Updates.Current.Major + 1, 0, 0)) != "Oberfläche ist älter")
+                throw new Exception("Falscher Dienstvergleich");
+            Console.WriteLine("OK  Fehlende, ungültige, gleiche, ältere und neuere Dienstversion");
+        }
         var folder = Directory.CreateDirectory(Path.Combine(root, "games")).FullName;
         var path = Path.Combine(folder, "demo.lanlib.zip");
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
@@ -144,6 +158,23 @@ static class WindowChecks
                         Task<string> Js(string js) => page.ExecuteScriptAsync(js);
                         Task Until(string js, string name) => Wait(async () => await Js(js) == "true", name);
                         await Until("document.querySelectorAll('#games tr').length===1", "Lokale Verwaltung ohne Internet");
+                        await Until($"$('version').textContent==='v{Updates.Current}'", "Laufende Serverversion im eigenständigen Betrieb");
+                        var components = Directory.CreateDirectory(Path.Combine(folder, "components")).FullName;
+                        var setup = Path.Combine(components, "runtime-test.lanlib.zip");
+                        using (var zip = ZipFile.Open(setup, ZipArchiveMode.Create))
+                        {
+                            using (var manifest = zip.CreateEntry(Package.Manifest).Open())
+                                JsonSerializer.Serialize(manifest, new Game("runtime-test", "Testsetup", "1.0.0", "test.exe"), Package.Json);
+                            zip.CreateEntry("test.exe");
+                        }
+                        await Until("$('componentCount').textContent==='1' && $('count').textContent==='1' && !$('games').textContent.includes('Testsetup')",
+                            "Neue Komponenten getrennt von Spielen erkannt");
+                        await Js("$('componentTab').click()");
+                        await Until("$('games').textContent.includes('Testsetup') && !$('games').textContent.includes('Testspiel')",
+                            "Komponenten über eigenen Reiter erreichbar");
+                        if (!(await connection.Catalog()).Any(r => r.Game.Id == "runtime-test") || !File.Exists(Sidecar.Xml(setup)))
+                            throw new Exception("Setup oder Metadaten fehlen");
+                        await Js("$('gameTab').click()");
                         await Js("$('lancade').click();refresh()");
                         await Task.Delay(2300);
                         await Until("!$('lancade').checked && !$('saveLancade').disabled && lancadeDirty", "Ungespeicherte Änderung übersteht Statusabruf");
@@ -179,7 +210,7 @@ static class WindowChecks
                           """);
                         await Until("!document.querySelector('#editor').open && document.querySelector('#games').textContent.includes('Neuer Titel')",
                             "Speichern und Aktualisieren im Programm");
-                        if (catalog.Current().Single().Details is not { Status: GameStatus.Funktioniert, Logo: not null, Screenshots.Length: 1 })
+                        if (catalog.Current().Single(r => r.Hash == hash).Details is not { Status: GameStatus.Funktioniert, Logo: not null, Screenshots.Length: 1 })
                             throw new Exception("Grafiken fehlen");
                         window.Content = null;
                         browser.Dispose();
@@ -188,8 +219,13 @@ static class WindowChecks
                         await remote.Connect(origin, pin, null, Path.Combine(root, "web"));
                         page = remote.CoreWebView2;
                         await Until("!!document.querySelector('#login')", "Browser ohne lokalen Schlüssel fordert Login");
+                        if (await remote.DashboardVersion(origin) != null) throw new Exception("Login meldet eine Dashboard-Version");
                         await Js("document.querySelector('#login').value='intern';document.querySelector('#password').value='test';document.querySelector('button').click()");
                         await Until("document.querySelectorAll('#games tr').length===1", "Angemeldeter Admin sieht dieselbe Verwaltung");
+                        if (await remote.DashboardVersion(origin) != Updates.Current) throw new Exception("Versionsabruf der Webverwaltung");
+                        Console.WriteLine("OK  Versionsvergleich über angemeldete Webverwaltung für ältere Dienste");
+                        await Until("$('componentCount').textContent==='1' && $('games').textContent.includes('Neuer Titel')",
+                            "Browser zeigt getrennte Paketarten");
                         await Until("!$('lancade').checked && !$('lancade').disabled", "Gespeicherte Einstellung im Browser");
                         using (var block = File.Open(Path.Combine(catalog.LancadeFolder, "github.disabled"), FileMode.Open, FileAccess.Read, FileShare.None))
                         {
