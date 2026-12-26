@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LANlib · Server</title>
+<style>
+*{box-sizing:border-box}body{background:radial-gradient(ellipse at 80% 0,#241c47,transparent 65%),#09091a;color:#f5f4ff;font:16px 'Segoe UI',sans-serif;min-height:100vh;margin:0;padding:7vh 6%}
+main{max-width:920px;margin:auto}header,li{display:flex;align-items:center;justify-content:space-between;gap:12px}
+b{font-size:30px;letter-spacing:-1px}em{color:#5bf4ea;font-style:normal}h1{font-size:clamp(28px,5vw,44px);margin:60px 0 12px}
+p,small{color:#b0afd1}ul{padding:0}li{padding:18px 22px;background:#16152e;border:1px solid #343053;border-radius:10px;margin-bottom:8px}#errors{color:#ffda80}span{color:#78ffd1}
+section{padding:20px;background:#16152e;border-radius:12px;margin:18px 0}
+button,input{font:inherit;border:1px solid #444166;border-radius:6px;padding:8px;background:#0a0a23;color:inherit}
+input[type=checkbox]{accent-color:#5bf4ea;margin-right:10px}
+input[type=number]{width:90px}button{background:#5bf4ea;color:#101026;cursor:pointer;font-weight:600}
+label{display:inline-flex;align-items:center;margin:5px 12px 5px 0}
+li small{white-space:pre-line;text-align:right}#notice{color:#ffda80}
+</style>
+<main><header><b><em>LAN</em>lib</b><span id="host"></span><button id="logout">Abmelden</button></header>
+<h1>Verteilung im LAN</h1><p id="state">Verbinde …</p><ul id="errors"></ul>
+<span id="traffic"></span>
+<section>
+ <label><input id="enabled" type="checkbox">P2P</label>
+ <label>Serverlimit in MB/s <input id="limit" type="number" min="0" max="10000" title="0 = unbegrenzt"></label>
+ <button id="save">Speichern</button>
+ <p>Wähle die Ziel-PCs und Spiele zum Vorladen aus.</p>
+ <button id="plan">LAN vorbereiten</button> <span id="notice"></span>
+ <h2>Gemeinsame Runde</h2><p id="result"></p>
+ <button id="round">Runde anlegen</button> <button hidden id="end">Beenden</button>
+</section>
+<h2>Verbundene PCs</h2><ul id="clients"></ul>
+<h2>Spielepakete</h2><ul id="games"></ul></main>
+<script>
+function render(id,items){
+ const selected=new Set(values(id));
+ document.getElementById(id).replaceChildren(...items.map(([name,size,key,game])=>{
+  const row=document.createElement('li');
+  const label=document.createElement('label');
+  if(key){
+   const box=document.createElement('input');
+   box.type='checkbox';box.value=key;box.checked=selected.has(key);label.append(box);
+  }
+  if(game?.status){
+   const status=document.createElement('span');
+   status.textContent='● '+game.status;status.style.color=game.color;status.style.marginRight='10px';
+   label.append(status);
+  }
+  label.append(document.createTextNode(name));row.append(label);
+  if(size){const info=document.createElement('small');info.textContent=size;row.append(info)}
+  return row;
+ }))
+}
+function values(id){return Array.from(document.querySelectorAll('#'+id+' input:checked'),box=>box.value)}
+const field=id=>document.getElementById(id);
+let initial=true;
+field('logout').onclick=async()=>{
+ try{
+  const response=await fetch('/logout',{method:'POST',headers:{'X-LANlib':'1'}});
+  if(response.ok||response.status===401){location.replace('/login');return}
+ }catch{}
+ field('notice').textContent='Abmelden fehlgeschlagen. Bitte erneut versuchen.';
+};
+async function submit(path,body){
+ try{
+  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-LANlib':'1'},body:JSON.stringify(body)});
+  if(response.status===401){location.replace('/login');return}
+  field('notice').textContent=response.ok?'Gespeichert':'Auswahl prüfen';
+  if(response.ok){initial=true;await refresh()}
+ }catch{field('notice').textContent='Server nicht erreichbar'}
+}
+field('save').onclick=()=>submit('/policy',{enabled:field('enabled').checked,serverLimit:Number(field('limit').value)});
+field('plan').onclick=()=>submit('/prepare',{clients:values('clients'),hashes:values('games')});
+const mb=bytes=>(bytes/1048576).toLocaleString('de',{maximumFractionDigits:2});
+async function refresh(){
+ const state=document.getElementById('state');
+ try{
+  const response=await fetch('/status',{cache:'no-store'});
+  if(response.status===401){location.replace('/login');return}
+  const data=await response.json();
+  document.getElementById('host').textContent=data.host;
+  state.textContent=data.message;
+  const network=data.network;
+  const poll=network.poll, clients=network.clients;
+  const count=(key,hash)=>clients.filter(c=>c[key]?.includes(hash)).length;
+  const title=h=>data.releases.find(r=>r.hash===h)?.label??'Paket geändert';
+  const ready=h=>count('installed',h)+' installiert · '+count('complete',h)+' Archive · '+count('ready',h)+'/'+clients.length+' bereit';
+  field('result').textContent=!poll?'Ein Spiel direkt wählen oder mehrere zur Abstimmung stellen.':poll.winner?
+    title(poll.winner)+' · '+ready(poll.winner):poll.hashes.map((h,i)=>title(h)+'  '+poll.votes[i]).join(' · ')+' — Bei Gleichstand genau einen führenden Titel markieren.';
+  field('round').textContent=!poll?'Runde anlegen':!poll.winner?'Auswerten':poll.started?'Eingeladen':'Runde starten';
+  field('round').disabled=!!poll?.started;
+  field('end').hidden=!poll;
+  const send=action=>submit('/round',{action,round:poll?.id,hashes:values('games')});
+  field('round').onclick=()=>send(!poll?'open':!poll.winner?'close':'start');
+  field('end').onclick=()=>send('end');
+  if(initial){field('enabled').checked=network.policy.enabled;field('limit').value=network.policy.serverLimit;initial=false}
+  field('traffic').textContent='P2P '+(network.policy.enabled?'aktiv':'aus')+' · '+mb(network.saved)+' MB Server-Upload eingespart';
+  render('clients',network.clients.length?network.clients.map(c=>[c.name+' · '+c.address,
+   [c.activity,c.status,'↓ '+mb(c.down)+'   ↑ '+mb(c.up)+' MB/s',c.games.join(', ')].filter(Boolean).join('\n'),c.canPrepare?c.id:null]):[['Keine PCs verbunden']]);
+  render('games', data.releases.length?data.releases.map(r=>[r.label,ready(r.hash)+'\n'+(r.bytes<1048576?Math.ceil(r.bytes/1024)+' KB':mb(r.bytes)+' MB'),r.hash,r]):[['Noch keine Pakete im Katalog']]);
+  render('errors',data.errors.map(error=>[error]));
+ }catch{state.textContent='Server nicht erreichbar'}
+}
+refresh();setInterval(refresh,5000)
+</script></html>

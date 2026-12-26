@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>Server.ico</ApplicationIcon>
+    <OutputType>WinExe</OutputType>
+    <IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+    <Resource Include="Server.ico" />
+    <Compile Include="../Shared/TileArtwork.cs" Link="TileArtwork.cs"/>
+    <Compile Include="../Shared/StartupUpdate.cs" Link="StartupUpdate.cs"/>
+    <EmbeddedResource Include="$(ClientBundle)/LANlib.exe" LogicalName="Distribution.LANlib.exe" Condition="'$(ClientBundle)' != ''"/>
+    <EmbeddedResource Include="$(ClientBundle)/LANlib.exe.json" LogicalName="Distribution.LANlib.exe.json" Condition="'$(ClientBundle)' != ''"/>
+    <ProjectReference Include="../Core/LANlib.Core.csproj"/>
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.0"/>
+    <EmbeddedResource Include="Status.html;Login.html" />
+    <InternalsVisibleTo Include="Checks"/>
+  </ItemGroup>
+</Project>

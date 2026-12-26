@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anmelden · LANlib Server</title>
+<style>
+*{box-sizing:border-box}body{margin:0;display:grid;place-items:center;min-height:100vh;padding:20px;background:radial-gradient(ellipse at 70% 0,#241c47,transparent 65%),#09091a;color:#f5f4ff;font:16px 'Segoe UI',sans-serif}
+main{width:min(420px,100%);background:#16152e;border:1px solid #343053;padding:clamp(22px,6vw,36px);border-radius:16px}
+b{font-size:28px;letter-spacing:-1px}b span{color:#5bf4ea}b strong{color:#ff77c9}
+h1{font-size:22px;margin:34px 0 6px}p{color:#b0afd1;line-height:1.55;margin:0 0 24px}
+input,button{display:block;width:100%;margin:7px 0 18px;font:inherit;border:1px solid #444166;border-radius:8px;padding:12px;background:#0a0a23;color:inherit}
+input:focus{outline:2px solid #5bf4ea}button{background:#5bf4ea;color:#101026;cursor:pointer;font-weight:650;margin:26px 0 0;border:none}
+button:disabled{opacity:.6}#notice{color:#ffda80;margin:16px 0 0}#notice:empty{display:none}
+</style></head>
+<body><main><b><span>LAN</span>lib <strong>Server</strong></b>
+<h1>Admin-Anmeldung</h1><p>Verwende dein LANdash-Administratorkonto.</p>
+<form method="post">
+<label>Nickname oder E-Mail<input id="login" required maxlength="190" autocomplete="username" autofocus></label>
+<label>Passwort<input id="password" type="password" required maxlength="1024" autocomplete="current-password"></label>
+<button>Anmelden</button><p id="notice" role="alert"></p>
+</form></main>
+<script>
+document.querySelector('form').onsubmit=async event=>{
+ event.preventDefault();
+ const button=document.querySelector('button'),notice=document.getElementById('notice'),password=document.getElementById('password');
+ notice.textContent='';button.disabled=true;button.textContent='Anmeldung läuft …';
+ try{
+  const result=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json','X-LANlib':'1'},
+   body:JSON.stringify({login:document.getElementById('login').value,password:password.value})});
+  if(result.ok){location.replace('/');return}
+  notice.textContent=result.status===401?'Zugangsdaten oder Adminrechte prüfen.':result.status===429?'Zu viele Versuche. Bitte warte eine Minute.':'LANdash ist derzeit nicht erreichbar.';
+ }catch{notice.textContent='LANlib-Server nicht erreichbar.'}
+ finally{password.value='';button.disabled=false;button.textContent='Anmelden'}
+};
+</script></body></html>

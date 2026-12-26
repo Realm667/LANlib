@@ -1,0 +1,40 @@
+﻿#Requires -RunAsAdministrator
+param([string]$Paketordner, [switch]$Entfernen)
+$ErrorActionPreference = 'Stop'
+$service = 'LANlib'
+$rule = 'LANlib-Server-8743'
+if ($Entfernen) {
+    if (Get-Service $service -ErrorAction SilentlyContinue) {
+        Stop-Service $service
+        & sc.exe delete $service
+        if ($LASTEXITCODE) { throw 'Dienst konnte nicht entfernt werden.' }
+    }
+    Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    return
+}
+if (Get-Service $service -ErrorAction SilentlyContinue) { throw 'Dienst bereits vorhanden.' }
+$exe = Join-Path $PSScriptRoot 'LANlib.Server.exe'
+if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Server-EXE fehlt.' }
+if (!(Test-Path -LiteralPath $Paketordner -PathType Container)) { throw 'Paketordner fehlt.' }
+$path = (Get-Item -LiteralPath $Paketordner).FullName.TrimEnd('\')
+if ($path -notmatch '^[A-Za-z]:\\.+') { throw 'Lokalen Unterordner angeben.' }
+$data = New-Item -ItemType Directory -Force "$env:ProgramData\LANlib\Server"
+& icacls.exe $data.FullName /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-19:(OI)(CI)M'
+if ($LASTEXITCODE) { throw 'Dienstordner unzugänglich.' }
+& icacls.exe $path /grant '*S-1-5-19:(OI)(CI)RX' '*S-1-5-19:(AD)' '*S-1-5-19:(CI)(IO)(WD,DC)'
+if ($LASTEXITCODE) { throw 'Paketordner unzugänglich.' }
+$command = '"{0}" "{1}" --service' -f $exe,$path
+$account = New-Object System.Management.Automation.PSCredential('NT AUTHORITY\LocalService', (New-Object System.Security.SecureString))
+New-Service -Name $service -BinaryPathName $command -Credential $account -StartupType Automatic -DisplayName 'LANlib Server'
+try {
+    Start-Service $service
+    $worker = Join-Path $data.FullName 'Updates\Runtime\LANlib.Server.exe'
+    New-NetFirewallRule -Name $rule -DisplayName 'LANlib Server' -Program $worker -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8743 -RemoteAddress LocalSubnet -Profile Private
+    for ($i=0; $i -lt 60 -and !(Test-Path "$data\Fingerprint.txt"); $i++) { Start-Sleep -Seconds 1 }
+    if (Test-Path "$data\Fingerprint.txt") { Get-Content -LiteralPath "$data\Fingerprint.txt" }
+    else { Write-Warning 'Start oder Pflichtupdate läuft. Siehe Fingerprint.txt und Updates\Runtime\Updatefehler.txt im Dienstordner.' }
+} catch {
+    Stop-Service $service -ErrorAction SilentlyContinue
+    & sc.exe delete $service
+    throw
+}

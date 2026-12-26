@@ -1,0 +1,384 @@
+using LANlib;
+using System.Diagnostics;
+using System.Net.Http.Json;
+using System.Xml.Linq;
+using System.Security.Cryptography;
+
+static void Check(bool success, string label)
+{
+    if (!success) throw new Exception(label);
+    Console.WriteLine("OK  " + label);
+}
+var root = Path.GetFullPath(".test/" + Guid.NewGuid().ToString("N"));
+if (args.Contains("--updates"))
+{
+    await UpdateChecks.Run(root, args[Array.IndexOf(args, "--updates") + 1], args.Contains("--online"));
+    return;
+}
+if (args.Contains("--names"))
+{
+    await GameNameChecks.Run(root);
+    if (args.Contains("--catalog"))
+        GameNameChecks.Catalog(root, args[Array.IndexOf(args, "--catalog") + 1]);
+    return;
+}
+if (args.Contains("--login"))
+{
+    await DashboardChecks.Run();
+    return;
+}
+if (args.Contains("--games"))
+{
+    var package = args.Contains("--id") ? args[Array.IndexOf(args, "--id") + 1] :
+        args.Contains("--pummel") ? "pummel-party" :
+        args.Contains("--diablo") ? "devilutionx" :
+        args.Contains("--cdogs") ? "cdogs-sdl" :
+        args.Contains("--trackmania") ? "trackmania-united-forever" :
+        args.Contains("--openhv") ? "openhv" : "*";
+    await Features.Packages(root, package);
+    return;
+}
+await ScriptLaunchChecks.Run(root);
+var packages = Directory.CreateDirectory(Path.Combine(root, "packages")).FullName;
+var data = Path.Combine(root, "data");
+var sample = Directory.CreateDirectory(Path.Combine(root, "sample")).FullName;
+var stub = Path.Combine(root, "stub.cs");
+File.WriteAllText(stub, "class Stub { static void Main() { System.Threading.Thread.Sleep(90000); } }");
+var compiler = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Microsoft.NET/Framework64/v4.0.30319/csc.exe");
+using (var processFixture = Process.Start(new ProcessStartInfo(compiler)
+{
+    UseShellExecute = false, CreateNoWindow = true,
+    ArgumentList = { "/nologo", "/target:winexe", "/out:" + Path.Combine(sample, "Signal.exe"), stub }
+})!)
+{
+    await processFixture.WaitForExitAsync();
+    Check(processFixture.ExitCode == 0, "Isoliertes Testprogramm erstellt");
+}
+string Sample(string version)
+{
+    var dir = Path.Combine(root, version);
+    File.WriteAllText(Path.Combine(sample, "options.ini"), "version=" + version + "\ncomputer={Computer}");
+    Package.Write(Path.Combine(sample, "lanlib.json"), new Game("signal", "Signal", version, "Signal.exe",
+        Saves: ["scores"], Settings: ["options.ini"], Templates: ["options.ini"]));
+    Package.Pack(sample, dir);
+    return Path.Combine(dir, "signal.lanlib.zip");
+}
+var first = Sample("1.0.0");
+var update = Sample("1.1.0");
+File.Copy(first, Path.Combine(packages, Path.GetFileName(first)));
+File.Copy(update, Path.Combine(packages, "new.part"));
+bool staging = args.Contains("--stage") || args.Contains("--runtime");
+string runtime = args.Contains("--runtime") ? Path.GetFullPath(args[Array.IndexOf(args, "--runtime") + 1]) :
+    staging ? Path.GetFullPath(".test/publish") : @"G:\LANlib";
+var serverExe = Path.Combine(runtime, staging ? "Server" : "", "LANlib.Server.exe");
+var clientExe = Path.Combine(runtime, "client", "LANlib.exe");
+Check(File.Exists(serverExe) && File.Exists(clientExe), "Beide Testprogramme vorhanden");
+var content = Directory.CreateDirectory(Path.Combine(root, "fixture")).FullName;
+File.WriteAllBytes(Path.Combine(content, "test.exe"), RandomNumberGenerator.GetBytes(18 * 1024 * 1024));
+Package.Write(Path.Combine(content, "lanlib.json"), new Game("probe", "Probe", "1.0.0", "test.exe"));
+Package.Pack(content, packages);
+string sidecar = Path.Combine(packages, "probe.lanlib", "metadata.xml");
+var xml = XElement.Load(sidecar);
+var probePath = Path.Combine(packages, "probe.lanlib.zip");
+Check(xml.Element("Logo")?.Value == "" && Sidecar.Parse(probePath, xml).Logo == null, "Logo ist anfangs optional");
+Check(Sidecar.Parse(probePath, xml).TitleArt == "titleart.png", "Neue Pakete verwenden die Titelgrafik");
+var legacyArt = new XElement(xml);
+legacyArt.SetElementValue("TitleArt", "titel.png");
+Check(Sidecar.Parse(probePath, legacyArt).TitleArt == "titleart.png", "Titelgrafik ersetzt veralteten Cover-Verweis");
+legacyArt.SetElementValue("TitleArt", "fehlt.jpg");
+legacyArt.SetElementValue("Logo", "altes-logo.jpg");
+legacyArt.Element("Screenshots")!.Add(new XElement("Image", "fehlt.png"));
+var artworkWithMissingShot = Sidecar.Parse(probePath, legacyArt);
+Check(artworkWithMissingShot.TitleArt == "titleart.png" && artworkWithMissingShot.Logo == null &&
+    artworkWithMissingShot.Screenshots.Contains("fehlt.png"),
+    "Titelgrafik und Logo verwenden nur die vorgesehenen Namen");
+var legacyPath = Path.Combine(packages, "legacy-art.lanlib.zip");
+Directory.CreateDirectory(Sidecar.Folder(legacyPath));
+File.Copy("Client/Assets/Room.png", Path.Combine(Sidecar.Folder(legacyPath), "titel.png"));
+Check(Sidecar.Parse(legacyPath, legacyArt).TitleArt == "", "Veraltetes Cover wird nicht als Titelgrafik gelesen");
+legacyArt.SetElementValue("Website", "https://example.com/");
+Check(Sidecar.Parse(probePath, legacyArt).Website == "https://example.com/", "Offizielle Website in den Spieldetails");
+xml.Element("Logo")!.Remove();
+Check(Sidecar.Parse(probePath, xml).Logo == null, "Alte Pakete ohne Logo bleiben lesbar");
+xml.SetElementValue("Logo", "../fremd.png");
+try { Sidecar.Parse(probePath, xml); throw new Exception("Fremder Logopfad akzeptiert"); }
+catch (InvalidDataException) { }
+var logoFile = Path.Combine(Sidecar.Folder(probePath), "logo.png");
+File.Copy("Client/Assets/Room.png", logoFile);
+xml.SetElementValue("Logo", "logo.png");
+var withLogo = Sidecar.Parse(probePath, xml);
+File.SetLastWriteTimeUtc(logoFile, File.GetLastWriteTimeUtc(logoFile).AddMinutes(-1));
+Check(withLogo.Revision != Sidecar.Parse(probePath, xml).Revision, "Geändertes Logo erneuert den Bildcache");
+Check((string?)xml.Element("Status") == "Offen", "Neue Spiele starten mit Status Offen");
+xml.Element("Status")!.Remove();
+Check(Sidecar.ReadStatus(xml) == GameStatus.Offen, "Bestehende Pakete ohne Status sind offen");
+xml.SetElementValue("Status", "Defekt");
+Check(Sidecar.ReadStatus(xml) == GameStatus.Defekt, "Status Defekt wird gelesen");
+xml.SetElementValue("Status", "Funktioniert");
+xml.SetElementValue("Genre", "Demo");
+xml.SetElementValue("PlayersMin", 2);
+xml.SetElementValue("PlayersMax", 8);
+xml.SetElementValue("Team", true);
+xml.SetElementValue("Internet", false);
+xml.SetElementValue("Favorite", true);
+xml.Save(sidecar);
+Package.Write(Path.Combine(content, "lanlib.json"), new Game("probe", "Probe", "1.1.0", "test.exe"));
+Package.Pack(content, packages);
+Check((string?)XElement.Load(sidecar).Element("Version") == "1.1.0", "Stabiler Ordner beim Update");
+var process = new ProcessStartInfo(serverExe)
+{
+    UseShellExecute = false, CreateNoWindow = true,
+    ArgumentList = { packages, "--local", data }
+};
+using var server = Process.Start(process)!;
+try
+{
+    var pin = Path.Combine(data, "Fingerprint.txt");
+    var endpoint = Path.Combine(data, "endpoint.json");
+    for (int i = 0; i < 240 && !File.Exists(endpoint) && !server.HasExited; i++) await Task.Delay(500);
+    Check(File.Exists(endpoint), "Eigener lokaler Testport");
+    var connection = await Connection.Discover(Package.Read<string>(endpoint));
+    Check(connection.Fingerprint == File.ReadAllText(pin), "TLS-Fingerabdruck");
+    Release[] releases = [];
+    for (int i = 0; i < 50; i++)
+    {
+        try { releases = await connection.Catalog(); break; }
+        catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable) { await Task.Delay(200); }
+    }
+    var initial = releases.Single(r => r.Game.Id == "signal");
+    var probe = releases.Single(r => r.Game.Id == "probe");
+    using (var artClient = connection.Open())
+    {
+        Check(probe.Details?.Logo == "logo.png" && (await artClient.GetByteArrayAsync($"art/{probe.Hash}/logo"))
+            .SequenceEqual(File.ReadAllBytes(logoFile)), "Logo bleibt bei Paketupdate erhalten und wird separat geladen");
+        Check((await artClient.GetAsync($"art/{initial.Hash}/logo")).StatusCode == System.Net.HttpStatusCode.NotFound &&
+            (await artClient.GetAsync($"art/{probe.Hash}/1")).StatusCode == System.Net.HttpStatusCode.NotFound,
+            "Kein Logo als Screenshot und keine Ersatzdatei bei leerem Logo");
+    }
+    Check(initial.Status == GameStatus.Offen && probe.Status == GameStatus.Funktioniert,
+        "Client erhält Standardstatus und gesetzten Status nach Paketupdate");
+    Features.Filters(probe);
+    Check(probe.Details is { Genre: "Demo", Favorite: true } && probe.Blocks?.Length == 3, "Metadaten und drei Blöcke");
+    Check(initial.Game.Version == "1.0.0", "Temporäre Datei ausgeblendet");
+    var one = new Library(Path.Combine(root, "A"));
+    var two = new Library(Path.Combine(root, "B"));
+    var partial = Path.Combine(root, "A", "LANlib", "signal", initial.Hash + ".zip.part");
+    Directory.CreateDirectory(Path.GetDirectoryName(partial)!);
+    File.WriteAllBytes(partial, File.ReadAllBytes(first)[..300]);
+    bool resumed = false;
+    await Task.WhenAll(one.Install(initial, connection, false, t => resumed |= t.Done == 300, default),
+        two.Install(initial, connection, false, _ => {}, default));
+    Check(resumed && two.List().Count == 1, "Zwei Installationen und Range-Fortsetzung ab Byte 300");
+    var old = one.List()["signal"];
+    var oldDir = one.Folder(old);
+    Directory.CreateDirectory(Path.Combine(oldDir, "scores"));
+    File.WriteAllText(Path.Combine(oldDir, "scores/best.txt"), "230");
+    File.WriteAllText(Path.Combine(oldDir, "options.ini"), "custom");
+    Check(File.ReadAllText(Path.Combine(two.Folder(two.List()["signal"]), "options.ini")).Contains(Environment.MachineName),
+        "Lokale Konfigurationsvorlage");
+    File.Move(Path.Combine(packages, "new.part"), Path.Combine(packages, Path.GetFileName(first)), true);
+    var latest = initial;
+    for (int i = 0; i < 22 && latest.Game.Version == "1.0.0"; i++)
+    {
+        await Task.Delay(1000);
+        latest = (await connection.Catalog()).Single(r => r.Game.Id == "signal");
+    }
+    Check(latest.Game.Version == "1.1.0", "Server erkennt neue Version");
+    using var game = one.Play(old);
+    try
+    {
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var install = one.Install(latest, connection, false, value =>
+        {
+            if (value.Stage == "Wartet auf Spielende") waiting.TrySetResult();
+        }, default);
+        await Task.WhenAny(waiting.Task, install).WaitAsync(TimeSpan.FromSeconds(8));
+        Check(!install.IsCompleted && one.List()["signal"].Slot == old.Slot, "Spiel läuft, Wechsel wartet");
+        game.Kill();
+        await game.WaitForExitAsync();
+        await install;
+    }
+    finally { if (!game.HasExited) game.Kill(); }
+    using (var anonymous = connection.Open())
+    {
+        Check((await anonymous.GetAsync("/")).Headers.Location?.OriginalString == "/login" &&
+            (await anonymous.GetStringAsync("/login")).Contains("Admin-Anmeldung") &&
+            (await anonymous.GetAsync("/status")).StatusCode == System.Net.HttpStatusCode.Unauthorized,
+            "Veröffentlichte Webansicht und Status erfordern eine Anmeldung");
+    }
+    server.Kill();
+    await server.WaitForExitAsync();
+    await TestAdministration(packages, root, probe);
+    var installed = one.List()["signal"];
+    Check(installed.Release.Game.Version == "1.1.0", "Versionswechsel");
+    File.Delete(Path.Combine(one.Folder(installed), "Signal.exe"));
+    File.WriteAllText(Path.Combine(one.Folder(installed), "extra.txt"), "keep");
+    await one.Install(installed.Release, null, false, _ => {}, default);
+    string folder = one.Folder(one.List()["signal"]);
+    Check(File.Exists(Path.Combine(folder, "Signal.exe")) && File.Exists(Path.Combine(folder, "extra.txt")) &&
+        File.ReadAllText(Path.Combine(folder, "options.ini")) == "custom",
+        "Offline-Reparatur mit Einstellungen");
+    await one.Install(installed.Release, null, true, _ => {}, default);
+    folder = one.Folder(one.List()["signal"]);
+    Check(File.ReadAllText(Path.Combine(folder, "scores/best.txt")) == "230" &&
+        !File.Exists(Path.Combine(folder, "extra.txt")) &&
+        File.ReadAllText(Path.Combine(folder, "options.ini")).StartsWith("version=1.1.0"), "Setup zurückgesetzt, Spielstand erhalten");
+    await Features.Storage(one, installed.Release);
+}
+finally { if (!server.HasExited) server.Kill(); }
+
+static async Task TestAdministration(string packages, string root, Release item)
+{
+    var data = Path.Combine(root, "admin-tests");
+    using var stop = new CancellationTokenSource();
+    var started = new TaskCompletionSource<Catalog>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var host = Hosting.Run([packages, "--local", data], (catalog, _, _) => started.SetResult(catalog),
+        stop.Token, () => new TestAdminHandler());
+    try
+    {
+        var catalog = await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        var connection = await Connection.Discover(Package.Read<string>(Path.Combine(data, "endpoint.json")));
+        for (int i = 0; i < 100 && !catalog.Ready; i++) await Task.Delay(100);
+        await TestNetwork(connection, item, root);
+        var target = catalog.Files[item.Hash];
+        var versions = catalog.VersionsOf(target);
+        using (File.Open(Sidecar.Xml(target.Path), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            try { catalog.DeleteGame(target, versions); throw new Exception("Gesperrte Metadaten gelöscht"); }
+            catch (IOException) { }
+            Check(File.Exists(target.Path) && File.Exists(Sidecar.Xml(target.Path)), "Gesperrte Metadaten schützen das Paket");
+        }
+        using (File.Open(target.Path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            try { catalog.DeleteGame(target, versions); throw new Exception("Gesperrtes Paket gelöscht"); }
+            catch (IOException) { }
+            Check(File.Exists(target.Path) && File.Exists(Sidecar.Xml(target.Path)), "Gesperrtes Paket bleibt vollständig");
+        }
+        catalog.DeleteGame(target, versions);
+        Check(!File.Exists(target.Path) && !Directory.Exists(Sidecar.Folder(target.Path)) &&
+            (await connection.Catalog()).Single().Game.Id == "signal", "Spiel und Side-Ordner gezielt gelöscht");
+    }
+    finally { stop.Cancel(); await host; }
+}
+
+static async Task TestNetwork(Connection connection, Release item, string root)
+{
+    using var http = connection.Open();
+    http.DefaultRequestHeaders.Add("X-LANlib", "1");
+    async Task<HttpResponseMessage> Login(string login) =>
+        await http.PostAsJsonAsync("login", new { login, password = "test" });
+    Check(!(await Login("spieler")).IsSuccessStatusCode && !(await Login("unbekannt")).IsSuccessStatusCode &&
+        !(await http.GetAsync("status")).IsSuccessStatusCode, "Spieler und falsche Zugangsdaten abgewiesen");
+    Check((await Login("intern")).IsSuccessStatusCode && (await http.GetStringAsync("/")).Contains("Verteilung im LAN"),
+        "Lokale LANdash-Adminantwort akzeptiert");
+    (await http.PostAsync("logout", null)).EnsureSuccessStatusCode();
+    Check(!(await http.GetAsync("status")).IsSuccessStatusCode, "Abmeldung sperrt Statuszugriff");
+    var loginResponse = await Login("extern");
+    Check(loginResponse.IsSuccessStatusCode && loginResponse.Headers.GetValues("Set-Cookie").Any(s =>
+        s.Contains("secure") && s.Contains("httponly") && s.Contains("samesite=strict")), "Remote-Anmeldung mit Rollenprüfung und Sitzungscookie");
+    var seed = new Library(Path.Combine(root, "seed"));
+    var client = new Library(Path.Combine(root, "consumer"));
+    await using var a = new PeerSession(connection, seed, new());
+    await using var b = new PeerSession(connection, client, new());
+    var avatar = new PlayerAvatar(Guid.NewGuid(), new byte[PlayerAvatar.ByteCount]);
+    a.SetPlayer("TestNick", "Testperson LANlib", "#78ffd1", avatar);
+    await a.Start([item], true);
+    await b.Start([item], true);
+    Check(a.UploadError == "" && b.UploadError == "", "HTTPS-Listener " + a.UploadError + b.UploadError);
+    var status = await http.GetFromJsonAsync<ServerInfo>("status");
+    var publicStatus = await http.GetStringAsync("status");
+    Check(status!.Network.Clients.Any(c => c.Name == "TestNick") && !publicStatus.Contains("Testperson LANlib") &&
+        !publicStatus.Contains("#78ffd1") && !publicStatus.Contains(avatar.Id.ToString()),
+        "Nickname im Status, Name, Farbe und Avatar bleiben in der lokalen Serveransicht");
+    var assignment = new Assignment([status!.Network.Clients.First().Id], [item.Hash]);
+    using var guest = connection.Open();
+    guest.DefaultRequestHeaders.Add("X-Admin", "alter-code");
+    Check(!(await guest.PostAsJsonAsync("prepare", assignment)).IsSuccessStatusCode &&
+        !(await guest.PostAsJsonAsync("policy", new Policy(false))).IsSuccessStatusCode &&
+        !(await guest.PostAsJsonAsync("round", new RoundCommand("end", []))).IsSuccessStatusCode,
+        "Verwaltung ohne Sitzung gesperrt");
+    http.DefaultRequestHeaders.Remove("X-LANlib");
+    Check((int)(await http.PostAsJsonAsync("prepare", assignment)).StatusCode == 403, "POST ohne CSRF-Schutz abgewiesen");
+    http.DefaultRequestHeaders.Add("X-LANlib", "1");
+    await Features.Rounds(http, a, b, item, (await connection.Catalog()).First(r => r.Game.Id != item.Game.Id));
+    (await http.PostAsJsonAsync("prepare", assignment)).EnsureSuccessStatusCode();
+    await a.Announce();
+    Check(a.Pending?.Hashes.Single() == item.Hash, "Vorbereitungsauftrag zugestellt");
+    a.Accept(a.Pending!);
+    await seed.Install(item, connection, false, _ => {}, default, a, true);
+    Check(seed.List().Count == 0 && File.Exists(seed.Archive(item)), "Vorladen ohne Installation");
+    await client.Install(item, connection, false, _ => {}, default, b, true);
+    Check(b.FromPeers == item.Bytes && b.FromServer == 0, $"P2P {b.FromPeers} / {item.Bytes}");
+    Check((await http.GetFromJsonAsync<ServerInfo>("status"))!.Network.Saved >= item.Bytes, "Ersparnis auf Server");
+    var title = await http.GetByteArrayAsync($"art/{item.Hash}/0");
+    Check(title.Length > 0, "Titelgrafik aus Begleitordner");
+    var resumed = new Library(Path.Combine(root, "resume"));
+    string path = resumed.Archive(item) + ".blocks";
+    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+    using (var stream = File.OpenRead(client.Archive(item)))
+    {
+        var buffer = new byte[Release.BlockSize];
+        stream.ReadExactly(buffer);
+        File.WriteAllBytes(path, buffer);
+    }
+    await using var c = new PeerSession(connection, resumed, new(ServerOnly: true));
+    await c.Start([item], true);
+    (await http.PostAsJsonAsync("policy", new Policy(true, 4))).EnsureSuccessStatusCode();
+    var clock = Stopwatch.StartNew();
+    await resumed.Install(item, connection, false, _ => {}, default, c, true);
+    Check(c.FromServer == item.Bytes - Release.BlockSize && c.FromPeers == 0, "Blockfortsetzung und Nur-Server-Modus");
+    Check(clock.Elapsed.TotalSeconds > 1.8, "Globales Serverlimit");
+    File.Delete(resumed.Archive(item));
+    await c.Announce();
+    (await http.PostAsJsonAsync("policy", new Policy(true))).EnsureSuccessStatusCode();
+    File.Delete(client.Archive(item));
+    using (var file = File.OpenWrite(seed.Archive(item))) file.Write(new byte[24]);
+    await client.Install(item, connection, false, _ => {}, default, b, true);
+    Check(b.FromServer >= Release.BlockSize, "Server-Fallback bei defektem Peer");
+    (await http.PostAsJsonAsync("policy", new Policy(false))).EnsureSuccessStatusCode();
+    await b.Announce();
+    Check(!b.Enabled, "P2P zentral abgeschaltet");
+
+    async Task<Guid?> AnnounceAvatar(Presence info)
+    {
+        using var response = await http.PostAsJsonAsync("presence", info);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<DirectoryReply>())!.AvatarId;
+    }
+    var user = new Presence(Guid.NewGuid(), "Avatar-Test", 0, "", [], null, 0, 0, 0, false, Guid.Empty, "",
+        PlayerColor: "#78ffd1", Avatar: avatar);
+    Check(await AnnounceAvatar(user) == avatar.Id &&
+        await AnnounceAvatar(user with { Avatar = avatar with { Pixels = null } }) == avatar.Id,
+        "Avatar wird übertragen und beim nächsten Kontakt anhand der Kennung erkannt");
+    Check(await AnnounceAvatar(user with { Avatar = null }) == null &&
+        await AnnounceAvatar(user with { Avatar = avatar with { Pixels = null } }) == null &&
+        await AnnounceAvatar(user with { Avatar = new(Guid.NewGuid(), new byte[5]) }) == null,
+        "Avatar nach Abmeldung entfernt, unvollständiges Bild verworfen");
+    await Login("unbekannt");
+    await Login("unbekannt");
+    Check((int)(await Login("unbekannt")).StatusCode == 429, "Anmeldeversuche begrenzt");
+}
+
+record ServerInfo(Snapshot Network);
+
+sealed class TestAdminHandler : HttpMessageHandler
+{
+    bool signedIn;
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        if (request.RequestUri?.AbsoluteUri != "https://lanparty.dg-media.com/?api&admin") throw new Exception("LANdash-Ziel");
+        static HttpResponseMessage Reply(object data) => new(System.Net.HttpStatusCode.OK) { Content = JsonContent.Create(data) };
+        if (request.Method == HttpMethod.Get)
+            return signedIn ? Reply(new { me = new { admin = "1" } }) : Reply(new { csrf = "probe" });
+        var body = await request.Content!.ReadFromJsonAsync<Dictionary<string,string>>(token);
+        if (request.Headers.GetValues("X-CSRF").Single() != "probe" || body!["action"] != "login" || body["password"] != "test")
+            throw new Exception("LANdash-Protokoll");
+        return body["login"] switch
+        {
+            "intern" => Reply(new { me = new { admin = 1 } }),
+            "extern" => Reply(new { signedIn = signedIn = true }),
+            "spieler" => Reply(new { me = new { admin = 0 } }),
+            _ => new(System.Net.HttpStatusCode.Unauthorized)
+        };
+    }
+}

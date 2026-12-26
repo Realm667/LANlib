@@ -1,0 +1,201 @@
+# LANlib für Windows 11 x64
+
+LANlib verteilt eigene Spielepakete im lokalen Netzwerk. Der Server verwaltet die Bibliothek. Der Client lädt, installiert und repariert Spiele. Weitere PCs können Downloads per P2P unterstützen.
+
+[Windows-Downloads](https://github.com/Realm667/LANlib/releases/latest) · [Server](https://github.com/Realm667/LANlib/releases/latest/download/LANlib.Server.exe) · [Client](https://github.com/Realm667/LANlib/releases/latest/download/LANlib.exe)
+
+## Schnellstart
+
+1. Speichere **LANlib.Server.exe** auf dem Server-PC in einem beschreibbaren Ordner. Wähle im Serverfenster einen separaten Paketordner und klicke auf **Server starten**. Die Downloads enthalten keine Spiele.
+2. Speichere **LANlib.exe** auf jedem Spiele-PC in einem eigenen beschreibbaren Ordner. Die Schaltfläche **Client · Link kopieren** im Serverfenster liefert auch einen direkten LAN-Download. Beim Erstbezug über das LAN den Zertifikatsfingerabdruck prüfen.
+3. Verbinde den Client über **Einstellungen** mit dem Servernamen oder der IPv4-Adresse. Auf demselben PC funktioniert **127.0.0.1**. Vergleiche den SHA-256-Fingerabdruck im Client mit dem Serverfenster. LANlib merkt sich Server und Zertifikat.
+4. Öffne eine Kachel und wähle **Installieren**. Spiele und Archive liegen standardmäßig in **games** neben der Client-EXE. Der Server prüft alle 15 Sekunden auf neue Pakete, der Client alle 30 Sekunden.
+
+## Programmupdates
+
+Ab Version 0.3.0 prüfen Server und Client bei jedem Programmstart die aktuelle stabile [GitHub-Veröffentlichung](https://github.com/Realm667/LANlib/releases/latest). Ältere Installationen brauchen einmalig die neuen EXE-Dateien. Die Spieleordner bleiben bestehen.
+
+Der Client fragt auch den gekoppelten LAN-Server ab und prüft das Angebot bei der ersten Verbindung. Der Server enthält den signierten Client seines Releases. LANlib wählt die höchste gültige Version, lädt bevorzugt aus dem LAN und verwendet bei Bedarf GitHub. Eine ältere Version wird nicht installiert. Spielepakete werden nicht an GitHub gesendet.
+
+Eine erkannte neuere Programmversion ist Pflicht. Nach Prüfung von Signatur, Dateigröße und SHA-256 wird die Anwendung ersetzt und neu gestartet. Scheitert der Download, bleibt die Version für den nächsten Start vorgemerkt. Ohne Internet funktioniert der LAN-Betrieb weiter, wenn keine unerfüllte Updatepflicht vorliegt. Die gespeicherten Updateinformationen liegen unter **%LOCALAPPDATA%\LANlib\Updates**. Laufende Partien werden nicht für Programmupdates beendet.
+
+Der Dienst verwendet einen festen Windows-Dienststarter und eine aktualisierbare Serverkopie im Verzeichnis **%ProgramData%\LANlib\Server\Updates\Runtime**. Fehler beim Start protokolliert der Starter dort in **Updatefehler.txt**. Bereits installierte Dienste vor Version 0.3.0 mit dem aktuellen Dienstskript neu registrieren, damit die Firewallregel auf die Serverkopie zeigt.
+
+Ein Klick auf eine Spielkarte öffnet die Spieleansicht. Die Seitenleiste bleibt dabei sichtbar. In der Medienleiste wechselst du zwischen Titelgrafik, Screenshots und YouTube-Player. Rechts stehen die Beschreibung, die Spieldaten und Spielmodi sowie die Paketaktionen. Der Client speichert geladene Galeriebilder lokal. Für Gameplay-Videos benötigt er eine Internetverbindung und die Microsoft Edge WebView2 Runtime. Mit **Bibliothek** oder **Esc** kehrst du zur Übersicht zurück. Die zuletzt gewählte Karte bleibt türkis umrandet.
+
+Über **Einstellungen → Standard** wählst du wieder den Ordner **games**. Bei einem abweichenden Speicherort verwendet der Client wie bisher den Unterordner **LANlib**. Vorhandene Bibliotheken bleiben an ihrem bisherigen Ort.
+
+Klicke auf **Server stoppen**. Starte den Client erneut und probiere **Reparieren** aus. Die aktive Version und ihr Archiv bleiben auf dem Spiele-PC. Im Normalbetrieb brauchen die Spieler nur den Ordner **Client**.
+
+## LAN vorbereiten und verteilen
+
+1. Starte die Clients auf den vorgesehenen PCs und verbinde sie mit demselben Server. Die Windows-Firewall muss im privaten LAN TCP 8743 am Server und TCP 8744 für eingehende Peer-Verbindungen am Client erlauben.
+2. Markiere im Serverfenster Spiele und Ziel-PCs und klicke auf **LAN vorbereiten**. Alternativ wählst du im Client über **LAN vorbereiten** mehrere Spiele zum lokalen Vorladen aus. LANlib speichert die geprüften Archive. Zum Entpacken und Einrichten klickt der Spieler später auf **Installieren**.
+3. Lass die Clients als Quellen geöffnet oder minimiert. Nachfolgende Rechner beziehen bis zu sechs Blöcke parallel. Der Server liefert die Prüfsummen und springt bei fehlenden, fehlerhaften oder unerreichbaren Quellen ein. LANlib prüft jeden 8-MiB-Block und das gesamte Archiv mit SHA-256. Abgebrochene Downloads werden anhand der bereits geprüften Blöcke fortgesetzt.
+4. Über **Einstellungen** steuerst du P2P, Upload und Download, reinen Serverbezug, die Freigabe beim Minimieren und die Annahme von Vorladeaufträgen. Im Spiel kann LANlib den Upload auf 2 MiB/s begrenzen. Ein Limit von 0 bedeutet unbegrenzt. Der Server begrenzt den gesamten Paket-Upload und kann P2P zentral abschalten.
+
+Die Webansicht und das Serverfenster zeigen verfügbare Versionen pro PC, Übertragungsraten und die seit Serverstart von Peers bezogenen Datenmengen. Für die Webansicht meldest du dich mit dem Nickname oder der E-Mail-Adresse und dem Passwort eines LANdash-Admins an. Prüfe vor der Passworteingabe den Zertifikat-Fingerabdruck am Server. LANlib prüft die Anmeldung über HTTPS bei LANdash und speichert das Passwort nicht. Für die Anmeldung braucht der Server eine Internetverbindung. Die Sitzung endet nach vier Stunden, bei **Abmelden** oder beim Serverneustart. Der frühere Admin-Code ist ungültig. Die Windows-Clients können weiter ohne Webanmeldung Pakete laden. Vorladeaufträge richten sich an aktuell verbundene Clients. Sie verfallen bei einem Neustart des Servers.
+
+## Office-PC als dauerhafter Server
+
+Kopiere den Ordner **Server** an einen festen, für das Dienstkonto lesbaren Ort, etwa unter `C:\Program Files\LANlib`. Lege einen lokalen Paketordner an. Beende zuerst den Server im Desktopfenster. Führe in einer PowerShell als Administrator aus dem Serverordner folgenden Befehl aus.
+
+~~~powershell
+.\Dienst.ps1 -Paketordner 'D:\LANlib\Pakete'
+~~~
+
+Das Skript registriert **LANlib** mit automatischem Start als **LocalService**, erteilt dem Konto Leserechte am Paketordner und Rechte zum Anlegen und Pflegen der Metadaten in Unterordnern und erlaubt TCP 8743 aus dem lokalen Subnetz im privaten Windows-Netzwerkprofil. Der PC muss für Downloads wach sein. Der Dienst legt seine eigene Identität, den Katalog und den Fingerabdruck unter **%ProgramData%\LANlib\Server** ab. Beim Start im Fenster liegt das entsprechende Verzeichnis unter **%LOCALAPPDATA%\LANlib\Server**. Bei einem Wechsel des Zertifikats verbindest du den Client über **Einstellungen** erneut und vergleichst den neuen Wert mit **Fingerprint.txt**.
+
+Die Statusseite unter **https://RECHNERNAME:8743/** zeigt Pakete und Importfehler. Der Server verwendet ein selbstsigniertes Zertifikat. Browser melden es beim ersten Zugriff als unbekannt. Prüfe den Fingerabdruck am Office-PC. Alle erreichbaren LAN-Teilnehmer können freigegebene Pakete lesen. Verwaltet wird der Bestand über den Paketordner, optional per Windows-Freigabe mit Schreibrechten für den Admin.
+
+Mit **.\Dienst.ps1 -Entfernen** entfernst du Dienst und Firewallregel. Paketordner, Daten des Dienstes und die vergebenen Ordnerrechte bleiben bestehen. Für einen Ordnerwechsel registrierst du den Dienst anschließend mit dem neuen Pfad.
+
+## Ein eigenes Spiel paketieren
+
+Bereite einen portablen Windows-Spielordner vor. Lege darin **lanlib.json** als UTF-8-Datei an. Die ersten vier Felder sind Pflicht. Die übrigen Einträge kannst du weglassen.
+
+~~~json
+{
+  "id": "mein-spiel",
+  "title": "Mein Spiel",
+  "version": "1.0.0",
+  "exe": "bin/Spiel.exe",
+  "workingDirectory": "bin",
+  "arguments": ["-lan"],
+  "notes": "Im Hauptmenü Mehrspieler und dann LAN wählen.",
+  "cover": "cover.jpg",
+  "saves": ["bin/Saves", "bin/Profiles"],
+  "settings": ["bin/spieler.ini"],
+  "templates": ["bin/spieler.ini"]
+}
+~~~
+
+Verwende relative Pfade mit Schrägstrichen. Die ID besteht aus Kleinbuchstaben, Ziffern, Bindestrichen oder Unterstrichen und beginnt mit einem Buchstaben oder einer Ziffer. Das Arbeitsverzeichnis ist standardmäßig die Spielwurzel. Ein optionales Cover im Querformat als JPEG oder PNG darf maximal 512 KiB groß sein. Vorlagen sind UTF-8-Dateien mit den Endungen INI, CFG oder TXT innerhalb der Einstellungen. Beim Einrichten ersetzt LANlib die Platzhalter **{Player}** und **{Computer}** durch Windows-Benutzername und Rechnername.
+
+Erstelle aus dem Serverordner das vollständige Archiv mit folgendem Befehl.
+
+~~~powershell
+.\LANlib.Server.exe pack 'D:\Vorbereitung\MeinSpiel' 'D:\LANlib\Pakete'
+~~~
+
+Der Befehl prüft das Paket und veröffentlicht es durch Umbenennen der temporären Datei. Bei manueller Übertragung einer fertigen Datei kopierst du sie zunächst mit der Endung **.part** und benennst sie nach Abschluss in **.lanlib.zip** um. Der Dienst liest die oberste Ebene des Paketordners. Änderungen am Paket erhalten eine höhere Versionsnummer, etwa **1.0.1**. Die neue Version ersetzt das bisherige Archiv unter demselben Namen. Der Server merkt sich die Prüfsumme veröffentlichter Versionen.
+
+## Metadaten, Title Art, Logo und Screenshots
+
+Zum Archiv **mein-spiel.lanlib.zip** gehört der Unterordner **mein-spiel.lanlib**. Der Server erstellt fehlende Begleitordner beim Einlesen. Die Version steht in **lanlib.json** und **metadata.xml**. Die Dateinamen bleiben bei Updates stabil. Archivgröße und entpackte Größe werden in Bytes ermittelt. Beim Versionswechsel aktualisiert der Server das Paketdatum.
+
+Ein Rechtsklick auf ein Spiel im Serverfenster öffnet das Menü für genau diese Zeile. Damit kannst du Metadaten bearbeiten, das Paket im Explorer anzeigen, den Side-Ordner öffnen oder den Paketpfad kopieren. **Löschen…** zeigt alle katalogisierten Versionen dieser Spiel-ID mit Pfaden an. Erst nach Bestätigung entfernt LANlib die aufgeführten Archive und Side-Ordner einschließlich aller Inhalte endgültig. Lokale Spielkopien der Clients bleiben erhalten.
+
+Markiere ein Spiel im Serverfenster und wähle **Metadaten bearbeiten**. Im Dialog kannst du Titel, Beschreibung, Genre, Jahr, Spielerzahl, Paketdatum, Favorit und YouTube-Link bearbeiten. Bei Spielmodi und Voraussetzungen wechselt ein Klick zwischen **Offen**, **Ja** und **Nein**.
+
+Unter **Status** wählst du **Offen** (grau), **Funktioniert** (grün) oder **Defekt** (rot). Neue Spiele und ältere Pakete ohne Status beginnen mit **Offen**. Die Auswahl bleibt bei Paketupdates erhalten und erscheint nach dem nächsten Katalogabruf im Client. Auch als **Defekt** markierte Spiele lassen sich starten.
+
+Unter **Spielkachel** ziehst du je ein Bild auf **Title Art** und **Logo** oder wählst die Dateien über die beiden Schaltflächen aus. Die Vorschau zeigt sofort, wie die Kachel im Client aussieht. Als Hintergrund eignet sich ein Querformat ohne Schrift. Verwende für das Logo am besten ein transparentes PNG. LANlib passt das Logo ohne Verzerrung ein und lässt oben Platz für den Spielstatus.
+
+Mit **×** entfernst du die Logo-Zuordnung. LANlib verwendet für die Spielkachel und das erste Motiv in der Spieleansicht die Dateien **titleart.\*** und **logo.\*** aus dem Begleitordner. PNG und JPEG werden unterstützt. Screenshots werden einzeln in der Galerie angezeigt.
+
+Ziehe bis zu 24 Bilder auf **Screenshots** oder klicke auf **Hinzufügen**. Alle Bildfelder akzeptieren PNG und JPEG mit bis zu 16 MiB pro Datei. Die Pfeile verschieben Screenshots, das Kreuz entfernt ein Bild aus der Galerie. Bereits gespeicherte Bilddateien bleiben im Begleitordner.
+
+**Speichern** übernimmt die neuen Dateien und aktualisiert die XML. **Abbrechen** verwirft den Entwurf. Die Clients zeigen die Änderungen nach dem nächsten Katalogabgleich. Für einen sofortigen Abgleich klickst du im Client auf den Servernamen. Die Felder in **metadata.xml** können so aussehen.
+
+~~~xml
+<Description>Kurze Beschreibung</Description>
+<PlayersMin>2</PlayersMin>
+<PlayersMax>8</PlayersMax>
+<Favorite>true</Favorite>
+<TitleArt>hintergrund.jpg</TitleArt>
+<Logo>logo.png</Logo>
+<Screenshots>
+  <Image>szene1.jpg</Image>
+  <Image>szene2.jpg</Image>
+</Screenshots>
+<YouTube />
+<Year>2004</Year>
+<Genre>Strategie</Genre>
+~~~
+
+Für ein Gameplay-Video trägst du eine HTTPS-Adresse von YouTube ein. Die Favoritenmarkierung gilt für alle Clients. Beim ersten Packen übernimmt LANlib das Cover und bis zu 24 Bilder aus dem Unterordner **screenshots**. Ohne eigenes Cover verwendet LANlib das LANdash-Motiv.
+
+## Was bleibt auf dem Spiele-PC?
+
+- **Reparieren** baut das Spiel aus dem geprüften Archiv neu auf und übernimmt zusätzliche Dateien, deklarierte Einstellungen und Spielstände.
+- **Setup zurücksetzen** stellt die Paketvorgaben wieder her und übernimmt die unter **saves** angegebenen Daten.
+- **Aktualisieren** übernimmt **saves** und **settings** aus der bisherigen Installation. Pflege diese Pfade vor der ersten Veröffentlichung sorgfältig. Sonstige Dateien im alten Installationsordner werden beim Versionswechsel entfernt. Spielstände außerhalb der Installation verwaltet weiterhin das Spiel.
+- Für eine Neuinstallation brauchst du Platz für Archiv und entpacktes Spiel. Bei Updates bleibt die alte Installation samt Archiv bis zum erfolgreichen Wechsel erhalten. Bei einem Downloadabbruch setzt derselbe Installationsbefehl den Transfer fort.
+
+Unter **Speicher** kannst du ein Archiv entfernen und weiterspielen oder das Spiel deinstallieren und das Archiv behalten. Die Anzeige nennt Archivgrößen und meldet weitere vollständige P2P-Quellen laut letzter Rückmeldung. Nach dem Entfernen des Archivs braucht die Reparatur eine Verbindung zum Server mit genau dieser Version. Deinstallation und vollständiges Entfernen sichern die in **saves** und **settings** erfassten Pfade. Nur mit dem zusätzlichen Haken beim vollständigen Entfernen wird diese Sicherung gelöscht. Nicht deklarierte Dateien im Installationsordner gehen verloren. Installiere dasselbe Spiel erneut, um die weiterhin deklarierten Pfade zu übernehmen.
+
+## Spielername für die Spiele
+
+Im Client unter **Spielername** einen gemeinsamen Namen eingeben und **Übernehmen** wählen. Die automatische Übernahme gilt für installierte Spiele, spätere Installationen, Reparaturen, Updates und Spielstarts. Der LANdash-Name bleibt unabhängig. Die Übersicht zur Namenssetzung erklärt Profilpfade, Voraussetzungen und manuelle Ausnahmen.
+
+## Profil aus LANdash
+
+Im Client unter **LANdash verbinden** hast du drei Möglichkeiten.
+
+- **Mit LANdash anmelden** öffnet den Browser. Alternativ scannst du den QR-Code mit dem Smartphone. Vergleiche den achtstelligen Code und bestätige die Anmeldung innerhalb von fünf Minuten. Hier kannst du auch deinen vollständigen Namen freigeben.
+- **Mit Code koppeln** verwendet den sechsstelligen Einmalcode aus **LANdash → Profil → LANlib verbinden**. Dabei wird nur das Profil ohne vollständigen Namen übertragen.
+- **Als Gast spielen** verwendet einen lokalen Nickname für diese Sitzung und braucht kein LANdash-Konto.
+
+LANlib und LANcade können mit demselben LANdash-Konto gleichzeitig angemeldet bleiben. Jede App hat einen eigenen Zugang und eine eigene Namensfreigabe. Eine neue LANlib-Kopplung ersetzt nur die vorherige LANlib-Kopplung. Bei einem Profil aus einer älteren LANlib-Version wählst du einmal **LANlib separat verbinden**, bevor du dich neu bei LANcade anmeldest. Die bisherige Kopplung bleibt bis dahin über die ältere Schnittstelle abrufbar.
+
+Die Kopplung wird für das aktuelle Windows-Konto verschlüsselt gespeichert, das Bild separat zwischengespeichert. **Profil aktualisieren** lädt Änderungen und prüft die Freigabe. **Auf diesem PC abmelden** entfernt die lokale Zuordnung. Unter **LANdash → Profil → LANlib verbinden** kannst du den LANlib-Zugang unabhängig von LANcade widerrufen.
+
+Oben links im Client und unter **Verbundene PCs** auf dem Server steht neben dem LANdash-Avatar der Nickname in der Spielerfarbe. Darunter erscheint bei Freigabe der vollständige Name in kleiner Schrift. Änderungen aus LANdash übernimmst du im Client mit **Profil aktualisieren**. Die Avatar-Vorschau, Spielerfarbe und der vollständige Name werden weder in der öffentlichen Webansicht noch an P2P-Partner weitergegeben.
+
+Im Serverfenster stehen unter dem Profil zusätzlich die Rechnerdaten. In beiden Tabellen zeigt ein Mauszeiger über der Zeile weitere Details wie die Anzahl installierter Kopien und Archive oder die angebotenen Spiele.
+
+Mit Profil verwendet LANlib den Nickname in der Serverübersicht und für **{Player}** beim Einrichten von Vorlagen. Bereits eingerichtete persönliche Konfigurationsdateien bleiben bestehen. Ohne Kopplung gelten Rechnername und Windows-Benutzername. Für die Spielerzahl und Stimmen zählt eine aktive Client-Verbindung pro Instanz.
+
+## Auswahl und gemeinsame Runde
+
+**Filter** kombiniert die Suche mit den Spielergrenzen, Genre, Erscheinungsjahr, entpackter Größe, lokalem Bestand und Spieleigenschaften. Genres können in der XML durch Komma getrennt sein. **Coop**, **Pvp**, **Team**, **FreeForAll**, **GameServer**, **Controller** und **Internet** akzeptieren true, false oder ein leeres Feld. GameServer beschreibt die im Katalog angegebene Verfügbarkeit. Internet steht für eine Internetpflicht. Fehlende Angaben zählen bei gezielter Auswahl weder als Ja noch als Nein.
+
+**Für unsere Runde** verwendet die Anzahl der angemeldeten LANlib-Clients, einschließlich des eigenen PCs. Die Zahl passt sich auch bei deaktiviertem P2P an. Bei mehreren Personen pro PC oder für eine Teilgruppe gibst du die gewünschte Zahl unter **Filter** ein.
+
+Im Serverfenster oder in der Webansicht wählst du ein Spiel für den direkten Start oder mehrere für eine Abstimmung. **Runde anlegen** macht sie auf allen verbundenen Clients sichtbar. Jeder Client hat eine veränderbare Stimme. **Auswerten** zählt die aktuellen Stimmen. Bei Gleichstand markiert die Spielleitung genau einen führenden Titel. Die Übersicht trennt vollständige Archive, installierte Versionen und Startbereitschaft. Für die Bereitschaft prüft der Client die Startdateien und die gemeldeten Laufzeitkomponenten der exakten Paketversion. Eine erfolgreiche Lobby-Verbindung lässt sich daraus nicht ableiten.
+
+Spieler können die gewählte Version installieren. **Runde starten** schickt eine Einladung. Jeder Teilnehmer klickt selbst auf **Spiel starten** und tritt über das Mehrspielermenü bei. **Beenden** schließt die Einladung und lässt die Spiele weiterlaufen. Die Runde gilt bis zum Beenden oder Serverneustart.
+
+## Startprofile und Systemcheck
+
+Optionale Felder in **lanlib.json** zeigen am Beispiel eines Pakets mit mehreren EXE-Dateien, wie sich Startvarianten, weitere laufende Prozesse und Voraussetzungen angeben lassen.
+
+~~~json
+{
+  "launchers": { "Grundspiel": "game.exe", "Erweiterung": "addon.exe" },
+  "profileArguments": { "Erweiterung": ["-addon"] },
+  "processes": ["engine.exe"],
+  "requires": ["vc14-x64", "d3dx9-x86"],
+  "inbound": true
+}
+~~~
+
+Das Pflichtfeld **exe** und die Einträge in **launchers** unterstützen `.exe`, `.cmd` und `.bat`. Alle angegebenen Startdateien müssen im Archiv stehen. Bei mehreren Startprofilen zeigt der Client eine Auswahl. Ein Skript verwendet das angegebene **workingDirectory** und bekommt globale sowie profilspezifische Argumente. Argumente für Skripte werden automatisch einzeln übergeben. Schreib sie ohne zusätzliche Anführungszeichen in die JSON-Liste. Wenn ein Startskript das Spiel in einem separaten Prozess startet und selbst endet, gib dessen EXE-Pfad unter **processes** an, damit LANlib weiter auf das Spielende wartet.
+
+**inbound** ergänzt die Prüfung auf eingehende Programmregeln. Bei einem Skript als Hauptstartdatei zeigt der Systemcheck die Regeln der im Paket angegebenen EXE-Dateien. Der Systemcheck zeigt außerdem IPv4-Adressen, Paketserver, Speicher und erkannte Komponenten. Fehlende Komponenten werden vor dem Start gemeldet. Die Erkennung nutzt Systemdateien und Registry-Einträge. Lokal mitgelieferte DLLs können einen Start trotzdem ermöglichen.
+
+Unterstützt werden **net35**, **net48**, **directplay**, **physx** sowie **vc14**, **openal**, **d3dx9**, **xinput** und **xaudio** jeweils mit **-x86** oder **-x64**. Für ein offline verfügbares Setup kannst du einen zur Weitergabe freigegebenen Installer als eigenes LANlib-Paket mit der ID **runtime-** plus Komponenten-ID bereitstellen, etwa **runtime-vc14-x64**. Der Systemcheck bietet dieses Paket bei Bedarf an. Der Client startet das Setup erst nach Bestätigung. Windows entscheidet über die benötigten Rechte. Firewallregeln und Windows-Funktionen ändert LANlib nicht automatisch.
+
+## Aus dem Quellcode bauen
+
+Benötigt werden Windows x64, das .NET 10 SDK und PowerShell 7.2 oder neuer.
+
+~~~powershell
+.\Release.ps1
+dotnet build LANlib.slnx -c Release
+dotnet run --project Tests/Checks.csproj -c Release -- --runtime dist\Release
+dotnet run --project Tests/Checks.csproj -c Release -- --names
+dotnet run --project Tests/Checks.csproj -c Release -- --login
+~~~
+
+Die Tests erzeugen temporäre Dateien unter **.test**. Der lokale Build lässt sich ohne privaten Schlüssel erstellen. Die Verteilung des Clients über den Server erfordert einen signierten Release-Build.
+
+## Einen offiziellen Release erstellen
+
+1. Die dreiteilige Versionsnummer in **Directory.Build.props** erhöhen. Einmal veröffentlichte Versionsnummern und Dateien unverändert lassen.
+2. Auf dem autorisierten Windows-Buildkonto **.\Release.ps1 -Sign** ausführen. Das Skript signiert zuerst das Clientmanifest, bindet Client und Manifest in den Server ein und signiert anschließend das Servermanifest. Der private ECDSA-Schlüssel ist nicht Teil dieses Projekts.
+3. **dotnet run --project Tests/Checks.csproj -c Release -- --updates dist\Release** ausführen. Dieser Test prüft die signierten Dateien und die Verteilung mit einem temporären lokalen Server.
+4. Unter dem Tag **vX.Y.Z** die vier Dateien **LANlib.exe**, **LANlib.exe.json**, **LANlib.Server.exe** und **LANlib.Server.exe.json** sowie **Dienst.ps1** und die Lizenzhinweise gemeinsam als stabile GitHub-Veröffentlichung bereitstellen. Erst nach vollständigem Upload als neuestes Release veröffentlichen.
+
+Die GitHub-Prüfung lädt nur die beiden Komponenten des Projekts über feste Release-Adressen. Forks sollten vor der Verteilung einen eigenen Prüfschlüssel und eigene Release-Adressen konfigurieren.

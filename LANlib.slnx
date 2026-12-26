@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Core/LANlib.Core.csproj"/>
+  <Project Path="Server/LANlib.Server.csproj"/>
+  <Project Path="Client/LANlib.csproj"/>
+  <Project Path="Tests/Checks.csproj"/>
+</Solution>

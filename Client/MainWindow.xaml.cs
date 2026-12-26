@@ -1,0 +1,463 @@
+using Microsoft.Win32;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace LANlib;
+
+public record Preferences(string Location, Connection? Server, Sharing? Network = null, string? GameNickname = null);
+
+public partial class MainWindow : Window
+{
+    readonly string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LANlib", "Client");
+    readonly string[] tabs = ["Alle Spiele", "Installiert", "Updates", "Downloads", "Favoriten"];
+    readonly ImageSource room;
+    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(30) };
+    Preferences prefs;
+    Library library;
+    Dictionary<string, Installed> installed = [];
+    Release[] archived = [];
+    Release[] catalog = [];
+    Release? selected, active;
+    Border? activeOutline;
+    CancellationTokenSource? job;
+    bool online, refreshing;
+    int tab;
+
+    string SettingsPath => Path.Combine(data, "settings.json");
+    string CachePath => Path.Combine(data, "catalog.json");
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Title = "LANlib · " + Updates.Current;
+        room = GameArt.Source;
+        PreviewKeyDown += GameKey;
+        Directory.CreateDirectory(data);
+        var fallback = new Preferences(Library.DefaultFolder, null);
+        try
+        {
+            prefs = File.Exists(SettingsPath) ? Package.Read<Preferences>(SettingsPath) : fallback;
+            library = new Library(prefs.Location);
+            if (File.Exists(CachePath)) catalog = Package.Read<Release[]>(CachePath);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Bitte den Speicherort in den Einstellungen prüfen.\n" + ex.Message, "LANlib");
+            prefs = fallback;
+            library = new Library(prefs.Location);
+        }
+        LoadProfile();
+        Closed += (_, _) =>
+        {
+            loginCancel?.Cancel();
+            ResetGameplay();
+        };
+        Render();
+        Loaded += async (_, _) => await Refresh();
+        timer.Tick += async (_, _) => await Refresh();
+        timer.Start();
+        StartNetworkTimer();
+        Closing += (_, e) =>
+        {
+            if (job == null) return;
+            job.Cancel();
+            e.Cancel = true;
+        };
+    }
+
+    async void RefreshClick(object sender, RoutedEventArgs e)
+    {
+        if (prefs.Server == null) Configure(sender, e);
+        else await Refresh(true);
+    }
+
+    async Task Refresh(bool feedback = false)
+    {
+        if (refreshing || prefs.Server == null) return;
+        refreshing = true;
+        var server = prefs.Server;
+        try
+        {
+            var releases = await server.Catalog();
+            if (server != prefs.Server) return;
+            Package.Write(CachePath, releases);
+            catalog = releases;
+            online = true;
+            await SyncPeers();
+        }
+        catch (Exception ex)
+        {
+            if (server != prefs.Server) return;
+            online = false;
+            if (feedback) ShowError(ex);
+        }
+        finally { refreshing = false; }
+        Render();
+    }
+
+    void Configure(object sender, RoutedEventArgs e)
+    {
+        if (job != null || !Config.IsEnabled) return;
+        if (Overlay.IsVisible) CloseOverlay(this, e);
+        Address.Text = prefs.Server?.Address ?? "";
+        Location.Text = library.Location;
+        var options = prefs.Network ?? new();
+        UsePeers.IsChecked = options.Enabled;
+        OnlyServer.IsChecked = options.ServerOnly;
+        Reduce.IsChecked = options.ReducePlaying;
+        BackgroundShare.IsChecked = options.Background;
+        AcceptJobs.IsChecked = options.AcceptPreparation;
+        DownLimit.Text = options.Download.ToString();
+        UpLimit.Text = options.Upload.ToString();
+        Feedback.Text = "";
+        Config.Visibility = Visibility.Visible;
+        Address.Focus();
+    }
+
+    void Browse(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog { Title = "Speicherort auswählen", InitialDirectory = Location.Text };
+        if (dialog.ShowDialog(this) == true) Location.Text = dialog.FolderName;
+    }
+
+    void DefaultStorage(object sender, RoutedEventArgs e) => Location.Text = Library.DefaultLocation;
+
+    void Dismiss(object sender, RoutedEventArgs e) => Config.Visibility = Visibility.Collapsed;
+
+    async void Connect(object sender, RoutedEventArgs e)
+    {
+        Config.IsEnabled = Sidebar.IsEnabled = false;
+        Feedback.Text = "Verbindung wird geprüft …";
+        try
+        {
+            if (!int.TryParse(DownLimit.Text, out int download) || download is < 0 or > 10000 ||
+                !int.TryParse(UpLimit.Text, out int upload) || upload is < 0 or > 10000)
+                throw new ArgumentException("Limits zwischen 0 und 10000 MB/s eingeben.");
+            var options = new Sharing(UsePeers.IsChecked == true, OnlyServer.IsChecked == true, download, upload,
+                Reduce.IsChecked == true, BackgroundShare.IsChecked == true, AcceptJobs.IsChecked == true);
+            var server = await Connection.Discover(Address.Text);
+            if (server != prefs.Server)
+            {
+                string message = server.Address + "\n\nSHA-256\n" + server.Fingerprint[..32] + "\n" +
+                    server.Fingerprint[32..] + "\n\nStimmt der Fingerabdruck mit Fingerprint.txt auf dem Server überein?";
+                if (MessageBox.Show(this, message, "Server bestätigen", MessageBoxButton.YesNo,
+                    MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+                {
+                    Feedback.Text = "Verbindung abgebrochen.";
+                    return;
+                }
+                if (!StartupUpdate.Allow(Updates.Client, [], server))
+                {
+                    Application.Current.Shutdown();
+                    return;
+                }
+            }
+            var releases = await server.Catalog();
+            var next = new Library(Location.Text);
+            next.List();
+            var settings = new Preferences(next.SavedLocation, server, options, prefs.GameNickname);
+            Package.Write(SettingsPath, settings);
+            prefs = settings;
+            library = next;
+            ConfigurePlayer();
+            catalog = releases;
+            online = true;
+            Package.Write(CachePath, releases);
+            await SyncPeers(true);
+            Config.Visibility = Visibility.Collapsed;
+            Render();
+        }
+        catch (Exception ex) { Feedback.Text = ex.GetBaseException().Message; }
+        finally { Config.IsEnabled = Sidebar.IsEnabled = true; }
+    }
+
+    bool Update(Release game) => installed.TryGetValue(game.Game.Id, out var local) &&
+        Version.Parse(game.Game.Version) > Version.Parse(local.Release.Game.Version);
+
+    static string Size(long bytes) => bytes switch
+    {
+        >= 1073741824 => $"{bytes / 1073741824d:N1} GB",
+        >= 1048576 => $"{bytes / 1048576d:N1} MB",
+        _ => $"{bytes / 1024d:N1} KB"
+    };
+
+    void Render()
+    {
+        activeOutline = null;
+        try { installed = library.List(); archived = library.LocalArchives().ToArray(); }
+        catch (Exception ex)
+        {
+            installed = [];
+            ShowLibrary();
+            Hint.Visibility = Visibility.Visible;
+            Hint.Text = "Speicherort prüfen. " + ex.Message;
+            MainAction.IsEnabled = Repair.IsEnabled = Reset.IsEnabled = PlayOld.IsEnabled = false;
+            SettingsButton.IsEnabled = job == null;
+            Cards.Children.Clear();
+            return;
+        }
+        Network.Content = prefs.Server == null ? "Server verbinden" :
+            (online ? "●  " : "Offline  ·  ") + new Uri(prefs.Server.Address).Host;
+        Network.Foreground = (Brush)FindResource(online ? "Mint" : "Muted");
+        Storage.Text = Path.GetPathRoot(library.Root) + "   ·   " + installed.Count + (installed.Count == 1 ? " Spiel" : " Spiele");
+        Storage.ToolTip = library.Root;
+        SettingsButton.IsEnabled = job == null;
+        PlanButton.IsEnabled = job == null && online && catalog.Length > 0;
+        Navigation.Children.Clear();
+        for (int i = 0; i < tabs.Length; i++)
+        {
+            int index = i;
+            int count = i switch { 1 => installed.Count, 2 => catalog.Count(Update), 3 => active == null ? 0 : 1, _ => 0 };
+            string[] icons = ["\uECA5", "\uE73E", "\uE895", "\uE896", "\uE734"];
+            var label = new StackPanel { Orientation = Orientation.Horizontal };
+            label.Children.Add(new TextBlock { FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                Text = icons[i], Margin = new Thickness(0, 3, 10, 0) });
+            label.Children.Add(new TextBlock { Text = tabs[i] + (count > 0 ? $"   {count}" : "") });
+            var button = new Button
+            {
+                Content = label,
+                Foreground = (Brush)FindResource(i == tab ? "Mint" : "Muted"),
+                Background = i == tab ? new SolidColorBrush(Color.FromRgb(32, 49, 65)) : Brushes.Transparent,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 0, 0, 5), Padding = new Thickness(13, 13, 9, 13)
+            };
+            button.Click += (_, args) =>
+            {
+                if (Overlay.IsVisible) CloseOverlay(this, args);
+                if (Config.IsVisible) Dismiss(this, args);
+                ShowLibrary();
+                tab = index;
+                Search.Clear();
+                Render();
+            };
+            Navigation.Children.Add(button);
+        }
+        GroupButton.Content = "Für unsere Runde" + (groupSize.HasValue ? " · " + groupSize : "");
+        GroupButton.Foreground = (Brush)FindResource(filter.Group ? "Mint" : "Muted");
+        GroupButton.ToolTip = "Verbundene LANlib-Clients einschließlich dieses PCs. Abweichende Spielerzahl unter Filter eingeben.";
+        FilterButton.Content = filter == new GameFilter() ? "Filter" : "Filter aktiv";
+        FilterButton.Foreground = (Brush)FindResource(filter == new GameFilter() ? "Muted" : "Mint");
+        DiskLink.IsEnabled = job == null;
+        var games = catalog.Concat(installed.Values.Select(app => app.Release)).Concat(archived)
+            .Where(g => !g.Game.Id.StartsWith("runtime-", StringComparison.Ordinal))
+            .GroupBy(g => g.Game.Id).Select(g => g.MaxBy(r => Version.Parse(r.Game.Version))!)
+            .OrderBy(g => g.Game.Title).Where(g => tab switch
+            {
+                1 => installed.ContainsKey(g.Game.Id),
+                2 => Update(g),
+                3 => g.Game.Id == active?.Game.Id,
+                4 => g.Details?.Favorite == true,
+                _ => true
+            }).Where(g => g.Game.Title.Contains(Search.Text, StringComparison.CurrentCultureIgnoreCase))
+            .Where(g => tab == 3 || filter.Matches(g, installed.ContainsKey(g.Game.Id),
+                filter.Storage > 1 && IsPreloaded(g), groupSize)).ToList();
+        Section.Text = $"{tabs[tab]} · {games.Count}";
+        selected = games.FirstOrDefault(g => g.Game.Id == selected?.Game.Id);
+        if (selected == null) ShowLibrary();
+        selected ??= games.FirstOrDefault();
+        Cards.Children.Clear();
+        foreach (var game in games) AddCard(game);
+        Hint.Visibility = games.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+        Hint.Text = games.Count > 0 ? "" : tab != 3 && filter != new GameFilter() ?
+            filter.Group && groupSize == null ? "Teilnehmerzahl unbekannt. Spielerzahl unter Filter eintragen." :
+            "Keine Treffer. Prüfe die Filter und die Angaben in den Spielmetadaten." : Search.Text.Length > 0 ? "Keine Treffer für diese Suche." :
+            tab switch { 1 => "Noch keine Spiele installiert.", 2 => "Keine bekannten Updates.", 4 => "Noch keine Favoriten im Katalog.",
+                3 => "Kein aktiver Download.", _ => prefs.Server == null ?
+                "Wähle deinen LANlib-Server und den Speicherort für Spiele und Archive." :
+                "Der Katalog ist leer. Lege ein Paket im Serverordner ab und aktualisiere die Ansicht." };
+        Details();
+    }
+
+    void SearchChanged(object sender, TextChangedEventArgs e)
+    {
+        if (IsLoaded) Render();
+    }
+
+    ImageSource Picture(Release game) => TileArtwork.Compose(
+        images.GetValueOrDefault(ArtKey(game, "0")), images.GetValueOrDefault(ArtKey(game, "logo")));
+
+    void ShowInstallation(TextBlock label, bool isInstalled)
+    {
+        label.Text = isInstalled ? "Installiert" : "Nicht installiert";
+        label.Foreground = (Brush)FindResource(isInstalled ? "Mint" : "Muted");
+    }
+
+    void CardsSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged) Cards.Columns = Math.Max(1, (int)(e.NewSize.Width / 224));
+    }
+
+    void ContentScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.OriginalSource != sender || e.ViewportWidth <= 0) return;
+        var scroll = (ScrollViewer)sender;
+        double gutter = Math.Max(0, scroll.ActualWidth - e.ViewportWidth);
+        if (Math.Abs(scroll.Margin.Right + gutter) > .5) scroll.Margin = new Thickness(0, 0, -gutter, 0);
+    }
+
+    void AddCard(Release game)
+    {
+        var layout = new StackPanel();
+        var local = installed.GetValueOrDefault(game.Game.Id);
+        var status = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold };
+        ShowInstallation(status, local != null);
+        layout.Children.Add(new Border
+        {
+            Height = 115, CornerRadius = new CornerRadius(8, 8, 0, 0),
+            Child = new Border
+            {
+                Child = status, Background = new SolidColorBrush(Color.FromArgb(232, 9, 9, 26)),
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+                CornerRadius = new CornerRadius(5), Margin = new Thickness(7), Padding = new Thickness(7, 3, 7, 3)
+            },
+            Background = new ImageBrush(Picture(game)) { Stretch = Stretch.UniformToFill }
+        });
+        layout.Children.Add(new TextBlock
+        {
+            Text = (game.Details?.Favorite == true ? "★  " : "") + game.Game.Title, FontSize = 17, TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(14, 11, 12, 4)
+        });
+        bool update = Update(game);
+        layout.Children.Add(new TextBlock
+        {
+            Text = update ? "Update verfügbar" :
+                local != null ? $"Version {local.Release.Game.Version}" :
+                File.Exists(library.Archive(game)) ? "Vorgeladen" : Size(game.Bytes),
+            Foreground = update ? Brushes.Wheat : (Brush)FindResource("Muted"),
+            FontSize = 14, Margin = new Thickness(14, 0, 12, 13)
+        });
+        var face = new Grid();
+        face.Children.Add(layout);
+        var outline = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(2),
+            BorderBrush = (Brush)FindResource("Mint"), IsHitTestVisible = false,
+            Visibility = selected?.Game.Id == game.Game.Id ? Visibility.Visible : Visibility.Hidden };
+        face.Children.Add(outline);
+        var button = new Button { Content = face, Padding = new Thickness(0),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(7, 0, 7, 15),
+            Background = (Brush)FindResource("Panel"), ToolTip = game.Game.Title };
+        if (outline.Visibility == Visibility.Visible) activeOutline = outline;
+        button.Click += (_, _) =>
+        {
+            if (activeOutline != null) activeOutline.Visibility = Visibility.Hidden;
+            activeOutline = outline;
+            outline.Visibility = Visibility.Visible;
+            selected = game;
+            LibraryView.Visibility = Visibility.Collapsed;
+            GameView.Visibility = Visibility.Visible;
+            GameScroll.ScrollToTop();
+            BackButton.Focus();
+            Details();
+        };
+        Cards.Children.Add(button);
+    }
+
+    void Act(object sender, RoutedEventArgs e)
+    {
+        if (selected == null) return;
+        if (installed.ContainsKey(selected.Game.Id) && !Update(selected)) Launch(sender, e);
+        else StartJob(selected, false);
+    }
+
+    void Launch(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var app = installed[selected!.Game.Id];
+            if (library.Running(app)) { MessageBox.Show(this, "Dieses Spiel läuft bereits."); return; }
+            CheckedPlay(app);
+        }
+        catch (Exception ex) { ShowError(ex); }
+    }
+
+    void RepairClick(object sender, RoutedEventArgs e)
+    {
+        bool reset = sender == Reset;
+        string message = reset
+            ? "Das Setup wird zurückgesetzt. Nur deklarierte Spielstände bleiben erhalten. Fortfahren?"
+            : "Spieldateien aus dem Archiv wiederherstellen? Zusätzliche Dateien und deklarierte Benutzerdaten bleiben erhalten.";
+        if (MessageBox.Show(this, message, "LANlib", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+            StartJob(installed[selected!.Game.Id].Release, reset);
+    }
+
+    async void StartJob(Release item, bool reset) => await RunQueue([item], reset, false);
+
+    async Task RunQueue(Release[] items, bool reset, bool prepare)
+    {
+        if (job != null) return;
+        using var cancel = new CancellationTokenSource();
+        job = cancel;
+        Activity.Visibility = Visibility.Visible;
+        try
+        {
+            foreach (var item in items)
+            {
+                active = item;
+                await RunItem(item, reset, prepare, cancel);
+            }
+            if (prepare && peers != null) peers.Message = $"{items.Length} Pakete vorbereitet";
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        {
+            if (peers != null) peers.Message = "Abgebrochen";
+        }
+        catch (Exception ex)
+        {
+            if (peers != null) peers.Message = "Fehler beim Laden";
+            ShowError(ex);
+        }
+        finally
+        {
+            active = null;
+            job = null;
+            Activity.Visibility = Visibility.Collapsed;
+            if (tab == 3 || tab == 2) tab = 0;
+            Render();
+        }
+    }
+
+    async Task RunItem(Release item, bool reset, bool prepare, CancellationTokenSource cancel)
+    {
+        sourceStart = peers?.FromServer ?? 0;
+        peerStart = peers?.FromPeers ?? 0;
+        Sources.Text = "";
+        Phase.Text = item.Label;
+        Progress.Value = 0;
+        var interval = Stopwatch.StartNew();
+        var elapsed = Stopwatch.StartNew();
+        long? start = null;
+        var progress = new Progress<Transfer>(value =>
+        {
+            Phase.Text = (prepare ? "LAN vorbereiten   ·   " : "") + item.Game.Title + "   ·   " + value.Stage;
+            Progress.IsIndeterminate = value.Total == 0;
+            if (value.Total == 0) return;
+            Progress.Value = value.Done * 100d / value.Total;
+            Phase.Text += $"   ·   {Size(value.Done)} / {Size(value.Total)}";
+            if (value.Stage == "Lädt")
+            {
+                start ??= value.Done;
+                long speed = (long)((value.Done - start.Value) / Math.Max(.1, elapsed.Elapsed.TotalSeconds));
+                if (speed > 0)
+                {
+                    var left = TimeSpan.FromSeconds((value.Total - value.Done) / (double)speed);
+                    Phase.Text += $"   ·   {Size(speed)}/s   ·   {left:hh\\:mm\\:ss}";
+                }
+            }
+        });
+        Render();
+        await Task.Run(() => library.Install(item, online ? prefs.Server : null, reset, value =>
+        {
+            if (interval.ElapsedMilliseconds < 120 && value.Done > 0 && value.Done != value.Total) return;
+            interval.Restart();
+            ((IProgress<Transfer>)progress).Report(value);
+        }, cancel.Token, online ? peers : null, prepare));
+    }
+
+    void Cancel(object sender, RoutedEventArgs e) => job?.Cancel();
+    void ShowError(Exception ex) => MessageBox.Show(this, ex.GetBaseException().Message,
+        "LANlib", MessageBoxButton.OK, MessageBoxImage.Warning);
+}

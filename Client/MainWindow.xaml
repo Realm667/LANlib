@@ -1,0 +1,228 @@
+<Window x:Class="LANlib.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="LANlib" Icon="Client.ico" Width="1220" Height="795"
+ MinWidth="940" MinHeight="660" WindowStartupLocation="CenterScreen" Background="#09091A" Foreground="#F5F4FF"
+ FontFamily="./Assets/#Chakra Petch Medium, Segoe UI" FontSize="16" UseLayoutRounding="True">
+ <Grid>
+  <Grid.RowDefinitions><RowDefinition Height="76"/><RowDefinition/></Grid.RowDefinitions>
+  <Grid.ColumnDefinitions><ColumnDefinition Width="207"/><ColumnDefinition/></Grid.ColumnDefinitions>
+  <Border Grid.ColumnSpan="2" Background="#101025" BorderBrush="#292845" BorderThickness="0,0,0,1">
+   <DockPanel Margin="26,0" LastChildFill="False" VerticalAlignment="Center">
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+     <Path Fill="#5BF4EA" Data="M0 5H8V31H0Z M12 1H20V31H12Z M23 6L30 4 38 29 31 31Z" Margin="0,0,12,0"/>
+     <TextBlock FontFamily="./Assets/#Chakra Petch" FontSize="30" FontWeight="Bold"><Run Foreground="#5BF4EA">LAN</Run>lib</TextBlock>
+    </StackPanel>
+    <Button DockPanel.Dock="Right" Content="Einstellungen" Click="Configure" x:Name="SettingsButton"/>
+    <Button DockPanel.Dock="Right" Content="LAN vorbereiten" Click="Plan" x:Name="PlanButton" Margin="0,0,10,0"/>
+    <Button DockPanel.Dock="Right" x:Name="Network" Click="RefreshClick" Background="Transparent" Foreground="{StaticResource Muted}" Margin="0,0,10,0" ToolTip="Katalog aktualisieren"/>
+   </DockPanel>
+  </Border>
+  <Border Grid.Row="1" Name="Sidebar" Background="#101025" BorderBrush="#292845" BorderThickness="0,0,1,0">
+   <DockPanel Margin="15,28,15,20">
+    <StackPanel DockPanel.Dock="Bottom" Margin="10">
+     <TextBlock Name="PeerStats" TextWrapping="Wrap" FontSize="13" Foreground="#78FFD1" Margin="0,0,0,14"/>
+     <TextBlock Text="Installation" FontSize="13" Foreground="{StaticResource Muted}"/>
+     <TextBlock x:Name="Storage" TextTrimming="CharacterEllipsis" FontWeight="Bold" Margin="0,4"/>
+    </StackPanel>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+     <StackPanel>
+      <Button Name="ProfileLink" Click="OpenProfile" Margin="0,0,0,8" Padding="10,9" HorizontalContentAlignment="Stretch">
+       <DockPanel>
+        <Image Name="Avatar" Height="36" Width="36" Visibility="Collapsed" Margin="0,0,9,0"
+               VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality">
+         <Image.Clip><RectangleGeometry Rect="0,0,36,36" RadiusX="7" RadiusY="7"/></Image.Clip>
+        </Image>
+        <StackPanel VerticalAlignment="Center">
+         <TextBlock Name="Nick" Text="LANdash verbinden" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+         <TextBlock Name="ProfileFullName" FontSize="12" FontWeight="Normal" Foreground="#D8D6F2"
+                    TextWrapping="Wrap" Margin="0,2,0,0" Visibility="Collapsed"/>
+        </StackPanel>
+       </DockPanel>
+      </Button>
+      <Button Name="RoundLink" Content="LAN-Runde" Click="OpenRound" Visibility="Collapsed" Style="{StaticResource Primary}" Margin="0,0,0,10"/>
+      <StackPanel x:Name="Navigation"/>
+      <Border Height="1" Background="#363550" Margin="8,10"/>
+      <Button Name="NameLink" Content="Spielername" Click="OpenGameName" Margin="0,4" HorizontalContentAlignment="Left"/>
+      <Button Name="DiskLink" Content="Speicher" Click="OpenStorage" Margin="0,4" HorizontalContentAlignment="Left"/>
+      <Button Name="ChecksLink" Content="Systemcheck" Click="OpenChecks" Margin="0,4" HorizontalContentAlignment="Left"/>
+     </StackPanel>
+    </ScrollViewer>
+   </DockPanel>
+  </Border>
+  <Grid Grid.Row="1" Grid.Column="1" Name="MainContent" Margin="26,24,26,20" MaxWidth="1800">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+   <Border x:Name="Activity" Background="{StaticResource Panel}" CornerRadius="9" Padding="16,12" Margin="0,0,0,15" Visibility="Collapsed">
+    <DockPanel><Button Content="Abbrechen" DockPanel.Dock="Right" Click="Cancel" Margin="20,0,0,0"/>
+     <StackPanel VerticalAlignment="Center">
+      <TextBlock x:Name="Phase" TextTrimming="CharacterEllipsis"/>
+      <TextBlock Name="Sources" Foreground="#78FFD1" FontSize="14"/>
+      <ProgressBar x:Name="Progress" Height="5" Margin="0,8,0,0" Foreground="#5BF4EA" Background="#363550" BorderThickness="0"/>
+     </StackPanel>
+    </DockPanel>
+   </Border>
+   <Grid Grid.Row="1" Name="LibraryView">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+    <DockPanel Margin="0,0,0,18">
+    <TextBox x:Name="Search" DockPanel.Dock="Right" Width="152" TextChanged="SearchChanged" ToolTip="Titel suchen" AutomationProperties.Name="Titel suchen"/>
+    <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="8,0">Suche</TextBlock>
+    <Button Name="FilterButton" DockPanel.Dock="Right" Content="Filter" Click="OpenFilter" Padding="12,9"/>
+    <Button Name="GroupButton" DockPanel.Dock="Right" Content="Für unsere Runde" Click="ToggleGroup" Margin="0,0,8,0" Padding="12,9"/>
+    <TextBlock x:Name="Section" FontSize="21" FontWeight="Bold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+   </DockPanel>
+   <ScrollViewer Grid.Row="1" ScrollChanged="ContentScrollChanged" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel>
+     <TextBlock x:Name="Hint" TextWrapping="Wrap" Foreground="{StaticResource Muted}"/>
+     <UniformGrid x:Name="Cards" Margin="-7,0,-7,0" UseLayoutRounding="False" SnapsToDevicePixels="True" SizeChanged="CardsSizeChanged"/>
+    </StackPanel>
+   </ScrollViewer>
+   </Grid>
+   <DockPanel Name="GameView" Grid.Row="1" Visibility="Collapsed">
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+     <Button Name="BackButton" Click="BackClick" HorizontalAlignment="Left" Padding="14,8" ToolTip="Zurück zur Bibliothek (Esc)">
+      <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE72B;" VerticalAlignment="Center" Margin="0,0,9,0"/><TextBlock Text="Bibliothek"/></StackPanel>
+     </Button>
+    </DockPanel>
+    <ScrollViewer Name="GameScroll" ScrollChanged="ContentScrollChanged" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
+      <Grid Name="GameContent" Margin="0,0,0,16">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="2.1*"/><ColumnDefinition Width="24"/><ColumnDefinition Width="*" MinWidth="278" MaxWidth="430"/></Grid.ColumnDefinitions>
+       <StackPanel>
+        <Grid Name="GalleryFrame" SizeChanged="GallerySizeChanged" Background="#111129">
+         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+         <Grid Name="GalleryImageStage">
+          <Image Name="GameArt" Source="Assets/Room.png" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+          <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="#E0101025" CornerRadius="6" Padding="11,6" Margin="12">
+           <TextBlock Name="MediaCaption" FontSize="13" Text="Titelgrafik"/>
+          </Border>
+         </Grid>
+         <DockPanel Name="GameplayPlayer" Visibility="Collapsed" Background="#0B0B1C">
+          <TextBlock DockPanel.Dock="Bottom" Name="GameplayStatus" Visibility="Collapsed" Foreground="{StaticResource Muted}"
+                     TextWrapping="Wrap" FontSize="13" Margin="12,7"/>
+          <Grid Name="GameplayViewport"/>
+         </DockPanel>
+         <Border Grid.Column="1" Name="GalleryRail" Width="120" Background="{StaticResource Panel}"
+                 BorderBrush="#383654" BorderThickness="1,0,0,0" Padding="9,10">
+          <DockPanel>
+           <TextBlock DockPanel.Dock="Top" Text="Medien" FontSize="15" FontWeight="Bold" Margin="1,0,0,8"/>
+           <StackPanel DockPanel.Dock="Bottom" Margin="0,7,0,0">
+            <Button Name="Gameplay" Click="OpenVideo" HorizontalContentAlignment="Stretch" Padding="2">
+             <Border Name="GameplaySelection" BorderThickness="2" CornerRadius="5">
+              <DockPanel Margin="6,8">
+               <TextBlock DockPanel.Dock="Left" Text="▶" Foreground="{StaticResource Mint}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+               <StackPanel>
+                <TextBlock Text="Gameplay" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="YouTube" FontSize="11" Foreground="{StaticResource Muted}"/>
+               </StackPanel>
+              </DockPanel>
+             </Border>
+            </Button>
+            <TextBlock Name="GameplayUnavailable" Visibility="Collapsed" Foreground="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap"/>
+           </StackPanel>
+           <ScrollViewer Name="ThumbnailScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+            <StackPanel>
+             <StackPanel Name="Thumbnails"/>
+             <TextBlock Name="GalleryStatus" Foreground="{StaticResource Muted}" TextWrapping="Wrap" FontSize="12" Margin="0,4"/>
+            </StackPanel>
+           </ScrollViewer>
+          </DockPanel>
+         </Border>
+         <Border Grid.ColumnSpan="2" BorderThickness="1" BorderBrush="#383654" CornerRadius="12" IsHitTestVisible="False"/>
+        </Grid>
+       </StackPanel>
+       <StackPanel Grid.Column="2">
+        <Border Background="{StaticResource Panel}" Padding="18" CornerRadius="12" Margin="0,0,0,12">
+         <StackPanel>
+          <TextBlock Name="GameTitle" FontSize="33" FontFamily="{StaticResource Head}" FontWeight="ExtraBold" TextWrapping="Wrap"/>
+          <WrapPanel Margin="0,8,0,12">
+           <TextBlock Name="Tagline" Foreground="{StaticResource Mint}" FontSize="13" Margin="0,3,8,3" TextWrapping="Wrap"/>
+           <Border Background="#23233D" CornerRadius="5" Padding="7,3">
+            <TextBlock Name="InstallationBadge" FontSize="12" FontWeight="Bold" ToolTip="Auf diesem PC"/>
+           </Border>
+          </WrapPanel>
+          <StackPanel Name="GameFacts"/>
+          <StackPanel Name="About" Margin="0,14,0,0">
+           <TextBlock Text="Über das Spiel" FontSize="17" FontWeight="Bold"/>
+           <TextBlock Name="Description" Foreground="#D8D6F2" TextWrapping="Wrap" LineHeight="22" Margin="0,6,0,0"/>
+          </StackPanel>
+          <Button Name="WebsiteButton" Click="OpenWebsite" Content="Offizielle Website ↗" HorizontalAlignment="Left" Margin="0,12,0,0" Padding="9,5"/>
+         </StackPanel>
+        </Border>
+        <Border Background="{StaticResource Panel}" Padding="18" CornerRadius="12" Margin="0,0,0,12">
+         <StackPanel>
+          <Button Style="{StaticResource Primary}" Name="MainAction" Click="Act" FontSize="17" Padding="10,12"/>
+          <Button Name="PlayOld" Click="Launch" Margin="0,9,0,0" Content="Installierte Version spielen" Padding="6,9"/>
+          <Button Name="LoadArchive" Click="PreloadGame" Margin="0,9,0,0" Content="Archiv vorladen"/>
+          <TextBlock Text="Spielepaket" FontWeight="Bold" FontSize="18" Margin="0,19,0,9"/>
+
+          <DockPanel Margin="0,4"><TextBlock Text="Archiv" Foreground="{StaticResource Muted}"/><TextBlock Name="ArchiveSize" TextAlignment="Right"/></DockPanel>
+          <DockPanel Margin="0,4"><TextBlock Text="Entpackt" Foreground="{StaticResource Muted}"/><TextBlock Name="InstallSize" TextAlignment="Right"/></DockPanel>
+          <DockPanel Margin="0,4"><TextBlock Text="Paket vom" Foreground="{StaticResource Muted}"/><TextBlock Name="PackageDate" TextAlignment="Right"/></DockPanel>
+         </StackPanel>
+        </Border>
+        <Border Background="{StaticResource Panel}" Padding="17" CornerRadius="12">
+         <StackPanel>
+          <TextBlock Text="Spielmodi und Ausstattung" FontWeight="Bold" FontSize="17" Margin="0,0,0,8"/>
+          <StackPanel Name="Modes"/>
+         </StackPanel>
+        </Border>
+        <TextBlock Text="Verwaltung" FontWeight="Bold" FontSize="18" Margin="2,19,0,10"/>
+        <Button Name="GameStorage" Click="ManageGame" Content="Speicher verwalten"/>
+        <Button Click="OpenChecks" Content="Systemcheck" Margin="0,8,0,0"/>
+        <Button Name="Repair" Click="RepairClick" Content="Reparieren" Margin="0,8,0,0"/>
+        <Button Name="Reset" Click="RepairClick" Content="Setup zurücksetzen" Foreground="#FFACB3" Margin="0,8,0,0"/>
+       </StackPanel>
+      </Grid>
+    </ScrollViewer>
+   </DockPanel>
+  </Grid>
+  <Grid Grid.Row="1" Grid.Column="1" x:Name="Config" Background="#E809091A" Visibility="Collapsed">
+   <Border Background="#191932" Padding="24" Margin="14" CornerRadius="15" VerticalAlignment="Center" MaxWidth="600" MaxHeight="610">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel>
+     <StackPanel.Resources>
+      <Style TargetType="CheckBox"><Setter Property="Foreground" Value="White"/><Setter Property="Margin" Value="0,3"/></Style>
+     </StackPanel.Resources>
+     <TextBlock FontWeight="Bold" FontSize="26" Text="Bibliothek einrichten"/>
+     <TextBlock Text="Servername oder IP-Adresse" Margin="0,12,0,6"/>
+     <TextBox x:Name="Address"/>
+     <TextBlock Text="Speicherort für Spiele und Archive" Margin="0,16,0,6"/>
+     <DockPanel>
+      <Button DockPanel.Dock="Right" Click="Browse" Margin="8,0,0,0">Wählen</Button>
+      <Button DockPanel.Dock="Right" Click="DefaultStorage" Margin="8,0,0,0">Standard</Button>
+      <TextBox IsReadOnly="True" x:Name="Location" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+     </DockPanel>
+     <TextBlock Text="Standard ist der Ordner games neben LANlib.exe. Bei einem anderen Speicherort nutzt LANlib den Unterordner LANlib. Bestehende Spiele bleiben am bisherigen Ort." Foreground="{StaticResource Muted}" FontSize="14" TextWrapping="Wrap" Margin="0,6"/>
+     <TextBlock Text="Netzwerk" FontSize="19" FontWeight="Bold" Margin="0,8"/>
+     <CheckBox Name="UsePeers" Content="P2P im LAN aktivieren"/>
+     <CheckBox Name="OnlyServer" Content="Downloads ausschließlich vom Server"/>
+     <CheckBox Name="Reduce" Content="Beim Spielen maximal 2 MB/s hochladen"/>
+     <CheckBox Name="BackgroundShare" Content="Auch bei minimiertem Fenster verteilen"/>
+     <CheckBox Name="AcceptJobs" Content="Server darf Spielearchive auf diesem PC vorladen"/>
+     <WrapPanel Margin="0,8">
+      <TextBlock Text="Download" VerticalAlignment="Center"/><TextBox Name="DownLimit" Width="78" Margin="8,0,14,0"/>
+      <TextBlock Text="Upload" VerticalAlignment="Center"/><TextBox Name="UpLimit" Width="78" Margin="8,0"/>
+      <TextBlock Text="MB/s · 0 = unbegrenzt" VerticalAlignment="Center" FontSize="14"/>
+     </WrapPanel>
+     <TextBlock x:Name="Feedback" TextWrapping="Wrap" Foreground="#FFDA80"/>
+     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+      <Button Click="Dismiss" Margin="0,0,10,0">Abbrechen</Button>
+      <Button Style="{StaticResource Primary}" Click="Connect">Verbinden</Button>
+     </StackPanel>
+    </StackPanel>
+    </ScrollViewer>
+   </Border>
+  </Grid>
+  <Grid Grid.Row="1" Grid.Column="1" Name="Overlay" Background="#E809091A" Visibility="Collapsed">
+   <Border Name="OverlayCard" Background="#191932" Padding="25" Margin="14" CornerRadius="14" MaxWidth="730" VerticalAlignment="Center">
+    <DockPanel>
+     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+      <Button Content="Schließen" DockPanel.Dock="Right" Click="CloseOverlay"/>
+      <TextBlock Name="DialogTitle" FontSize="23" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+     </DockPanel>
+     <Button DockPanel.Dock="Bottom" Name="Preload" Content="Auswahl vorladen" Style="{StaticResource Primary}" Margin="0,16,0,0" Click="PreloadClick"/>
+      <StackPanel Name="OverlayFooter" DockPanel.Dock="Bottom"/>
+      <StackPanel Name="OverlayHeader" DockPanel.Dock="Top"/>
+      <ScrollViewer Name="OverlayScroll" VerticalScrollBarVisibility="Auto"><StackPanel Name="ContentList"/></ScrollViewer>
+    </DockPanel>
+   </Border>
+  </Grid>
+ </Grid>
+</Window>

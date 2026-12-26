@@ -1,0 +1,96 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+
+namespace LANlib;
+
+public record Connection(string Address, string Fingerprint)
+{
+    public static Uri Endpoint(string input)
+    {
+        string host = input.Trim();
+        if (!host.Contains("://")) host = "https://" + host;
+        var uri = new Uri(host);
+        if (uri.Scheme != "https" || uri.UserInfo != "" || uri.AbsolutePath != "/" || uri.Query != "" || uri.Fragment != "")
+            throw new ArgumentException("Rechnername oder IP-Adresse angeben.");
+        return new UriBuilder(uri) { Port = uri.IsDefaultPort ? 8743 : uri.Port }.Uri;
+    }
+
+    public HttpClient Open(Action<string>? probe = null)
+    {
+        var handler = new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseProxy = false,
+            ServerCertificateCustomValidationCallback = (_, cert, _, _) =>
+            {
+                if (cert == null || DateTime.Now > cert.NotAfter || DateTime.Now < cert.NotBefore) return false;
+                string hash = cert.GetCertHashString(HashAlgorithmName.SHA256);
+                probe?.Invoke(hash);
+                return Fingerprint == hash;
+            }
+        };
+        return new HttpClient(handler) { BaseAddress = Endpoint(Address), Timeout = TimeSpan.FromSeconds(12) };
+    }
+
+    public static async Task<Connection> Discover(string address)
+    {
+        string? found = null;
+        var server = new Connection(Endpoint(address).AbsoluteUri, "");
+        using var client = server.Open(value => found = value);
+        try { using var response = await client.GetAsync("status"); }
+        catch (HttpRequestException) when (found != null) { return server with { Fingerprint = found }; }
+        throw new IOException("Kein gültiges Serverzertifikat.");
+    }
+
+    public async Task<Release[]> Catalog()
+    {
+        using var client = Open();
+        var result = await client.GetFromJsonAsync<Release[]>("games", Package.Json)
+            ?? throw new InvalidDataException("Leerer Server antwortet.");
+        foreach (var item in result) Validate(item);
+        return result;
+    }
+
+    public static void Validate(Release item)
+    {
+        item.Game.Validate();
+        if (item.Blocks is { } blocks && (blocks.LongLength != (item.Bytes - 1) / Release.BlockSize + 1 ||
+            blocks.Any(hash => hash.Length != 64 || !hash.All(char.IsAsciiHexDigit))))
+            throw new InvalidDataException("Ungültige Blockliste.");
+        if (item.Hash.Length != 64 || !item.Hash.All(char.IsAsciiHexDigit) ||
+            item.Bytes <= 0 || item.Expanded < 0) throw new InvalidDataException("Ungültige Paketdaten.");
+    }
+
+    public async Task Download(Release item, string file, Action<long> progress, CancellationToken token)
+    {
+        Validate(item);
+        using var client = Open();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "packages/" + item.Hash);
+        long offset = File.Exists(file) ? new FileInfo(file).Length : 0;
+        if (offset == item.Bytes) return;
+        if (offset > 0 && offset < item.Bytes) request.Headers.Range = new RangeHeaderValue(offset, null);
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+        response.EnsureSuccessStatusCode();
+        if (response.StatusCode == HttpStatusCode.OK) offset = 0;
+        else if (response.StatusCode != HttpStatusCode.PartialContent || response.Content.Headers.ContentRange?.From != offset)
+            throw new IOException("Ungültige Downloadposition.");
+        if (response.Content.Headers.ContentLength != item.Bytes - offset) throw new IOException("Paketgröße hat sich geändert.");
+        await using var target = new FileStream(file, offset == 0 ? FileMode.Create : FileMode.Append, FileAccess.Write,
+            FileShare.None, 131072, true);
+        await using var source = await response.Content.ReadAsStreamAsync(token);
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(token);
+        byte[] buffer = new byte[131072];
+        progress(offset);
+        while (true)
+        {
+            idle.CancelAfter(TimeSpan.FromSeconds(45));
+            int bytes = await source.ReadAsync(buffer, idle.Token);
+            if (bytes == 0) break;
+            await target.WriteAsync(buffer.AsMemory(0, bytes), token);
+            progress(target.Position);
+        }
+        if (target.Position != item.Bytes) throw new IOException("Download unterbrochen.");
+    }
+}
