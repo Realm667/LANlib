@@ -60,12 +60,12 @@ internal static class ServerTaskbar
     static extern int GetSystemMetricsForDpi(int metric, uint dpi);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    static extern uint PrivateExtractIcons(string file, int index, int width, int height,
+    internal static extern uint PrivateExtractIcons(string file, int index, int width, int height,
         out nint icon, out uint id, uint count, uint flags);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern nint SendMessage(nint window, uint message, nint wParam, nint lParam);
 
     [DllImport("user32.dll")]
-    static extern bool DestroyIcon(nint icon);
+    internal static extern bool DestroyIcon(nint icon);
 }

@@ -111,7 +111,7 @@ partial class Catalog
             {
                 var file = new FileInfo(target.Path);
                 var side = new DirectoryInfo(Sidecar.Folder(file.FullName));
-                if (!string.Equals(file.DirectoryName, directory, StringComparison.OrdinalIgnoreCase) ||
+                if ((!string.Equals(file.DirectoryName, directory, StringComparison.OrdinalIgnoreCase) && !ManagedPath(file.FullName)) ||
                     !file.Name.EndsWith(".lanlib.zip", StringComparison.OrdinalIgnoreCase) ||
                     !file.Exists || file.Length != target.Info.Bytes || file.LastWriteTimeUtc != target.Modified ||
                     (file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.ReadOnly)) != 0 ||

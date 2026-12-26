@@ -219,7 +219,12 @@
   </Grid>
   <DockPanel Grid.Row="3" Margin="0,18,0,14">
    <Button Name="Queue" Content="LAN vorbereiten" DockPanel.Dock="Right" Click="Prepare" IsEnabled="False" Background="#5BF4EA" Foreground="#101026"/>
-   <StackPanel><TextBlock Name="Summary" Foreground="#78FFD1"/><TextBlock Name="Hint" Text="Spiele und Ziel-PCs auswählen, um Archive vorzuladen." TextWrapping="Wrap" Foreground="#FFDA80"/></StackPanel>
+   <StackPanel>
+    <DockPanel Margin="0,0,12,6">
+     <CheckBox Name="LancadeBox" IsEnabled="False" Click="ToggleLancade" Content="LANcade über GitHub" ToolTip="Aktuelles Desktop-Paket automatisch importieren und alle 15 Minuten prüfen. Ausschalten behält das vorhandene Paket."/>
+     <TextBlock Name="LancadeInfo" Margin="14,0,0,0" Foreground="#78FFD1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    </DockPanel>
+    <TextBlock Name="Summary" Foreground="#78FFD1"/><TextBlock Name="Hint" Text="Spiele und Ziel-PCs auswählen, um Archive vorzuladen." TextWrapping="Wrap" Foreground="#FFDA80"/></StackPanel>
   </DockPanel>
   <TextBox Grid.Row="4" Name="Fingerprint" FontFamily="Consolas" IsReadOnly="True" Text="SHA-256" FontSize="14"/>
   </Grid>

@@ -27,6 +27,19 @@ if (args.Length == 0 || args is ["--resume"])
     window.Join();
     return 0;
 }
+if (args is ["lancade", var packageFolder])
+{
+    try
+    {
+        using var import = new Catalog(Path.GetFullPath(packageFolder), "", TimeSpan.FromSeconds(15));
+        using var client = LancadeFeed.Client();
+        import.EnableLancade(true);
+        await import.ImportLancade(client, default);
+        Console.WriteLine(import.LancadeMessage);
+        return 0;
+    }
+    catch (Exception e) { Console.Error.WriteLine(e.Message); return 1; }
+}
 if (args is not ["metadata", _] and not ["pack", _, _] and not [_, "--local", _] && !args.Contains("--service-child"))
 {
     bool run = false;
@@ -83,6 +96,7 @@ static class Hosting
         var catalog = new Catalog(root, data, TimeSpan.FromSeconds(15));
         var hub = new NetworkHub(data, catalog);
         builder.Services.AddHostedService(_ => catalog);
+        if (!testRun) builder.Services.AddHostedService(_ => new LancadeFeed(catalog));
         WebAdmin.Configure(builder.Services);
         await using var app = builder.Build();
         app.Use(async (context, next) =>
@@ -109,11 +123,17 @@ static class Hosting
         {
             host = Environment.MachineName, catalog.Message, catalog.Errors,
             network = hub.Status(),
+            lancade = new { enabled = catalog.LancadeEnabled, message = catalog.LancadeMessage },
             releases = catalog.Current().Select(item => new { item.Hash, item.Label, item.Bytes,
                 status = item.Status.ToString(), color = item.Status.ColorHex() })
         }));
         app.MapPost("/presence", (Presence presence, HttpContext ctx) => hub.Register(presence, ctx.Connection.RemoteIpAddress));
         admin.MapPost("/policy", IResult (Policy policy) => hub.Change(policy) ? Results.Ok() : Results.BadRequest());
+        admin.MapPost("/lancade", IResult (LancadeSetting setting) =>
+        {
+            try { catalog.EnableLancade(setting.Enabled); return Results.Ok(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Results.BadRequest(); }
+        });
         admin.MapPost("/prepare", IResult (Assignment request) => hub.Prepare(request) ? Results.Ok() : Results.BadRequest());
         app.MapGet("/art/{hash}/{asset}", IResult (string hash, string asset) =>
         {
@@ -237,7 +257,7 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
             try
             {
                 Files = Package.Read<Dictionary<string, Entry>>(index)
-                    .Where(pair => string.Equals(Path.GetDirectoryName(pair.Value.Path),
+                    .Where(pair => ManagedPath(pair.Value.Path) || string.Equals(Path.GetDirectoryName(pair.Value.Path),
                         Path.TrimEndingDirectorySeparator(root), StringComparison.OrdinalIgnoreCase))
                     .ToDictionary();
             }
@@ -268,7 +288,9 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
         var errors = new List<string>();
         var previous = Files.Values.ToDictionary(x => x.Path, StringComparer.OrdinalIgnoreCase);
         var knownVersions = new Dictionary<string, string>(versions);
-        foreach (var file in new DirectoryInfo(root).GetFiles("*.lanlib.zip").OrderBy(f => f.Name))
+        IEnumerable<FileInfo> archives = new DirectoryInfo(root).GetFiles("*.lanlib.zip").OrderBy(f => f.Name);
+        if (File.Exists(LancadePath) && ManagedPath(LancadePath)) archives = archives.Append(new FileInfo(LancadePath));
+        foreach (var file in archives)
         {
             try
             {

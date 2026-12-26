@@ -35,6 +35,22 @@ Der Server überwacht den Paketordner auf Änderungen an **.lanlib.zip** und pr�
 
 Beim ersten Verbinden gilt der aktuelle Katalog als Ausgangsbestand. Später hinzugefügte Spiele tragen **Neu**, bis du die Karte auf diesem PC öffnest. Eine höhere Version erhält **Update**. Öffne das installierte Spiel und klicke auf **Aktualisieren**. Bis zum erfolgreichen Wechsel bleibt der alte Spielstart über LANlib gesperrt, auch offline. Eine laufende Partie bleibt offen. **LAN vorbereiten** lädt nur das Archiv und ersetzt die Installation nicht.
 
+## LANcade über GitHub
+
+Im laufenden Server **LANcade über GitHub** aktivieren. In der geschützten Webansicht heißt die Option **LANcade automatisch von GitHub laden**. Sie gilt für den gewählten Paketordner. In neuen Ordnern bleibt sie zunächst aus. Die erste Prüfung startet beim Einschalten. Weitere Prüfungen erfolgen beim Serverstart und alle 15 Minuten.
+
+LANlib verwendet ausschließlich das [stabile Windows-Release von LANcade](https://github.com/Bibedibabedibuh/LANcade/releases/latest). Der Server prüft Dateigröße, SHA-256, ZIP-Inhalt, Produktname und EXE-Version. Erst danach ersetzt er das Paket unter **LANcade-GitHub\lancade.lanlib.zip**. Bei einem Fehler bleibt die bisherige Version erhalten. Der Side-Ordner **LANcade-GitHub\lancade.lanlib** enthält die bearbeitbaren Metadaten, die Grafiken und bei aktivem Import die Datei **github.enabled**. Ausschalten behält das Paket. Löschen über das Kontextmenü entfernt auch die Aktivierung.
+
+Für eine einmalige Einrichtung über die Kommandozeile aktiviert der folgende Aufruf den automatischen Import und lädt die aktuelle Fassung direkt in den angegebenen Paketordner.
+
+~~~powershell
+.\LANlib.Server.exe lancade 'D:\LANlib\Pakete'
+~~~
+
+Der Client behandelt LANcade wie andere Spiele. Du klickst auf **Installieren** oder **Aktualisieren**. Die Downloads kommen aus dem LAN, das Archiv bleibt auf dem PC. Vor dem nächsten Spielstart muss ein bekanntes Update installiert sein. Die eigenständige GitHub-Prüfung in LANcade bleibt aktiv und kann beim Start ein neueres Release vor dem nächsten Serverabgleich erkennen.
+
+Bei einem Windows-Dienst benötigt **LocalService** Änderungsrechte im Unterordner **LANcade-GitHub**. Das Dienstskript ab 0.4.2 richtet sie ein. Bei älteren Dienstinstallationen den Unterordner vorab anlegen und dem Dienstkonto dort Änderungsrechte geben.
+
 ## LAN vorbereiten und verteilen
 
 1. Starte die Clients auf den vorgesehenen PCs und verbinde sie mit demselben Server. Die Windows-Firewall muss im privaten LAN TCP und UDP 8743 am Server und TCP 8744 für eingehende Peer-Verbindungen am Client erlauben.

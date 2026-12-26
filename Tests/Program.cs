@@ -10,6 +10,11 @@ static void Check(bool success, string label)
     Console.WriteLine("OK  " + label);
 }
 var root = Path.GetFullPath(".test/" + Guid.NewGuid().ToString("N"));
+if (args is ["--lancade", var desktopZip, var desktopVersion])
+{
+    await LancadeChecks.Run(root, desktopZip, desktopVersion);
+    return;
+}
 if (args.Contains("--updates"))
 {
     await UpdateChecks.Run(root, args[Array.IndexOf(args, "--updates") + 1], args.Contains("--online"));
@@ -325,13 +330,20 @@ static async Task TestNetwork(Connection connection, Release item, string root)
     var assignment = new Assignment([status!.Network.Clients.First(c => c.Name == "TestNick").Id], [item.Hash]);
     using var guest = connection.Open();
     guest.DefaultRequestHeaders.Add("X-Admin", "alter-code");
-    Check(!(await guest.PostAsJsonAsync("prepare", assignment)).IsSuccessStatusCode &&
+    Check(!(await guest.PostAsJsonAsync("lancade", new { enabled = true })).IsSuccessStatusCode &&
+        !(await guest.PostAsJsonAsync("prepare", assignment)).IsSuccessStatusCode &&
         !(await guest.PostAsJsonAsync("policy", new Policy(false))).IsSuccessStatusCode,
         "Verwaltung ohne Sitzung gesperrt");
     http.DefaultRequestHeaders.Remove("X-LANlib");
     Check((int)(await http.PostAsJsonAsync("prepare", assignment)).StatusCode == 403, "POST ohne CSRF-Schutz abgewiesen");
     http.DefaultRequestHeaders.Add("X-LANlib", "1");
     Check((int)(await http.PostAsJsonAsync("round", new { action = "open" })).StatusCode == 404 && !publicStatus.Contains("\"poll\""), "Runden-API entfernt");
+    foreach (var enabled in new[] { true, false })
+    {
+        (await http.PostAsJsonAsync("lancade", new { enabled })).EnsureSuccessStatusCode();
+        var state = await http.GetFromJsonAsync<System.Text.Json.JsonElement>("status");
+        Check(state.GetProperty("lancade").GetProperty("enabled").GetBoolean() == enabled, "LANcade-Import über Webverwaltung umgeschaltet");
+    }
     (await http.PostAsJsonAsync("prepare", assignment)).EnsureSuccessStatusCode();
     await a.Announce();
     Check(a.Pending?.Hashes.Single() == item.Hash, "Vorbereitungsauftrag zugestellt");

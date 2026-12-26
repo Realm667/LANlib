@@ -14,7 +14,7 @@ sealed class NetworkHub
     long saved;
     Policy policy;
     public int Transfers;
-    public bool Busy => Volatile.Read(ref Transfers) > 0 || Status().Clients.Any(c => c.Activity != null);
+    public bool Busy => catalog.Importing || Volatile.Read(ref Transfers) > 0 || Status().Clients.Any(c => c.Activity != null);
     public RateGate Rate { get; } = new();
 
     public NetworkHub(string data, Catalog catalog)

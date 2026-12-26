@@ -17,6 +17,10 @@ li small{white-space:pre-line;text-align:right}#notice{color:#ffda80}
 <h1>Verteilung im LAN</h1><p id="state">Verbinde …</p><ul id="errors"></ul>
 <span id="traffic"></span>
 <section>
+ <label><input id="lancade" type="checkbox">LANcade automatisch von GitHub laden</label>
+ <small id="lancadeInfo"></small>
+</section>
+<section>
  <label><input id="enabled" type="checkbox">P2P</label>
  <label>Serverlimit in MB/s <input id="limit" type="number" min="0" max="10000" title="0 = unbegrenzt"></label>
  <button id="save">Speichern</button>
@@ -63,6 +67,7 @@ async function submit(path,body){
   if(response.ok){initial=true;await refresh()}
  }catch{field('notice').textContent='Server nicht erreichbar'}
 }
+field('lancade').onchange=()=>submit('/lancade',{enabled:field('lancade').checked});
 field('save').onclick=()=>submit('/policy',{enabled:field('enabled').checked,serverLimit:Number(field('limit').value)});
 field('plan').onclick=()=>submit('/prepare',{clients:values('clients'),hashes:values('games')});
 const mb=bytes=>(bytes/1048576).toLocaleString('de',{maximumFractionDigits:2});
@@ -74,6 +79,8 @@ async function refresh(){
   const data=await response.json();
   document.getElementById('host').textContent=data.host;
   state.textContent=data.message;
+  field('lancade').checked=data.lancade.enabled;
+  field('lancadeInfo').textContent=data.lancade.enabled?data.lancade.message:'Aus · vorhandenes Paket bleibt erhalten';
   const network=data.network;
   const clients=network.clients;
   const count=(key,hash)=>clients.filter(c=>c[key]?.includes(hash)).length;

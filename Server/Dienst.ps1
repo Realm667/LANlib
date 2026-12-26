@@ -23,6 +23,14 @@ $data = New-Item -ItemType Directory -Force "$env:ProgramData\LANlib\Server"
 if ($LASTEXITCODE) { throw 'Dienstordner unzugänglich.' }
 & icacls.exe $path /grant '*S-1-5-19:(OI)(CI)RX' '*S-1-5-19:(AD)' '*S-1-5-19:(CI)(IO)(WD,DC)'
 if ($LASTEXITCODE) { throw 'Paketordner unzugänglich.' }
+$feed = Join-Path $path 'LANcade-GitHub'
+if (!(Test-Path -LiteralPath $feed)) { New-Item -ItemType Directory -Path $feed | Out-Null }
+$feedInfo = Get-Item -LiteralPath $feed -Force
+if (!$feedInfo.PSIsContainer -or ($feedInfo.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    throw 'LANcade-GitHub muss ein lokaler Unterordner sein.'
+}
+& icacls.exe $feed /grant '*S-1-5-19:(OI)(CI)M'
+if ($LASTEXITCODE) { throw 'LANcade-Paketordner unzugänglich.' }
 # Keep the service starter separate so the desktop EXE can be replaced while the service runs.
 $starter = Join-Path $data.FullName 'LANlib.Service.exe'
 Copy-Item -LiteralPath $exe -Destination $starter -Force

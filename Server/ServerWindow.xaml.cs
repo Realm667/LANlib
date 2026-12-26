@@ -122,7 +122,7 @@ public partial class ServerWindow : Window
             await Task.Run(() => Hosting.Run([path], (files, network, pin) => Dispatcher.Invoke(() =>
             {
                 (catalog, hub) = (files, network);
-                Controls.IsEnabled = Queue.IsEnabled = true;
+                Controls.IsEnabled = LancadeBox.IsEnabled = Queue.IsEnabled = true;
                 State.Text = $"Online   ·   {Environment.MachineName}:8743";
                 Fingerprint.Text = "SHA-256   " + pin;
                 EnabledBox.IsChecked = network.Status().Policy.Enabled;
@@ -139,10 +139,11 @@ public partial class ServerWindow : Window
             catalog = null;
             hub = null;
             Browse.IsEnabled = Folder.IsEnabled = true;
-            Controls.IsEnabled = Queue.IsEnabled = false;
+            Controls.IsEnabled = LancadeBox.IsEnabled = Queue.IsEnabled = false;
             Power.Content = "Server starten";
             State.Text = "Gestoppt";
-            Summary.Text = Fingerprint.Text = "";
+            LancadeBox.IsChecked = false;
+            LancadeInfo.Text = Summary.Text = Fingerprint.Text = "";
             Computers.Items.Clear();
             ClientTitle.Text = "Verbundene PCs";
             Packages.Items.Clear();
@@ -241,8 +242,17 @@ public partial class ServerWindow : Window
         var state = hub.Status();
         var files = catalog.Current().OrderBy(r => r.Game.Title).ToArray();
         RenderTables(files, state);
+        LancadeBox.IsChecked = catalog.LancadeEnabled;
+        LancadeInfo.ToolTip = LancadeInfo.Text = catalog.LancadeEnabled ? catalog.LancadeMessage : "";
         Summary.Text = $"{catalog.Message}   ·   {state.Saved / 1048576d:N2} MB über P2P";
         if (catalog.Errors.Length > 0) Hint.Text = catalog.Errors[0];
+    }
+
+    void ToggleLancade(object sender, RoutedEventArgs args)
+    {
+        try { catalog?.EnableLancade(LancadeBox.IsChecked == true); }
+        catch (Exception ex) { Hint.Text = ex.Message; }
+        Render();
     }
 
     void Apply(object sender, RoutedEventArgs args)
