@@ -22,8 +22,6 @@ li small{white-space:pre-line;text-align:right}#notice{color:#ffda80}
  <button id="save">Speichern</button>
  <p>Wähle die Ziel-PCs und Spiele zum Vorladen aus.</p>
  <button id="plan">LAN vorbereiten</button> <span id="notice"></span>
- <h2>Gemeinsame Runde</h2><p id="result"></p>
- <button id="round">Runde anlegen</button> <button hidden id="end">Beenden</button>
 </section>
 <h2>Verbundene PCs</h2><ul id="clients"></ul>
 <h2>Spielepakete</h2><ul id="games"></ul></main>
@@ -77,18 +75,9 @@ async function refresh(){
   document.getElementById('host').textContent=data.host;
   state.textContent=data.message;
   const network=data.network;
-  const poll=network.poll, clients=network.clients;
+  const clients=network.clients;
   const count=(key,hash)=>clients.filter(c=>c[key]?.includes(hash)).length;
-  const title=h=>data.releases.find(r=>r.hash===h)?.label??'Paket geändert';
   const ready=h=>count('installed',h)+' installiert · '+count('complete',h)+' Archive · '+count('ready',h)+'/'+clients.length+' bereit';
-  field('result').textContent=!poll?'Ein Spiel direkt wählen oder mehrere zur Abstimmung stellen.':poll.winner?
-    title(poll.winner)+' · '+ready(poll.winner):poll.hashes.map((h,i)=>title(h)+'  '+poll.votes[i]).join(' · ')+' — Bei Gleichstand genau einen führenden Titel markieren.';
-  field('round').textContent=!poll?'Runde anlegen':!poll.winner?'Auswerten':poll.started?'Eingeladen':'Runde starten';
-  field('round').disabled=!!poll?.started;
-  field('end').hidden=!poll;
-  const send=action=>submit('/round',{action,round:poll?.id,hashes:values('games')});
-  field('round').onclick=()=>send(!poll?'open':!poll.winner?'close':'start');
-  field('end').onclick=()=>send('end');
   if(initial){field('enabled').checked=network.policy.enabled;field('limit').value=network.policy.serverLimit;initial=false}
   field('traffic').textContent='P2P '+(network.policy.enabled?'aktiv':'aus')+' · '+mb(network.saved)+' MB Server-Upload eingespart';
   render('clients',network.clients.length?network.clients.map(c=>[c.name+' · '+c.address,

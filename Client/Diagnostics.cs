@@ -26,6 +26,7 @@ public partial class MainWindow
 
     void PlayProfile(Installed app)
     {
+        GuardLaunch(app);
         if (app.Release.Game.Launchers is not { Count: > 0 } profiles)
         {
             library.Play(app).Dispose();
@@ -38,7 +39,7 @@ public partial class MainWindow
             ContentList.Children.Add(ActionButton(pair.Key, () =>
             {
                 if (job != null || library.Running(app)) return;
-                try { library.Play(app, pair.Key).Dispose(); CloseOverlay(this, new()); }
+                try { GuardLaunch(app); library.Play(app, pair.Key).Dispose(); CloseOverlay(this, new()); }
                 catch (Exception ex) { ShowError(ex); }
             }, pair.Key == preferred));
     }
@@ -224,6 +225,7 @@ public partial class MainWindow
                 await RunQueue([package], false, false);
             var app = installed.GetValueOrDefault(package.Game.Id);
             if (app?.Release.Hash != package.Hash || library.Running(app)) return;
+            GuardLaunch(app);
             var path = Path.Combine(library.Folder(app), package.Game.Exe);
             using var setup = Game.IsBatchFile(path) ? library.Play(app) : Process.Start(new ProcessStartInfo(path)
                 { WorkingDirectory = Path.GetDirectoryName(path)!, UseShellExecute = true });

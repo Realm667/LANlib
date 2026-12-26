@@ -19,7 +19,42 @@ public partial class ServerWindow : Window
     NetworkHub? hub;
     bool closing;
 
-    public ServerWindow()
+    ServiceStatus? service;
+    bool checkingService;
+
+    async Task<bool> DetectService()
+    {
+        if (checkingService || run != null) return true;
+        checkingService = true;
+        try
+        {
+            service = await Task.Run(ServiceStatus.Read);
+            Standalone.Visibility = service == null ? Visibility.Visible : Visibility.Collapsed;
+            ServicePanel.Visibility = service == null ? Visibility.Collapsed : Visibility.Visible;
+            State.Text = service?.Label ?? "Gestoppt";
+            if (service == null) return false;
+            ServiceActions.IsEnabled = false;
+            ServiceInfo.Text = service.Label;
+            if (service.Running)
+            {
+                try
+                {
+                    using var client = new System.Net.Sockets.TcpClient();
+                    await client.ConnectAsync("127.0.0.1", 8743).WaitAsync(TimeSpan.FromSeconds(1));
+                    ServiceInfo.Text = $"Online   ·   {Environment.MachineName}:8743";
+                    ServiceActions.IsEnabled = true;
+                }
+                catch (Exception ex) when (ex is System.Net.Sockets.SocketException or TimeoutException)
+                {
+                    ServiceInfo.Text = "Dienst läuft · Warte auf Server oder Pflichtupdate …";
+                }
+            }
+            return true;
+        }
+        finally { checkingService = false; }
+    }
+
+    public ServerWindow(bool resume = false)
     {
         InitializeComponent();
         Title = "LANlib Server · " + Updates.Current;
@@ -29,7 +64,24 @@ public partial class ServerWindow : Window
         var local = Path.Combine(AppContext.BaseDirectory, "games");
         if (!Directory.Exists(Folder.Text) && Directory.Exists(local)) Folder.Text = local;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        timer.Tick += (_, _) => Render();
+        ServiceLink.Visibility = ClientLink.Visibility;
+        Standalone.Visibility = Visibility.Collapsed;
+        State.Text = "Dienst wird geprüft …";
+        Power.IsEnabled = false;
+        Loaded += async (_, _) =>
+        {
+            var managed = await DetectService();
+            Power.IsEnabled = true;
+            if (IsVisible && resume && !managed && Directory.Exists(Folder.Text)) Toggle(this, new());
+        };
+        timer.Tick += async (_, _) =>
+        {
+            if (run == null) await DetectService();
+            else Render();
+        };
+        StartupUpdate.Monitor(this, UpdateNotice, () => new Updates(Updates.Server),
+            () => !Packages.IsEnabled || checkingService || run != null && (hub == null || hub.Busy),
+            () => run != null && !run.IsCancellationRequested ? ["--resume"] : []);
         timer.Start();
         Closing += (_, e) =>
         {
@@ -55,6 +107,7 @@ public partial class ServerWindow : Window
     async void Toggle(object sender, RoutedEventArgs args)
     {
         if (run != null) { run.Cancel(); return; }
+        if (await DetectService() || !IsVisible) return;
         string path = Folder.Text.Trim(' ', '"');
         if (!Directory.Exists(path)) { Choose(sender, args); path = Folder.Text; }
         if (!Directory.Exists(path)) return;
@@ -84,9 +137,6 @@ public partial class ServerWindow : Window
             run = null;
             catalog = null;
             hub = null;
-            RoundButton.IsEnabled = false;
-            EndRound.Visibility = Visibility.Collapsed;
-            RoundText.Text = "";
             Browse.IsEnabled = Folder.IsEnabled = true;
             Controls.IsEnabled = Queue.IsEnabled = false;
             Power.Content = "Server starten";
@@ -190,32 +240,8 @@ public partial class ServerWindow : Window
         var state = hub.Status();
         var files = catalog.Current().OrderBy(r => r.Game.Title).ToArray();
         RenderTables(files, state);
-        var poll = state.Poll;
-        string Label(string hash) => files.FirstOrDefault(r => r.Hash == hash)?.Game.Title ?? "Paket geändert";
-        RoundButton.IsEnabled = poll?.Started != true;
-        RoundButton.Content = poll == null ? "Runde anlegen" : poll.Winner == null ? "Auswerten" :
-            poll.Started ? "Eingeladen" : "Runde starten";
-        EndRound.Visibility = poll == null ? Visibility.Collapsed : Visibility.Visible;
-        RoundText.Text = poll == null ? "Ein Spiel direkt wählen oder mehrere zur Abstimmung stellen." :
-            poll.Winner is { } winner ? Label(winner) + "  ·  " + state.Summary(winner) :
-            string.Join("   ·   ", poll.Hashes.Select((h, i) => $"{Label(h)}  {poll.Votes[i]}"));
-        RoundText.ToolTip = RoundText.Text;
         Summary.Text = $"{catalog.Message}   ·   {state.Saved / 1048576d:N2} MB über P2P";
         if (catalog.Errors.Length > 0) Hint.Text = catalog.Errors[0];
-    }
-
-    void RoundClick(object sender, RoutedEventArgs args) => ChangeRound(false);
-    void EndClick(object sender, RoutedEventArgs args) => ChangeRound(true);
-    void ChangeRound(bool end)
-    {
-        if (hub == null) return;
-        var poll = hub.Status().Poll;
-        string action = end ? "end" : poll == null ? "open" : poll.Winner == null ? "close" : "start";
-        Hint.Text = hub.Round(new(action, Selected(Packages).ToArray(), poll?.Id))
-            ? action == "start" ? "Einladung an alle verbundenen PCs gesendet." : "Runde aktualisiert."
-            : action == "close" ? "Bei Gleichstand genau einen der führenden Titel markieren."
-            : "Bitte 1 bis 32 aktuelle Pakete wählen.";
-        Render();
     }
 
     void Apply(object sender, RoutedEventArgs args)

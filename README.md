@@ -8,18 +8,20 @@ LANlib verteilt eigene Spielepakete im lokalen Netzwerk. Der Server verwaltet di
 
 1. Speichere **LANlib.Server.exe** auf dem Server-PC in einem beschreibbaren Ordner. Wähle im Serverfenster einen separaten Paketordner und klicke auf **Server starten**. Die Downloads enthalten keine Spiele.
 2. Speichere **LANlib.exe** auf jedem Spiele-PC in einem eigenen beschreibbaren Ordner. Die Schaltfläche **Client · Link kopieren** im Serverfenster liefert auch einen direkten LAN-Download. Beim Erstbezug über das LAN den Zertifikatsfingerabdruck prüfen.
-3. Verbinde den Client über **Einstellungen** mit dem Servernamen oder der IPv4-Adresse. Auf demselben PC funktioniert **127.0.0.1**. Vergleiche den SHA-256-Fingerabdruck im Client mit dem Serverfenster. LANlib merkt sich Server und Zertifikat.
-4. Öffne eine Kachel und wähle **Installieren**. Spiele und Archive liegen standardmäßig in **games** neben der Client-EXE. Der Server prüft alle 15 Sekunden auf neue Pakete, der Client alle 30 Sekunden.
+3. Der Client sucht beim ersten Start automatisch nach LANlib-Servern. Ein Treffer wird vorausgefüllt. Bei mehreren Treffern einen Server auswählen und **Verbinden** anklicken. Über **Einstellungen → Im LAN suchen** kannst du die Suche wiederholen oder die Adresse manuell eingeben. Vergleiche den SHA-256-Fingerabdruck im Client mit dem Serverfenster. LANlib merkt sich Server und Zertifikat.
+4. Öffne eine Kachel und wähle **Installieren**. Spiele und Archive liegen standardmäßig in **games** neben der Client-EXE. Der Client reagiert auf Katalogmeldungen und prüft zusätzlich alle 30 Sekunden auf Änderungen.
+
+Die Suche verwendet UDP 8743 im privaten IPv4-Subnetz und auf dem eigenen PC. Der Dienst legt beim Einrichten die passende Firewallregel an. Im Desktopbetrieb den Server im privaten Netzwerk zulassen. Falls Broadcasts zwischen VLANs gesperrt sind, verwende den Rechnernamen oder die IP-Adresse. Ist ein bestätigter Server nach einem IP-Wechsel nicht erreichbar, sucht LANlib erneut und übernimmt die neue Adresse erst nach Prüfung des gespeicherten TLS-Fingerabdrucks.
 
 ## Programmupdates
 
-Ab Version 0.3.0 prüfen Server und Client bei jedem Programmstart die aktuelle stabile [GitHub-Veröffentlichung](https://github.com/Realm667/LANlib/releases/latest). Ältere Installationen brauchen einmalig die neuen EXE-Dateien. Die Spieleordner bleiben bestehen.
+Server und Client prüfen beim Start und alle zehn Minuten im Betrieb die neueste stabile [GitHub-Veröffentlichung](https://github.com/Realm667/LANlib/releases/latest). Version 0.3.0 holt diese Funktion beim nächsten Start. Bei älteren Installationen die EXE-Dateien einmalig ersetzen. Die Spieleordner bleiben bestehen.
 
 Der Client fragt auch den gekoppelten LAN-Server ab und prüft das Angebot bei der ersten Verbindung. Der Server enthält den signierten Client seines Releases. LANlib wählt die höchste gültige Version, lädt bevorzugt aus dem LAN und verwendet bei Bedarf GitHub. Eine ältere Version wird nicht installiert. Spielepakete werden nicht an GitHub gesendet.
 
-Eine erkannte neuere Programmversion ist Pflicht. Nach Prüfung von Signatur, Dateigröße und SHA-256 wird die Anwendung ersetzt und neu gestartet. Scheitert der Download, bleibt die Version für den nächsten Start vorgemerkt. Ohne Internet funktioniert der LAN-Betrieb weiter, wenn keine unerfüllte Updatepflicht vorliegt. Die gespeicherten Updateinformationen liegen unter **%LOCALAPPDATA%\LANlib\Updates**. Laufende Partien werden nicht für Programmupdates beendet.
+Eine erkannte neuere Programmversion ist Pflicht. Nach Prüfung von Signatur, Dateigröße und SHA-256 wird die Anwendung ersetzt und neu gestartet. Während eines Pflichtupdates sperrt der Client neue Spielstarts. Der Neustart wartet auf laufende Spiele und Übertragungen. Ein aktiver Desktop-Server startet wieder mit demselben Paketordner. Scheitert der Download im Betrieb, wiederholt LANlib die Prüfung nach einer Minute. Das Pflichtupdate bleibt auch beim nächsten Start vorgemerkt. Ohne Internet funktioniert der LAN-Betrieb weiter, wenn keine unerfüllte Updatepflicht vorliegt. Die gespeicherten Updateinformationen liegen unter **%LOCALAPPDATA%\LANlib\Updates**. Laufende Partien werden nicht für Programmupdates beendet.
 
-Der Dienst verwendet einen festen Windows-Dienststarter und eine aktualisierbare Serverkopie im Verzeichnis **%ProgramData%\LANlib\Server\Updates\Runtime**. Fehler beim Start protokolliert der Starter dort in **Updatefehler.txt**. Bereits installierte Dienste vor Version 0.3.0 mit dem aktuellen Dienstskript neu registrieren, damit die Firewallregel auf die Serverkopie zeigt.
+Der Dienst verwendet einen festen Windows-Dienststarter und eine aktualisierbare Serverkopie im Verzeichnis **%ProgramData%\LANlib\Server\Updates\Runtime**. Fehler beim Start protokolliert der Starter dort in **Updatefehler.txt**. Für die automatische Aktualisierung im laufenden Dienst muss der Dienststarter mindestens Version 0.4.0 haben. Bei älteren Diensten zuerst mit **.\Dienst.ps1 -Entfernen** abmelden und mit der aktuellen **Dienst.ps1** und demselben Paketordner neu registrieren. Die Desktop-EXE lässt sich danach unabhängig vom Dienst ersetzen.
 
 Ein Klick auf eine Spielkarte öffnet die Spieleansicht. Die Seitenleiste bleibt dabei sichtbar. In der Medienleiste wechselst du zwischen Titelgrafik, Screenshots und YouTube-Player. Rechts stehen die Beschreibung, die Spieldaten und Spielmodi sowie die Paketaktionen. Der Client speichert geladene Galeriebilder lokal. Für Gameplay-Videos benötigt er eine Internetverbindung und die Microsoft Edge WebView2 Runtime. Mit **Bibliothek** oder **Esc** kehrst du zur Übersicht zurück. Die zuletzt gewählte Karte bleibt türkis umrandet.
 
@@ -27,9 +29,15 @@ Ein Klick auf eine Spielkarte öffnet die Spieleansicht. Die Seitenleiste bleibt
 
 Klicke auf **Server stoppen**. Starte den Client erneut und probiere **Reparieren** aus. Die aktive Version und ihr Archiv bleiben auf dem Spiele-PC. Im Normalbetrieb brauchen die Spieler nur den Ordner **Client**.
 
+## Neue Spiele und Pflichtupdates für Spiele
+
+Der Server überwacht den Paketordner auf Änderungen an **.lanlib.zip** und prüft ihn zusätzlich alle 15 Sekunden. Kopiere große Archive am besten zuerst als **.part** und benenne sie danach um. Vergib für geänderte Inhalte eine höhere Paketversion. Sobald eine Änderung eingelesen ist, meldet der Server den neuen Katalogstand mit der nächsten Client-Rückmeldung. Die Clients aktualisieren ihren Katalog auch bei deaktiviertem P2P automatisch.
+
+Beim ersten Verbinden gilt der aktuelle Katalog als Ausgangsbestand. Später hinzugefügte Spiele tragen **Neu**, bis du die Karte auf diesem PC öffnest. Eine höhere Version erhält **Update**. Öffne das installierte Spiel und klicke auf **Aktualisieren**. Bis zum erfolgreichen Wechsel bleibt der alte Spielstart über LANlib gesperrt, auch offline. Eine laufende Partie bleibt offen. **LAN vorbereiten** lädt nur das Archiv und ersetzt die Installation nicht.
+
 ## LAN vorbereiten und verteilen
 
-1. Starte die Clients auf den vorgesehenen PCs und verbinde sie mit demselben Server. Die Windows-Firewall muss im privaten LAN TCP 8743 am Server und TCP 8744 für eingehende Peer-Verbindungen am Client erlauben.
+1. Starte die Clients auf den vorgesehenen PCs und verbinde sie mit demselben Server. Die Windows-Firewall muss im privaten LAN TCP und UDP 8743 am Server und TCP 8744 für eingehende Peer-Verbindungen am Client erlauben.
 2. Markiere im Serverfenster Spiele und Ziel-PCs und klicke auf **LAN vorbereiten**. Alternativ wählst du im Client über **LAN vorbereiten** mehrere Spiele zum lokalen Vorladen aus. LANlib speichert die geprüften Archive. Zum Entpacken und Einrichten klickt der Spieler später auf **Installieren**.
 3. Lass die Clients als Quellen geöffnet oder minimiert. Nachfolgende Rechner beziehen bis zu sechs Blöcke parallel. Der Server liefert die Prüfsummen und springt bei fehlenden, fehlerhaften oder unerreichbaren Quellen ein. LANlib prüft jeden 8-MiB-Block und das gesamte Archiv mit SHA-256. Abgebrochene Downloads werden anhand der bereits geprüften Blöcke fortgesetzt.
 4. Über **Einstellungen** steuerst du P2P, Upload und Download, reinen Serverbezug, die Freigabe beim Minimieren und die Annahme von Vorladeaufträgen. Im Spiel kann LANlib den Upload auf 2 MiB/s begrenzen. Ein Limit von 0 bedeutet unbegrenzt. Der Server begrenzt den gesamten Paket-Upload und kann P2P zentral abschalten.
@@ -44,11 +52,13 @@ Kopiere den Ordner **Server** an einen festen, für das Dienstkonto lesbaren Ort
 .\Dienst.ps1 -Paketordner 'D:\LANlib\Pakete'
 ~~~
 
-Das Skript registriert **LANlib** mit automatischem Start als **LocalService**, erteilt dem Konto Leserechte am Paketordner und Rechte zum Anlegen und Pflegen der Metadaten in Unterordnern und erlaubt TCP 8743 aus dem lokalen Subnetz im privaten Windows-Netzwerkprofil. Der PC muss für Downloads wach sein. Der Dienst legt seine eigene Identität, den Katalog und den Fingerabdruck unter **%ProgramData%\LANlib\Server** ab. Beim Start im Fenster liegt das entsprechende Verzeichnis unter **%LOCALAPPDATA%\LANlib\Server**. Bei einem Wechsel des Zertifikats verbindest du den Client über **Einstellungen** erneut und vergleichst den neuen Wert mit **Fingerprint.txt**.
+Das Skript registriert **LANlib** mit automatischem Start als **LocalService**, erteilt dem Konto Leserechte am Paketordner und Rechte zum Anlegen und Pflegen der Metadaten in Unterordnern und erlaubt TCP und UDP 8743 aus dem lokalen Subnetz im privaten Windows-Netzwerkprofil. Der PC muss für Downloads wach sein. Der Dienst legt seine eigene Identität, den Katalog und den Fingerabdruck unter **%ProgramData%\LANlib\Server** ab. Beim Start im Fenster liegt das entsprechende Verzeichnis unter **%LOCALAPPDATA%\LANlib\Server**. Bei einem Wechsel des Zertifikats verbindest du den Client über **Einstellungen** erneut und vergleichst den neuen Wert mit **Fingerprint.txt**.
+
+Beim Öffnen erkennt die Serveroberfläche den lokalen Windows-Dienst **LANlib**. Ist er aktiv, zeigt sie den Dienststatus, den Client-Link und den Zugang zur geschützten Webansicht. Sie startet keine zweite Instanz. Das Schließen des Fensters lässt den Dienst weiterlaufen. Bei gestopptem oder fehlendem Dienst steht der eigenständige Desktopbetrieb zur Verfügung.
 
 Die Statusseite unter **https://RECHNERNAME:8743/** zeigt Pakete und Importfehler. Der Server verwendet ein selbstsigniertes Zertifikat. Browser melden es beim ersten Zugriff als unbekannt. Prüfe den Fingerabdruck am Office-PC. Alle erreichbaren LAN-Teilnehmer können freigegebene Pakete lesen. Verwaltet wird der Bestand über den Paketordner, optional per Windows-Freigabe mit Schreibrechten für den Admin.
 
-Mit **.\Dienst.ps1 -Entfernen** entfernst du Dienst und Firewallregel. Paketordner, Daten des Dienstes und die vergebenen Ordnerrechte bleiben bestehen. Für einen Ordnerwechsel registrierst du den Dienst anschließend mit dem neuen Pfad.
+Mit **.\Dienst.ps1 -Entfernen** entfernst du Dienst und Firewallregeln. Paketordner, Daten des Dienstes und die vergebenen Ordnerrechte bleiben bestehen. Für einen Ordnerwechsel registrierst du den Dienst anschließend mit dem neuen Pfad.
 
 ## Ein eigenes Spiel paketieren
 
@@ -145,17 +155,11 @@ Oben links im Client und unter **Verbundene PCs** auf dem Server steht neben dem
 
 Im Serverfenster stehen unter dem Profil zusätzlich die Rechnerdaten. In beiden Tabellen zeigt ein Mauszeiger über der Zeile weitere Details wie die Anzahl installierter Kopien und Archive oder die angebotenen Spiele.
 
-Mit Profil verwendet LANlib den Nickname in der Serverübersicht und für **{Player}** beim Einrichten von Vorlagen. Bereits eingerichtete persönliche Konfigurationsdateien bleiben bestehen. Ohne Kopplung gelten Rechnername und Windows-Benutzername. Für die Spielerzahl und Stimmen zählt eine aktive Client-Verbindung pro Instanz.
+Mit Profil verwendet LANlib den Nickname in der Serverübersicht und für **{Player}** beim Einrichten von Vorlagen. Bereits eingerichtete persönliche Konfigurationsdateien bleiben bestehen. Ohne Kopplung gelten Rechnername und Windows-Benutzername.
 
-## Auswahl und gemeinsame Runde
+## Spiele filtern
 
 **Filter** kombiniert die Suche mit den Spielergrenzen, Genre, Erscheinungsjahr, entpackter Größe, lokalem Bestand und Spieleigenschaften. Genres können in der XML durch Komma getrennt sein. **Coop**, **Pvp**, **Team**, **FreeForAll**, **GameServer**, **Controller** und **Internet** akzeptieren true, false oder ein leeres Feld. GameServer beschreibt die im Katalog angegebene Verfügbarkeit. Internet steht für eine Internetpflicht. Fehlende Angaben zählen bei gezielter Auswahl weder als Ja noch als Nein.
-
-**Für unsere Runde** verwendet die Anzahl der angemeldeten LANlib-Clients, einschließlich des eigenen PCs. Die Zahl passt sich auch bei deaktiviertem P2P an. Bei mehreren Personen pro PC oder für eine Teilgruppe gibst du die gewünschte Zahl unter **Filter** ein.
-
-Im Serverfenster oder in der Webansicht wählst du ein Spiel für den direkten Start oder mehrere für eine Abstimmung. **Runde anlegen** macht sie auf allen verbundenen Clients sichtbar. Jeder Client hat eine veränderbare Stimme. **Auswerten** zählt die aktuellen Stimmen. Bei Gleichstand markiert die Spielleitung genau einen führenden Titel. Die Übersicht trennt vollständige Archive, installierte Versionen und Startbereitschaft. Für die Bereitschaft prüft der Client die Startdateien und die gemeldeten Laufzeitkomponenten der exakten Paketversion. Eine erfolgreiche Lobby-Verbindung lässt sich daraus nicht ableiten.
-
-Spieler können die gewählte Version installieren. **Runde starten** schickt eine Einladung. Jeder Teilnehmer klickt selbst auf **Spiel starten** und tritt über das Mehrspielermenü bei. **Beenden** schließt die Einladung und lässt die Spiele weiterlaufen. Die Runde gilt bis zum Beenden oder Serverneustart.
 
 ## Startprofile und Systemcheck
 

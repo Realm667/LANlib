@@ -9,7 +9,7 @@ if ($Entfernen) {
         & sc.exe delete $service
         if ($LASTEXITCODE) { throw 'Dienst konnte nicht entfernt werden.' }
     }
-    Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    Get-NetFirewallRule -Name $rule,"$rule-Discovery" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
     return
 }
 if (Get-Service $service -ErrorAction SilentlyContinue) { throw 'Dienst bereits vorhanden.' }
@@ -23,13 +23,17 @@ $data = New-Item -ItemType Directory -Force "$env:ProgramData\LANlib\Server"
 if ($LASTEXITCODE) { throw 'Dienstordner unzugänglich.' }
 & icacls.exe $path /grant '*S-1-5-19:(OI)(CI)RX' '*S-1-5-19:(AD)' '*S-1-5-19:(CI)(IO)(WD,DC)'
 if ($LASTEXITCODE) { throw 'Paketordner unzugänglich.' }
-$command = '"{0}" "{1}" --service' -f $exe,$path
+# Keep the service starter separate so the desktop EXE can be replaced while the service runs.
+$starter = Join-Path $data.FullName 'LANlib.Service.exe'
+Copy-Item -LiteralPath $exe -Destination $starter -Force
+$command = '"{0}" "{1}" --service' -f $starter,$path
 $account = New-Object System.Management.Automation.PSCredential('NT AUTHORITY\LocalService', (New-Object System.Security.SecureString))
 New-Service -Name $service -BinaryPathName $command -Credential $account -StartupType Automatic -DisplayName 'LANlib Server'
 try {
     Start-Service $service
     $worker = Join-Path $data.FullName 'Updates\Runtime\LANlib.Server.exe'
     New-NetFirewallRule -Name $rule -DisplayName 'LANlib Server' -Program $worker -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8743 -RemoteAddress LocalSubnet -Profile Private
+    New-NetFirewallRule -Name "$rule-Discovery" -DisplayName 'LANlib Serversuche' -Program $worker -Direction Inbound -Action Allow -Protocol UDP -LocalPort 8743 -RemoteAddress LocalSubnet -Profile Private
     for ($i=0; $i -lt 60 -and !(Test-Path "$data\Fingerprint.txt"); $i++) { Start-Sleep -Seconds 1 }
     if (Test-Path "$data\Fingerprint.txt") { Get-Content -LiteralPath "$data\Fingerprint.txt" }
     else { Write-Warning 'Start oder Pflichtupdate läuft. Siehe Fingerprint.txt und Updates\Runtime\Updatefehler.txt im Dienstordner.' }

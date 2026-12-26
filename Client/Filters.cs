@@ -9,7 +9,6 @@ namespace LANlib;
 public partial class MainWindow
 {
     GameFilter filter = new();
-    int? groupSize;
     int overlayId;
     bool IsPreloaded(Release r) => installed.GetValueOrDefault(r.Game.Id)?.Release.Hash != r.Hash &&
         File.Exists(library.Archive(r));
@@ -20,14 +19,6 @@ public partial class MainWindow
         if (primary) b.Style = (Style)FindResource("Primary");
         b.Click += (_, _) => run();
         return b;
-    }
-
-    void ToggleGroup(object sender, RoutedEventArgs e)
-    {
-        if (!filter.Group && groupSize == null) { OpenFilter(sender, e); return; }
-        filter = filter with { Group = !filter.Group, Players = null };
-        if (tab == 3) tab = 0;
-        Render();
     }
 
     void OpenFilter(object sender, RoutedEventArgs e)
@@ -72,13 +63,7 @@ public partial class MainWindow
         }
 
         var players = Number(filter.Players, "Spielerzahl");
-        var live = new CheckBox { Content = "Für unsere Runde" + (groupSize == null ? " · offline" : $" · {groupSize} PCs"),
-            Foreground = Brushes.White, IsChecked = filter.Group, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
-        players.Width = 78;
-        players.IsEnabled = !filter.Group;
-        live.Checked += (_, _) => players.IsEnabled = false;
-        live.Unchecked += (_, _) => players.IsEnabled = true;
-        Field("Spielerzahl", new StackPanel { Orientation = Orientation.Horizontal, Children = { players, live } });
+        Field("Spielerzahl", players);
         var genres = catalog.Concat(installed.Values.Select(i => i.Release)).Concat(archived).SelectMany(GameFilter.Genres)
             .Append(filter.Genre ?? "").Where(s => s != "").Distinct(StringComparer.CurrentCultureIgnoreCase).Order().ToArray();
         var genre = Pick("Genre", Array.IndexOf(genres, filter.Genre) + 1, ["Alle Genres", .. genres]);
@@ -109,8 +94,7 @@ public partial class MainWindow
         {
             try
             {
-                bool auto = live.IsChecked == true;
-                var next = new GameFilter(auto ? null : Positive(players), auto, genre.SelectedIndex > 0 ? (string)genre.SelectedItem : null,
+                var next = new GameFilter(Positive(players), genre.SelectedIndex > 0 ? (string)genre.SelectedItem : null,
                     Positive(year1), Positive(year2), GB(min), GB(max), mode.SelectedIndex, teams.SelectedIndex,
                     local.SelectedIndex, Value(server), Value(controller), Value(internet));
                 if (next.FirstYear > next.LastYear || next.MinGB > next.MaxGB)

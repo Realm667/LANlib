@@ -11,11 +11,11 @@ static class Features
 
     public static void Filters(Release game)
     {
-        var filter = new GameFilter(Group: true, Genre: "demo", Teams: 1, Storage: 2, Internet: false);
-        Check(filter.Matches(game, false, true, 8) && !filter.Matches(game, false, true, 9)
-            && !filter.Matches(game, false, true, null) && !filter.Matches(game, false, false, 4)
-            && !(filter with { Controller = false }).Matches(game, false, true, 2)
-            && !new GameFilter(MaxGB: 0.001m).Matches(game, false, true, 2), "Kombinierte Filter, Grenzen und offene Metadaten");
+        var filter = new GameFilter(Players: 8, Genre: "demo", Teams: 1, Storage: 2, Internet: false);
+        Check(filter.Matches(game, false, true) && !(filter with { Players = 9 }).Matches(game, false, true)
+            && !filter.Matches(game, false, false)
+            && !(filter with { Controller = false }).Matches(game, false, true)
+            && !new GameFilter(MaxGB: 0.001m).Matches(game, false, true), "Kombinierte Filter, Grenzen und offene Metadaten");
         Check(SystemChecks.Inspect().Length >= 10 && !SystemChecks.Known("unknown"), "Windows-Laufzeitprüfung");
     }
 
@@ -37,27 +37,6 @@ static class Features
         Check(Row().Saved != null && Row().App == null, "Vollständig entfernen mit Datenerhalt");
         lib.Remove(Row(), Removal.Everything, true);
         Check(lib.Storage([item]).Length == 0, "Explizites Löschen der Sicherung");
-    }
-
-    public static async Task Rounds(HttpClient http, PeerSession a, PeerSession b, Release one, Release two)
-    {
-        async Task<bool> Send(string action, Guid? id, params string[] choices) =>
-            (await http.PostAsJsonAsync("round", new RoundCommand(action, choices, id))).IsSuccessStatusCode;
-        Check(await Send("open", null, one.Hash, two.Hash), "Abstimmung eröffnet");
-        await a.Announce();
-        var id = a.Round!.Id;
-        a.InstalledHashes = a.ReadyHashes = [one.Hash];
-        a.Vote = new(id, one.Hash);
-        b.Vote = new(id, two.Hash);
-        await a.Announce();
-        await b.Announce();
-        Check(b.GroupSize == 2 && b.Round!.Votes.SequenceEqual([1, 1]) && !await Send("close", id), "Zwei Stimmen, Gleichstand");
-        b.Vote = new(id, one.Hash);
-        await b.Announce();
-        Check(await Send("close", id) && await Send("start", id), "Stimme geändert und Runde gestartet");
-        await a.Announce();
-        Check(a.Round!.Winner == one.Hash && a.Round.Started && await Send("end", id), "Einladung und Rundenende");
-        Check(!await Send("start", id), "Veralteter Start abgewiesen");
     }
 
     public static async Task Packages(string root, string id)

@@ -19,6 +19,7 @@
   <Border Grid.Row="1" Name="Sidebar" Background="#101025" BorderBrush="#292845" BorderThickness="0,0,1,0">
    <DockPanel Margin="15,28,15,20">
     <StackPanel DockPanel.Dock="Bottom" Margin="10">
+     <TextBlock Name="UpdateNotice" TextWrapping="Wrap" FontSize="13" Foreground="#FFD27A" Visibility="Collapsed" Margin="0,0,0,14"/>
      <TextBlock Name="PeerStats" TextWrapping="Wrap" FontSize="13" Foreground="#78FFD1" Margin="0,0,0,14"/>
      <TextBlock Text="Installation" FontSize="13" Foreground="{StaticResource Muted}"/>
      <TextBlock x:Name="Storage" TextTrimming="CharacterEllipsis" FontWeight="Bold" Margin="0,4"/>
@@ -38,7 +39,7 @@
         </StackPanel>
        </DockPanel>
       </Button>
-      <Button Name="RoundLink" Content="LAN-Runde" Click="OpenRound" Visibility="Collapsed" Style="{StaticResource Primary}" Margin="0,0,0,10"/>
+      <TextBlock Name="CatalogNotice" Foreground="{StaticResource Mint}" TextWrapping="Wrap" FontSize="14" Margin="12,0,0,8" Visibility="Collapsed"/>
       <StackPanel x:Name="Navigation"/>
       <Border Height="1" Background="#363550" Margin="8,10"/>
       <Button Name="NameLink" Content="Spielername" Click="OpenGameName" Margin="0,4" HorizontalContentAlignment="Left"/>
@@ -65,7 +66,6 @@
     <TextBox x:Name="Search" DockPanel.Dock="Right" Width="152" TextChanged="SearchChanged" ToolTip="Titel suchen" AutomationProperties.Name="Titel suchen"/>
     <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="8,0">Suche</TextBlock>
     <Button Name="FilterButton" DockPanel.Dock="Right" Content="Filter" Click="OpenFilter" Padding="12,9"/>
-    <Button Name="GroupButton" DockPanel.Dock="Right" Content="Für unsere Runde" Click="ToggleGroup" Margin="0,0,8,0" Padding="12,9"/>
     <TextBlock x:Name="Section" FontSize="21" FontWeight="Bold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
    </DockPanel>
    <ScrollViewer Grid.Row="1" ScrollChanged="ContentScrollChanged" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
@@ -148,7 +148,6 @@
         <Border Background="{StaticResource Panel}" Padding="18" CornerRadius="12" Margin="0,0,0,12">
          <StackPanel>
           <Button Style="{StaticResource Primary}" Name="MainAction" Click="Act" FontSize="17" Padding="10,12"/>
-          <Button Name="PlayOld" Click="Launch" Margin="0,9,0,0" Content="Installierte Version spielen" Padding="6,9"/>
           <Button Name="LoadArchive" Click="PreloadGame" Margin="0,9,0,0" Content="Archiv vorladen"/>
           <TextBlock Text="Spielepaket" FontWeight="Bold" FontSize="18" Margin="0,19,0,9"/>
 
@@ -174,15 +173,20 @@
    </DockPanel>
   </Grid>
   <Grid Grid.Row="1" Grid.Column="1" x:Name="Config" Background="#E809091A" Visibility="Collapsed">
-   <Border Background="#191932" Padding="24" Margin="14" CornerRadius="15" VerticalAlignment="Center" MaxWidth="600" MaxHeight="610">
+   <Border Background="#191932" Padding="24" Margin="14" CornerRadius="15" VerticalAlignment="Center" MaxWidth="620" MaxHeight="740">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel>
      <StackPanel.Resources>
       <Style TargetType="CheckBox"><Setter Property="Foreground" Value="White"/><Setter Property="Margin" Value="0,3"/></Style>
      </StackPanel.Resources>
      <TextBlock FontWeight="Bold" FontSize="26" Text="Bibliothek einrichten"/>
-     <TextBlock Text="Servername oder IP-Adresse" Margin="0,12,0,6"/>
-     <TextBox x:Name="Address"/>
+     <TextBlock Name="DiscoveryStatus" Margin="0,12,0,6" Foreground="{StaticResource Mint}" TextWrapping="Wrap"/>
+     <StackPanel Name="Results"/>
+     <TextBlock Text="Servername oder IP-Adresse" Margin="0,6,0,6"/>
+     <DockPanel>
+      <Button DockPanel.Dock="Right" x:Name="SearchButton" Click="SearchLan" Margin="8,0,0,0">Im LAN suchen</Button>
+      <TextBox x:Name="Address"/>
+     </DockPanel>
      <TextBlock Text="Speicherort für Spiele und Archive" Margin="0,16,0,6"/>
      <DockPanel>
       <Button DockPanel.Dock="Right" Click="Browse" Margin="8,0,0,0">Wählen</Button>

@@ -38,16 +38,15 @@ public sealed partial class PeerSession : IAsyncDisposable
     public bool BackgroundAllowed { get; set; } = true;
     public bool Playing { get; set; }
     public long DownloadRate { get; private set; }
+    public bool Uploading => uploads.CurrentCount < 6;
     public long UploadRate { get; private set; }
     public long FromPeers => Interlocked.Read(ref peerBytes);
     public long FromServer => Math.Max(0, Interlocked.Read(ref received) - FromPeers);
     public int PeerCount => directory?.Peers.Length ?? 0;
     DirectoryReply? Recent => Environment.TickCount64 - Interlocked.Read(ref lastContact) < 15000 ? directory : null;
-    public int? GroupSize => Recent is { Count: > 0 } d ? d.Count : null;
-    public Poll? Round => Recent?.Poll;
+    public string? CatalogRevision => Recent?.CatalogRevision;
     public int? OtherCopies(string hash) => Recent is { Enabled: true } d ?
         d.Peers.Count(p => p.Offers.Any(o => o.Hash == hash && o.Map == null)) : null;
-    public volatile Ballot? Vote;
     sealed record Player(string Nickname, string? RealName, string? Color, PlayerAvatar? Avatar);
     volatile Player? player;
     public void SetPlayer(string? nickname, string? realName, string? color = null, PlayerAvatar? avatar = null) =>
@@ -142,7 +141,7 @@ public sealed partial class PeerSession : IAsyncDisposable
             if (avatar != null && directory?.AvatarId == avatar.Id) avatar = avatar with { Pixels = null };
             var presence = new Presence(id, identity?.Nickname ?? Environment.MachineName, listening, pin, available, active,
                 DownloadRate, UploadRate, FromPeers, options.AcceptPreparation && active == null, accepted,
-                UploadError != "" ? UploadError : Message, InstalledHashes, ReadyHashes, Vote,
+                UploadError != "" ? UploadError : Message, InstalledHashes, ReadyHashes,
                 identity?.RealName, identity == null ? null : Environment.MachineName, identity?.Color, avatar);
             using var response = await tracker.PostAsJsonAsync("presence", presence, stop.Token);
             response.EnsureSuccessStatusCode();

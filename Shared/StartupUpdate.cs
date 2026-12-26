@@ -64,7 +64,35 @@ internal static class StartupUpdate
         using var process = Process.Start(start) ?? throw new IOException("Neustart fehlgeschlagen.");
     }
 
-    static void Stage(Updates updates, UpdateInfo info, string[] args)
+    internal static void Monitor(Window window, TextBlock notice, Func<Updates> source,
+        Func<bool> busy, Func<string[]> args, Action? mandatory = null)
+    {
+        var stop = new CancellationTokenSource();
+        bool staging = false;
+        window.Closing += (_, e) => { if (staging) e.Cancel = true; };
+        window.Closed += (_, _) => stop.Cancel();
+        // ServerWindow is constructed before Application.Run installs the dispatcher context.
+        window.Loaded += async (_, _) => await Updates.Watch(source, () => !window.IsEnabled || window.OwnedWindows.Count != 0 || busy(),
+            async (updates, info) =>
+            {
+                var arguments = args();
+                staging = true;
+                var panel = (UIElement)window.Content;
+                panel.IsEnabled = false;
+                try { await Task.Run(() => Stage(updates, info, arguments)); }
+                finally { staging = false; panel.IsEnabled = true; }
+                window.Close();
+            }, (message, required) =>
+            {
+                if (stop.IsCancellationRequested) return;
+                if (required) mandatory?.Invoke();
+                notice.Text = message;
+                notice.ToolTip = message;
+                notice.Visibility = Visibility.Visible;
+            }, stop.Token);
+    }
+
+    internal static void Stage(Updates updates, UpdateInfo info, string[] args)
     {
         var dir = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, Key(info.Name)));
         if (dir.Attributes.HasFlag(FileAttributes.ReparsePoint)) throw new IOException("Verknüpfter Updateordner.");

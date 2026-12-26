@@ -13,43 +13,8 @@ sealed class NetworkHub
     readonly Catalog catalog;
     long saved;
     Policy policy;
-    Poll? poll;
-    Poll? CurrentPoll() => poll is { Winner: null } p ? p with
-    {
-        Votes = p.Hashes.Select(h => members.Values.Count(m => m.Info.Vote is { } v && v.Round == p.Id && v.Hash == h)).ToArray()
-    } : poll;
-
-    public bool Round(RoundCommand command)
-    {
-        lock (sync)
-        {
-            Expire();
-            if (poll?.Id != command.Round) return false;
-            var hashes = command.Hashes?.Distinct().ToArray() ?? [];
-            var current = CurrentPoll();
-            bool Listed(string hash) => catalog.Current().Any(r => r.Hash == hash);
-            switch (command.Action)
-            {
-                case "open" when poll == null && hashes.Length is >= 1 and <= 32 && hashes.All(Listed):
-                    poll = new(Guid.NewGuid(), hashes, new int[hashes.Length], hashes.Length == 1 ? hashes[0] : null);
-                    return true;
-                case "close" when current is { Winner: null }:
-                    int max = current.Votes.Max();
-                    var winners = current.Hashes.Where((_, i) => current.Votes[i] == max).ToArray();
-                    var chosen = winners.Length == 1 ? winners[0] : hashes.Length == 1 ? hashes[0] : null;
-                    if (chosen == null || !winners.Contains(chosen) || !Listed(chosen)) return false;
-                    poll = current with { Winner = chosen };
-                    return true;
-                case "start" when current is { Winner: { } hash, Started: false } && Listed(hash):
-                    poll = current with { Started = true };
-                    return true;
-                case "end":
-                    poll = null;
-                    return true;
-                default: return false;
-            }
-        }
-    }
+    public int Transfers;
+    public bool Busy => Volatile.Read(ref Transfers) > 0 || Status().Clients.Any(c => c.Activity != null);
     public RateGate Rate { get; } = new();
 
     public NetworkHub(string data, Catalog catalog)
@@ -65,7 +30,6 @@ sealed class NetworkHub
         foreach (var id in members.Where(p => p.Value.Seen < DateTime.UtcNow.AddSeconds(-15)).Select(p => p.Key).ToList())
             members.Remove(id);
         var files = catalog.Files;
-        if (poll?.Hashes.Any(hash => !files.ContainsKey(hash)) == true) poll = null;
         foreach (var (id, member) in members)
             if (member.Pending?.Hashes.Any(hash => !files.ContainsKey(hash)) == true)
                 members[id] = member with { Pending = null };
@@ -131,7 +95,7 @@ sealed class NetworkHub
                 .Where(m => m.Info.Id != info.Id && m.Info.Port > 0 && m.Info.Offers.Length > 0 &&
                     IPAddress.IsLoopback(IPAddress.Parse(m.Address)) == IPAddress.IsLoopback(remote))
                 .Select(m => new Source(m.Info.Id, m.Address, m.Info.Port, m.Info.Pin, m.Info.Offers)).ToArray() : [];
-            return Results.Json(new DirectoryReply(policy.Enabled, peers, key, pending, members.Count, CurrentPoll(), avatar?.Id));
+            return Results.Json(new DirectoryReply(policy.Enabled, peers, key, pending, avatar?.Id, catalog.Revision));
         }
     }
 
@@ -149,7 +113,7 @@ sealed class NetworkHub
                     info.CanPrepare && m.Pending == null, m.Pending != null ? "Auftrag gesendet" : info.Status,
                     info.Installed, info.Ready, info.Offers.Where(o => o.Map == null).Select(o => o.Hash).ToArray())
                     { RealName = info.RealName, Computer = info.Computer, PlayerColor = info.PlayerColor, Avatar = info.Avatar };
-            }).ToArray(), CurrentPoll());
+            }).ToArray());
         }
     }
 }

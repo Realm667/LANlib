@@ -48,9 +48,16 @@ public partial class MainWindow
     void StartNetworkTimer()
     {
         var tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        long retryAfter = 0;
         tick.Tick += async (_, _) =>
         {
-            UpdateRound();
+            if (peers?.CatalogRevision is { } revision && revision != catalogRevision &&
+                !refreshing && Config.IsEnabled && Environment.TickCount64 >= retryAfter)
+            {
+                retryAfter = Environment.TickCount64 + 3000;
+                _ = Refresh();
+            }
+            UpdateReadiness();
             if (peers == null || processing) return;
             var options = prefs.Network ?? new();
             peers.Playing = installed.Values.Any(library.Running);
@@ -60,7 +67,7 @@ public partial class MainWindow
                 $"\n↑ {Size(peers.UploadRate)}/s\n{peers.Message}";
             if (job != null)
                 Sources.Text = $"Server {Size(peers.FromServer - sourceStart)}   ·   P2P {Size(peers.FromPeers - peerStart)}   ·   ↑ {Size(peers.UploadRate)}/s";
-            if (!online || job != null || Config.IsVisible || Overlay.IsVisible || !options.AcceptPreparation ||
+            if (updateRequired || !online || job != null || Config.IsVisible || Overlay.IsVisible || !options.AcceptPreparation ||
                 peers.Pending is not { } pending) return;
             var targets = catalog.Where(r => pending.Hashes.Contains(r.Hash)).ToArray();
             if (targets.Length != pending.Hashes.Length) return;
@@ -106,7 +113,7 @@ public partial class MainWindow
         Config.Visibility = Visibility.Collapsed;
         loginCancel?.Cancel();
         overlayId++;
-        showingRound = false;
+
         OverlayHeader.Children.Clear();
         OverlayFooter.Children.Clear();
         OverlayScroll.ScrollToTop();
@@ -121,7 +128,7 @@ public partial class MainWindow
     {
         loginCancel?.Cancel();
         overlayId++;
-        showingRound = false;
+
         Overlay.Visibility = Visibility.Collapsed;
     }
 
@@ -212,5 +219,33 @@ public partial class MainWindow
             });
         }
         catch (Exception ex) { Debug.WriteLine(ex.Message); return null; }
+    }
+
+    bool checkingReadiness;
+    long nextReadiness;
+
+    async void UpdateReadiness()
+    {
+        if (peers is not { } node || checkingReadiness || Environment.TickCount64 < nextReadiness) return;
+        checkingReadiness = true;
+        try
+        {
+            var apps = installed.Values.Where(app => !catalog.Any(r => CatalogCache.Newer(r, app.Release))).ToArray();
+            var folder = library;
+            var busy = active?.Game.Id;
+            node.InstalledHashes = apps.Select(a => a.Release.Hash).ToArray();
+            node.ReadyHashes = await Task.Run(() =>
+            {
+                var missing = SystemChecks.Inspect(apps.SelectMany(a => a.Release.Game.Requires ?? []))
+                    .Where(c => c.Present != true).Select(c => c.Id).ToHashSet();
+                return apps.Where(a => a.Release.Game.Id != busy &&
+                    a.Release.Game.Executables.All(exe => File.Exists(Path.Combine(folder.Folder(a), exe))) &&
+                    !(a.Release.Game.Requires ?? []).Any(missing.Contains))
+                    .Select(a => a.Release.Hash).ToArray();
+            });
+            nextReadiness = Environment.TickCount64 + 5000;
+        }
+        catch (Exception) { node.ReadyHashes = []; }
+        finally { checkingReadiness = false; }
     }
 }

@@ -21,7 +21,12 @@ static class UpdateChecks
         Directory.CreateDirectory(root);
         var client = Path.GetFullPath(Path.Combine(release, "Client", Updates.Client));
         var server = Path.GetFullPath(Path.Combine(release, "Server", Updates.Server));
-        var previous = new Version(0, 2, 0);
+        var previous = new Version(0, 3, 0);
+        Check(ServiceStatus.From(System.ServiceProcess.ServiceControllerStatus.Running)?.Running == true &&
+            ServiceStatus.From(System.ServiceProcess.ServiceControllerStatus.StartPending)?.Running == false &&
+            ServiceStatus.From(System.ServiceProcess.ServiceControllerStatus.StopPending)?.Running == false &&
+            ServiceStatus.From(System.ServiceProcess.ServiceControllerStatus.Stopped) == null, "Dienstzustände und Einzelbetrieb");
+        Console.WriteLine("Dienstprüfung auf diesem PC · " + (ServiceStatus.Read()?.Label ?? "Einzelbetrieb"));
         static HttpClient Offline() => new(new Source(_ => throw new HttpRequestException("offline")));
         static HttpClient Broken() => new(new Source(_ => new(HttpStatusCode.OK) { Content = new StringContent("invalid") }));
         UpdateInfo Manifest(string path, string name)
@@ -51,6 +56,23 @@ static class UpdateChecks
             for (int i = 0; i < 240 && !host.HasExited && !File.Exists(endpoint); i++) await Task.Delay(250);
             var connection = await Connection.Discover(Package.Read<string>(endpoint));
             Check(connection.Fingerprint == File.ReadAllText(Path.Combine(data, "Fingerprint.txt")), "TLS-Pin des Testservers");
+            using (var listener = new System.Net.Sockets.UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
+            {
+                int port = ((IPEndPoint)listener.Client.LocalEndPoint!).Port;
+                using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+                var answering = LanDiscovery.Answer(listener, connection.Fingerprint, stop.Token);
+                var servers = await LanDiscovery.Search(IPAddress.Loopback, IPAddress.Loopback, port, stop.Token);
+                try { await answering; } catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+                var found = servers.Single();
+                Check(found.Name == Environment.MachineName && found.Server.Fingerprint == connection.Fingerprint &&
+                    found.Server.Address == $"https://127.0.0.1:{port}/", "Lokale UDP-Suche erkennt LANlib und den TLS-Fingerabdruck");
+                try
+                {
+                    await (connection with { Fingerprint = new string('0', 64) }).Catalog();
+                    throw new Exception("Falscher Server akzeptiert");
+                }
+                catch (HttpRequestException) { Check(true, "Adresswechsel mit fremdem Zertifikat gesperrt"); }
+            }
             var updates = new Updates(Updates.Client, root, previous, Offline, () => connection.Open());
             Check(await updates.Resolve() == c, "Signiertes Clientangebot vom Server");
             try
@@ -66,6 +88,30 @@ static class UpdateChecks
             Check(await offline.Prepare() == c, "Bereits geprüften Download offline verwenden");
             Check(await new Updates(Updates.Client, root, new(99, 0, 0), Offline, () => connection.Open()).Resolve() == null,
                 "Keine Rückstufung");
+            foreach (var item in new[] { c, s })
+            {
+                string exe = item == c ? client : server;
+                var dir = Directory.CreateDirectory(Path.Combine(root, "monitor", item.Name)).FullName;
+                HttpClient SimulatedGitHub() => new(new Source(uri =>
+                {
+                    bool manifest = uri.AbsolutePath.EndsWith("/latest/download/" + item.Name + ".json");
+                    if (!manifest && !uri.AbsolutePath.EndsWith("/download/v" + item.Version + "/" + item.Name))
+                        throw new Exception("Unerwartete Release-URL");
+                    return new(HttpStatusCode.OK) { Content = new StreamContent(File.OpenRead(manifest ? exe + ".json" : exe)) };
+                }));
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                int idleChecks = 0;
+                bool restarted = false;
+                var notified = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                await Updates.Watch(() => new Updates(item.Name, dir, previous, SimulatedGitHub, null),
+                    () => ++idleChecks < 3,
+                    async (source, update) =>
+                    {
+                        await notified.Task.WaitAsync(timeout.Token);
+                        restarted = update == item && item.Matches(source.Download);
+                    }, (_, mandatory) => { if (mandatory) notified.TrySetResult(); }, timeout.Token, TimeSpan.FromMilliseconds(10));
+                Check(restarted && idleChecks == 3, "Pflichtupdate im Betrieb wartet auf Leerlauf · " + item.Name);
+            }
             if (online)
             {
                 foreach (var item in new[] { c, s })

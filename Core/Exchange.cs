@@ -20,16 +20,13 @@ public record PlayerAvatar(Guid Id, byte[]? Pixels)
 }
 public record Presence(Guid Id, string Name, int Port, string Pin, Stock[] Offers, string? Active,
     long Down, long Up, long Received, bool CanPrepare, Guid Accepted, string Status,
-    string[]? Installed = null, string[]? Ready = null, Ballot? Vote = null, string? RealName = null, string? Computer = null,
+    string[]? Installed = null, string[]? Ready = null, string? RealName = null, string? Computer = null,
     string? PlayerColor = null, PlayerAvatar? Avatar = null);
-public record Ballot(Guid Round, string Hash);
-public record RoundCommand(string Action, string[]? Hashes = null, Guid? Round = null);
-public record Poll(Guid Id, string[] Hashes, int[] Votes, string? Winner = null, bool Started = false);
 public record Source(Guid Id, string Address, int Port, string Pin, Stock[] Offers);
 public record Preparation(Guid Job, string[] Hashes);
 public record Assignment(Guid[] Clients, string[] Hashes);
-public record DirectoryReply(bool Enabled, Source[] Peers, string Key, Preparation? Prepare, int Count = 0, Poll? Poll = null,
-    Guid? AvatarId = null);
+public record DirectoryReply(bool Enabled, Source[] Peers, string Key, Preparation? Prepare,
+    Guid? AvatarId = null, string? CatalogRevision = null);
 public record ClientInfo(Guid Id, string Name, string Address, string[] Games, string? Activity,
     long Down, long Up, bool CanPrepare, string Status, string[]? Installed = null, string[]? Ready = null, string[]? Complete = null)
 {
@@ -39,7 +36,7 @@ public record ClientInfo(Guid Id, string Name, string Address, string[] Games, s
     [System.Text.Json.Serialization.JsonIgnore] public string? PlayerColor { get; init; }
     [System.Text.Json.Serialization.JsonIgnore] public PlayerAvatar? Avatar { get; init; }
 }
-public record Snapshot(Policy Policy, long Saved, ClientInfo[] Clients, Poll? Poll = null)
+public record Snapshot(Policy Policy, long Saved, ClientInfo[] Clients)
 {
     public string Summary(string hash) =>
         $"{Clients.Count(c => c.Installed?.Contains(hash) == true)} installiert · " +

@@ -15,14 +15,20 @@ public partial class MainWindow
     Border? currentThumb;
     Image? coverThumb;
 
-    void BackClick(object sender, RoutedEventArgs e) => ShowLibrary();
+    void BackClick(object sender, RoutedEventArgs e) => ReturnToLibrary();
 
     void GameKey(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape || GameView.Visibility != Visibility.Visible ||
             Config.Visibility == Visibility.Visible || Overlay.Visibility == Visibility.Visible) return;
-        ShowLibrary();
+        ReturnToLibrary();
         e.Handled = true;
+    }
+
+    void ReturnToLibrary()
+    {
+        ShowLibrary();
+        Render();
     }
 
     void ShowLibrary()
@@ -108,7 +114,7 @@ public partial class MainWindow
         bool cached = File.Exists(library.Archive(game));
         GameTitle.Text = (meta?.Favorite == true ? "★  " : "") + game.Game.Title;
         ShowInstallation(InstallationBadge, local != null);
-        Tagline.Text = update ? $"Update   {local!.Release.Game.Version}  →  {game.Game.Version}" :
+        Tagline.Text = update && local != null ? $"Update erforderlich   {local.Release.Game.Version}  →  {game.Game.Version}" :
             (local == null && cached ? "Vorgeladen   ·   " : "Version ") + game.Game.Version;
         GameMetadata(meta);
         Description.Text = string.IsNullOrWhiteSpace(meta?.Description) ? game.Game.Notes : meta.Description;
@@ -118,11 +124,10 @@ public partial class MainWindow
         PackageDate.Text = DateOnly.TryParse(meta?.Date, out var date) ? date.ToString("dd.MM.yyyy") : "Offen";
         ShowGameplay(game);
         WebsiteButton.Visibility = Sidecar.IsWebsite(meta?.Website ?? "") ? Visibility.Visible : Visibility.Collapsed;
-        MainAction.Content = update ? "Aktualisieren" : local == null ? "Installieren" : "▶   Spielen";
-        MainAction.IsEnabled = job == null && (online || local != null && !update || cached);
-        PlayOld.Visibility = update ? Visibility.Visible : Visibility.Collapsed;
-        Repair.Visibility = Reset.Visibility = local != null ? Visibility.Visible : Visibility.Collapsed;
-        Repair.IsEnabled = Reset.IsEnabled = PlayOld.IsEnabled = GameStorage.IsEnabled = job == null;
+        MainAction.Content = update && local != null ? "Aktualisieren" : local == null ? "Installieren" : "▶   Spielen";
+        MainAction.IsEnabled = !updateRequired && job == null && (online || local != null && !update || cached);
+        Repair.Visibility = Reset.Visibility = local != null && !update ? Visibility.Visible : Visibility.Collapsed;
+        Repair.IsEnabled = Reset.IsEnabled = GameStorage.IsEnabled = job == null;
         LoadArchive.Visibility = online && !cached ? Visibility.Visible : Visibility.Collapsed;
         LoadArchive.IsEnabled = job == null;
 

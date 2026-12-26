@@ -1,6 +1,7 @@
 using Microsoft.Win32;
 using System.Diagnostics;
 using System.IO;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -25,11 +26,39 @@ public partial class MainWindow : Window
     Release? selected, active;
     Border? activeOutline;
     CancellationTokenSource? job;
-    bool online, refreshing;
+    bool online, refreshing, updateRequired;
+    string? catalogRevision;
+    CatalogCache? cache;
     int tab;
 
     string SettingsPath => Path.Combine(data, "settings.json");
     string CachePath => Path.Combine(data, "catalog.json");
+
+    string CatalogFile(Connection server)
+    {
+        if (server.Fingerprint.Length != 64 || !server.Fingerprint.All(char.IsAsciiHexDigit))
+            throw new InvalidDataException("Ungültiger Serverfingerabdruck.");
+        return Path.Combine(data, "catalog-" + server.Fingerprint + ".json");
+    }
+
+    CatalogCache? ReadCache(Connection server)
+    {
+        var path = CatalogFile(server);
+        if (File.Exists(path)) return Package.Read<CatalogCache>(path);
+        if (server == prefs.Server && File.Exists(CachePath))
+            return CatalogCache.Refresh(null, Package.Read<Release[]>(CachePath));
+        return null;
+    }
+
+    void AcceptCatalog(Connection server, Release[] releases, string? revision)
+    {
+        var next = CatalogCache.Refresh(server == prefs.Server ? cache : ReadCache(server), releases);
+        Package.Write(CatalogFile(server), next);
+        cache = next;
+        catalog = releases;
+        catalogRevision = revision;
+        online = true;
+    }
 
     public MainWindow()
     {
@@ -43,7 +72,8 @@ public partial class MainWindow : Window
         {
             prefs = File.Exists(SettingsPath) ? Package.Read<Preferences>(SettingsPath) : fallback;
             library = new Library(prefs.Location);
-            if (File.Exists(CachePath)) catalog = Package.Read<Release[]>(CachePath);
+            if (prefs.Server != null) cache = ReadCache(prefs.Server);
+            catalog = cache?.Games ?? [];
         }
         catch (Exception ex)
         {
@@ -58,10 +88,25 @@ public partial class MainWindow : Window
             ResetGameplay();
         };
         Render();
-        Loaded += async (_, _) => await Refresh();
-        timer.Tick += async (_, _) => await Refresh();
+        Loaded += async (_, _) =>
+        {
+            if (prefs.Server == null) Configure(this, new());
+            else await Refresh();
+        };
+        timer.Tick += async (_, _) =>
+        {
+            if (prefs.Server == null && Config.IsVisible && Config.IsEnabled) SearchLan(this, new());
+            else await Refresh();
+        };
         timer.Start();
         StartNetworkTimer();
+        StartupUpdate.Monitor(this, UpdateNotice, () => new Updates(Updates.Client, prefs.Server),
+            () => job != null || applyingName || !Config.IsEnabled || peers?.Uploading == true || installed.Values.Any(library.Running),
+            () => [], () =>
+            {
+                updateRequired = true;
+                MainAction.IsEnabled = PlanButton.IsEnabled = false;
+            });
         Closing += (_, e) =>
         {
             if (job == null) return;
@@ -78,23 +123,27 @@ public partial class MainWindow : Window
 
     async Task Refresh(bool feedback = false)
     {
-        if (refreshing || prefs.Server == null) return;
+        if (refreshing || !Config.IsEnabled || prefs.Server == null) return;
         refreshing = true;
         var server = prefs.Server;
         try
         {
-            var releases = await server.Catalog();
-            if (server != prefs.Server) return;
-            Package.Write(CachePath, releases);
-            catalog = releases;
-            online = true;
+            string? revision = null;
+            var releases = await server.Catalog(value => revision = value);
+            if (!Config.IsEnabled || server != prefs.Server) return;
+            AcceptCatalog(server, releases, revision);
             await SyncPeers();
         }
         catch (Exception ex)
         {
             if (server != prefs.Server) return;
             online = false;
-            if (feedback) ShowError(ex);
+            try
+            {
+                if (ex is HttpRequestException or TaskCanceledException) await Reconnect(server);
+            }
+            catch (Exception error) { Debug.WriteLine(error.Message); }
+            if (!online && feedback) ShowError(ex);
         }
         finally { refreshing = false; }
         Render();
@@ -102,7 +151,7 @@ public partial class MainWindow : Window
 
     void Configure(object sender, RoutedEventArgs e)
     {
-        if (job != null || !Config.IsEnabled) return;
+        if (job != null || !Config.IsEnabled || updateRequired) return;
         if (Overlay.IsVisible) CloseOverlay(this, e);
         Address.Text = prefs.Server?.Address ?? "";
         Location.Text = library.Location;
@@ -117,6 +166,7 @@ public partial class MainWindow : Window
         Feedback.Text = "";
         Config.Visibility = Visibility.Visible;
         Address.Focus();
+        SearchLan(this, e);
     }
 
     void Browse(object sender, RoutedEventArgs e)
@@ -141,7 +191,7 @@ public partial class MainWindow : Window
             var options = new Sharing(UsePeers.IsChecked == true, OnlyServer.IsChecked == true, download, upload,
                 Reduce.IsChecked == true, BackgroundShare.IsChecked == true, AcceptJobs.IsChecked == true);
             var server = await Connection.Discover(Address.Text);
-            if (server != prefs.Server)
+            if (server.Fingerprint != prefs.Server?.Fingerprint)
             {
                 string message = server.Address + "\n\nSHA-256\n" + server.Fingerprint[..32] + "\n" +
                     server.Fingerprint[32..] + "\n\nStimmt der Fingerabdruck mit Fingerprint.txt auf dem Server überein?";
@@ -157,17 +207,22 @@ public partial class MainWindow : Window
                     return;
                 }
             }
-            var releases = await server.Catalog();
+            string? revision = null;
+            var releases = await server.Catalog(value => revision = value);
             var next = new Library(Location.Text);
             next.List();
             var settings = new Preferences(next.SavedLocation, server, options, prefs.GameNickname);
-            Package.Write(SettingsPath, settings);
+            var previous = (cache, catalog, catalogRevision, online);
+            AcceptCatalog(server, releases, revision);
+            try { Package.Write(SettingsPath, settings); }
+            catch
+            {
+                (cache, catalog, catalogRevision, online) = previous;
+                throw;
+            }
             prefs = settings;
             library = next;
             ConfigurePlayer();
-            catalog = releases;
-            online = true;
-            Package.Write(CachePath, releases);
             await SyncPeers(true);
             Config.Visibility = Visibility.Collapsed;
             Render();
@@ -176,8 +231,18 @@ public partial class MainWindow : Window
         finally { Config.IsEnabled = Sidebar.IsEnabled = true; }
     }
 
-    bool Update(Release game) => installed.TryGetValue(game.Game.Id, out var local) &&
-        Version.Parse(game.Game.Version) > Version.Parse(local.Release.Game.Version);
+    bool Update(Release game)
+    {
+        if (installed.TryGetValue(game.Game.Id, out var local)) return CatalogCache.Newer(game, local.Release);
+        var archive = archived.Where(a => a.Game.Id == game.Game.Id).MaxBy(a => Version.Parse(a.Game.Version));
+        return archive != null ? CatalogCache.Newer(game, archive) : cache?.Changed.Contains(game.Game.Id) == true;
+    }
+
+    void GuardLaunch(Installed app)
+    {
+        if (updateRequired) throw new InvalidOperationException("Bitte zuerst das LANlib-Pflichtupdate abschließen.");
+        CatalogCache.CheckLaunch(app, installed.GetValueOrDefault(app.Release.Game.Id), catalog.Concat(archived));
+    }
 
     static string Size(long bytes) => bytes switch
     {
@@ -196,7 +261,7 @@ public partial class MainWindow : Window
             ShowLibrary();
             Hint.Visibility = Visibility.Visible;
             Hint.Text = "Speicherort prüfen. " + ex.Message;
-            MainAction.IsEnabled = Repair.IsEnabled = Reset.IsEnabled = PlayOld.IsEnabled = false;
+            MainAction.IsEnabled = Repair.IsEnabled = Reset.IsEnabled = false;
             SettingsButton.IsEnabled = job == null;
             Cards.Children.Clear();
             return;
@@ -207,12 +272,19 @@ public partial class MainWindow : Window
         Storage.Text = Path.GetPathRoot(library.Root) + "   ·   " + installed.Count + (installed.Count == 1 ? " Spiel" : " Spiele");
         Storage.ToolTip = library.Root;
         SettingsButton.IsEnabled = job == null;
-        PlanButton.IsEnabled = job == null && online && catalog.Length > 0;
+        PlanButton.IsEnabled = !updateRequired && job == null && online && catalog.Length > 0;
+        var notices = new List<string>();
+        int fresh = cache?.Unread.Count ?? 0;
+        int upgrades = catalog.Count(Update);
+        if (fresh > 0) notices.Add($"{fresh} neu");
+        if (upgrades > 0) notices.Add(upgrades == 1 ? "1 Update" : $"{upgrades} Updates");
+        CatalogNotice.Text = string.Join("   ·   ", notices);
+        CatalogNotice.Visibility = notices.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         Navigation.Children.Clear();
         for (int i = 0; i < tabs.Length; i++)
         {
             int index = i;
-            int count = i switch { 1 => installed.Count, 2 => catalog.Count(Update), 3 => active == null ? 0 : 1, _ => 0 };
+            int count = i switch { 1 => installed.Count, 2 => upgrades, 3 => active == null ? 0 : 1, _ => 0 };
             string[] icons = ["\uECA5", "\uE73E", "\uE895", "\uE896", "\uE734"];
             var label = new StackPanel { Orientation = Orientation.Horizontal };
             label.Children.Add(new TextBlock { FontFamily = new FontFamily("Segoe MDL2 Assets"),
@@ -237,9 +309,6 @@ public partial class MainWindow : Window
             };
             Navigation.Children.Add(button);
         }
-        GroupButton.Content = "Für unsere Runde" + (groupSize.HasValue ? " · " + groupSize : "");
-        GroupButton.Foreground = (Brush)FindResource(filter.Group ? "Mint" : "Muted");
-        GroupButton.ToolTip = "Verbundene LANlib-Clients einschließlich dieses PCs. Abweichende Spielerzahl unter Filter eingeben.";
         FilterButton.Content = filter == new GameFilter() ? "Filter" : "Filter aktiv";
         FilterButton.Foreground = (Brush)FindResource(filter == new GameFilter() ? "Muted" : "Mint");
         DiskLink.IsEnabled = job == null;
@@ -255,7 +324,7 @@ public partial class MainWindow : Window
                 _ => true
             }).Where(g => g.Game.Title.Contains(Search.Text, StringComparison.CurrentCultureIgnoreCase))
             .Where(g => tab == 3 || filter.Matches(g, installed.ContainsKey(g.Game.Id),
-                filter.Storage > 1 && IsPreloaded(g), groupSize)).ToList();
+                filter.Storage > 1 && IsPreloaded(g))).ToList();
         Section.Text = $"{tabs[tab]} · {games.Count}";
         selected = games.FirstOrDefault(g => g.Game.Id == selected?.Game.Id);
         if (selected == null) ShowLibrary();
@@ -264,7 +333,6 @@ public partial class MainWindow : Window
         foreach (var game in games) AddCard(game);
         Hint.Visibility = games.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
         Hint.Text = games.Count > 0 ? "" : tab != 3 && filter != new GameFilter() ?
-            filter.Group && groupSize == null ? "Teilnehmerzahl unbekannt. Spielerzahl unter Filter eintragen." :
             "Keine Treffer. Prüfe die Filter und die Angaben in den Spielmetadaten." : Search.Text.Length > 0 ? "Keine Treffer für diese Suche." :
             tab switch { 1 => "Noch keine Spiele installiert.", 2 => "Keine bekannten Updates.", 4 => "Noch keine Favoriten im Katalog.",
                 3 => "Kein aktiver Download.", _ => prefs.Server == null ?
@@ -325,7 +393,7 @@ public partial class MainWindow : Window
         bool update = Update(game);
         layout.Children.Add(new TextBlock
         {
-            Text = update ? "Update verfügbar" :
+            Text = update && local != null ? "Update erforderlich" :
                 local != null ? $"Version {local.Release.Game.Version}" :
                 File.Exists(library.Archive(game)) ? "Vorgeladen" : Size(game.Bytes),
             Foreground = update ? Brushes.Wheat : (Brush)FindResource("Muted"),
@@ -333,6 +401,15 @@ public partial class MainWindow : Window
         });
         var face = new Grid();
         face.Children.Add(layout);
+        if (update || cache?.Unread.Contains(game.Game.Id) == true)
+            face.Children.Add(new Border
+            {
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+                CornerRadius = new CornerRadius(5), Margin = new Thickness(7), Padding = new Thickness(8, 3, 8, 3),
+                Background = update ? Brushes.Wheat : (Brush)FindResource("Mint"),
+                Child = new TextBlock { Text = update ? "Update" : "Neu", FontSize = 12,
+                    FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("Panel") }
+            });
         var outline = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(2),
             BorderBrush = (Brush)FindResource("Mint"), IsHitTestVisible = false,
             Visibility = selected?.Game.Id == game.Game.Id ? Visibility.Visible : Visibility.Hidden };
@@ -347,6 +424,11 @@ public partial class MainWindow : Window
             activeOutline = outline;
             outline.Visibility = Visibility.Visible;
             selected = game;
+            if (cache?.Open(game.Game.Id) == true && prefs.Server != null)
+            {
+                try { Package.Write(CatalogFile(prefs.Server), cache); }
+                catch (Exception ex) { ShowError(ex); }
+            }
             LibraryView.Visibility = Visibility.Collapsed;
             GameView.Visibility = Visibility.Visible;
             GameScroll.ScrollToTop();
@@ -388,6 +470,11 @@ public partial class MainWindow : Window
 
     async Task RunQueue(Release[] items, bool reset, bool prepare)
     {
+        if (updateRequired)
+        {
+            MessageBox.Show(this, "LANlib wird aktualisiert. Bitte den Neustart abwarten.");
+            return;
+        }
         if (job != null) return;
         using var cancel = new CancellationTokenSource();
         job = cancel;
@@ -396,6 +483,8 @@ public partial class MainWindow : Window
         {
             foreach (var item in items)
             {
+                if (!prepare && catalog.Any(r => CatalogCache.Newer(r, item)))
+                    throw new InvalidOperationException("Es gibt ein neueres Paket. Bitte die aktuelle Version auswählen.");
                 active = item;
                 await RunItem(item, reset, prepare, cancel);
             }

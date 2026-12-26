@@ -145,6 +145,8 @@ try
         try { releases = await connection.Catalog(); break; }
         catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable) { await Task.Delay(200); }
     }
+    var baseline = CatalogCache.Refresh(null, releases);
+    Check(baseline.Unread.Count == 0 && baseline.Changed.Count == 0, "Erstverbindung ohne falsche Neu-Markierungen");
     var initial = releases.Single(r => r.Game.Id == "signal");
     var probe = releases.Single(r => r.Game.Id == "probe");
     using (var artClient = connection.Open())
@@ -184,6 +186,15 @@ try
         latest = (await connection.Catalog()).Single(r => r.Game.Id == "signal");
     }
     Check(latest.Game.Version == "1.1.0", "Server erkennt neue Version");
+    var changes = CatalogCache.Refresh(CatalogCache.Refresh(null, [initial]), [latest, probe]);
+    var news = Path.Combine(root, "badges.json");
+    Package.Write(news, changes);
+    changes = CatalogCache.Refresh(Package.Read<CatalogCache>(news), [latest, probe]);
+    Check(changes.Unread.SetEquals(["probe"]) && changes.Changed.SetEquals(["signal"]), "Neu und Update überstehen den Neustart");
+    Check(changes.Open("probe") && changes.Open("signal") &&
+        CatalogCache.Refresh(changes, [latest, probe]).Unread.Count == 0, "Neu beim Öffnen quittiert");
+    try { CatalogCache.CheckLaunch(old, old, changes.Games); throw new Exception("Veralteter Spielstart erlaubt"); }
+    catch (InvalidOperationException) { Check(true, "Pflichtupdate bleibt nach Öffnen und offline aktiv"); }
     using var game = one.Play(old);
     try
     {
@@ -210,7 +221,8 @@ try
     await server.WaitForExitAsync();
     await TestAdministration(packages, root, probe);
     var installed = one.List()["signal"];
-    Check(installed.Release.Game.Version == "1.1.0", "Versionswechsel");
+    CatalogCache.CheckLaunch(installed, installed, changes.Games);
+    Check(installed.Release.Game.Version == "1.1.0", "Versionswechsel hebt Startsperre auf");
     File.Delete(Path.Combine(one.Folder(installed), "Signal.exe"));
     File.WriteAllText(Path.Combine(one.Folder(installed), "extra.txt"), "keep");
     await one.Install(installed.Release, null, false, _ => {}, default);
@@ -239,6 +251,26 @@ static async Task TestAdministration(string packages, string root, Release item)
         var catalog = await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
         var connection = await Connection.Discover(Package.Read<string>(Path.Combine(data, "endpoint.json")));
         for (int i = 0; i < 100 && !catalog.Ready; i++) await Task.Delay(100);
+        string? revision = null;
+        var list = await connection.Catalog(value => revision = value);
+        await using (var observer = new PeerSession(connection, new Library(Path.Combine(root, "observer")), new(Enabled: false)))
+        {
+            await observer.Start(list, true);
+            Check(revision != null && observer.CatalogRevision == revision, "Katalogstand über Heartbeat ohne P2P");
+            var original = catalog.Files[item.Hash].Path;
+            var hidden = original + ".part";
+            File.Move(original, hidden);
+            try
+            {
+                for (int i = 0; i < 80 && catalog.Revision == revision; i++) await Task.Delay(100);
+                await observer.Announce();
+                Check(observer.CatalogRevision == catalog.Revision && observer.CatalogRevision != revision && !(await connection.Catalog()).Any(r => r.Hash == item.Hash),
+                    "Paketänderung wird an verbundenen Client gemeldet");
+            }
+            finally { File.Move(hidden, original); }
+            for (int i = 0; i < 80 && !catalog.Files.ContainsKey(item.Hash); i++) await Task.Delay(100);
+            Check(catalog.Files.ContainsKey(item.Hash), "Umbenanntes Paket wird automatisch erkannt");
+        }
         await TestNetwork(connection, item, root);
         var target = catalog.Files[item.Hash];
         var versions = catalog.VersionsOf(target);
@@ -290,17 +322,16 @@ static async Task TestNetwork(Connection connection, Release item, string root)
     Check(status!.Network.Clients.Any(c => c.Name == "TestNick") && !publicStatus.Contains("Testperson LANlib") &&
         !publicStatus.Contains("#78ffd1") && !publicStatus.Contains(avatar.Id.ToString()),
         "Nickname im Status, Name, Farbe und Avatar bleiben in der lokalen Serveransicht");
-    var assignment = new Assignment([status!.Network.Clients.First().Id], [item.Hash]);
+    var assignment = new Assignment([status!.Network.Clients.First(c => c.Name == "TestNick").Id], [item.Hash]);
     using var guest = connection.Open();
     guest.DefaultRequestHeaders.Add("X-Admin", "alter-code");
     Check(!(await guest.PostAsJsonAsync("prepare", assignment)).IsSuccessStatusCode &&
-        !(await guest.PostAsJsonAsync("policy", new Policy(false))).IsSuccessStatusCode &&
-        !(await guest.PostAsJsonAsync("round", new RoundCommand("end", []))).IsSuccessStatusCode,
+        !(await guest.PostAsJsonAsync("policy", new Policy(false))).IsSuccessStatusCode,
         "Verwaltung ohne Sitzung gesperrt");
     http.DefaultRequestHeaders.Remove("X-LANlib");
     Check((int)(await http.PostAsJsonAsync("prepare", assignment)).StatusCode == 403, "POST ohne CSRF-Schutz abgewiesen");
     http.DefaultRequestHeaders.Add("X-LANlib", "1");
-    await Features.Rounds(http, a, b, item, (await connection.Catalog()).First(r => r.Game.Id != item.Game.Id));
+    Check((int)(await http.PostAsJsonAsync("round", new { action = "open" })).StatusCode == 404 && !publicStatus.Contains("\"poll\""), "Runden-API entfernt");
     (await http.PostAsJsonAsync("prepare", assignment)).EnsureSuccessStatusCode();
     await a.Announce();
     Check(a.Pending?.Hashes.Single() == item.Hash, "Vorbereitungsauftrag zugestellt");

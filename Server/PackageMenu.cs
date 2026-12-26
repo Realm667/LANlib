@@ -16,7 +16,7 @@ public partial class ServerWindow
         else menu.IsOpen = false;
     }
 
-    // Keep the clicked row independent of the checkboxes used for rounds and preloads.
+    // Keep the clicked row independent of the checkboxes used for preloads.
     void OnPackage(object sender, Action<Entry> action)
     {
         try
@@ -140,6 +140,7 @@ partial class Catalog
                 foreach (var target in confirmed) remaining.Remove(target.Info.Hash);
                 Package.Write(index, remaining);
                 Files = remaining;
+                Revision = Guid.NewGuid().ToString("N");
             }
             catch
             {

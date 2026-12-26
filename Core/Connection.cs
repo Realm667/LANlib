@@ -44,12 +44,15 @@ public record Connection(string Address, string Fingerprint)
         throw new IOException("Kein gültiges Serverzertifikat.");
     }
 
-    public async Task<Release[]> Catalog()
+    public async Task<Release[]> Catalog(Action<string?>? revision = null)
     {
         using var client = Open();
-        var result = await client.GetFromJsonAsync<Release[]>("games", Package.Json)
+        using var response = await client.GetAsync("games");
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<Release[]>(Package.Json)
             ?? throw new InvalidDataException("Leerer Server antwortet.");
         foreach (var item in result) Validate(item);
+        revision?.Invoke(response.Headers.TryGetValues("X-LANlib-Catalog", out var values) ? values.FirstOrDefault() : null);
         return result;
     }
 

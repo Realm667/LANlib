@@ -11,14 +11,14 @@ if (args.Contains("--service") && Microsoft.Extensions.Hosting.WindowsServices.W
     UpdateService.RunHost(args[0]);
     return 0;
 }
-if (args.Length == 0)
+if (args.Length == 0 || args is ["--resume"])
 {
     var window = new Thread(() =>
     {
         var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
         if (!StartupUpdate.Allow(Updates.Server, args)) return;
         app.ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose;
-        app.MainWindow = new ServerWindow();
+        app.MainWindow = new ServerWindow(args.Length != 0);
         app.Run(app.MainWindow);
     });
     window.SetApartmentState(ApartmentState.STA);
@@ -79,11 +79,23 @@ static class Hosting
         builder.WebHost.ConfigureKestrel(options =>
             options.Listen(args.Contains("--local") ? IPAddress.Loopback : IPAddress.Any, testRun ? 0 : 8743,
                 endpoint => endpoint.UseHttps(certificate)));
-        var catalog = new Catalog(root, data, TimeSpan.FromSeconds(testRun ? 1 : 15));
+        var catalog = new Catalog(root, data, TimeSpan.FromSeconds(15));
         var hub = new NetworkHub(data, catalog);
         builder.Services.AddHostedService(_ => catalog);
         WebAdmin.Configure(builder.Services);
         await using var app = builder.Build();
+        app.Use(async (context, next) =>
+        {
+            var path = context.Request.Path;
+            if (!path.StartsWithSegments("/packages") && path != "/updates/LANlib.exe")
+            {
+                await next(context);
+                return;
+            }
+            Interlocked.Increment(ref hub.Transfers);
+            try { await next(context); }
+            finally { Interlocked.Decrement(ref hub.Transfers); }
+        });
         ClientDistribution.Map(app);
         if (args.Contains("--service-child"))
             _ = Task.Run(async () => { await Console.In.ReadLineAsync(); app.Lifetime.StopApplication(); });
@@ -100,7 +112,6 @@ static class Hosting
                 status = item.Status.ToString(), color = item.Status.ColorHex() })
         }));
         app.MapPost("/presence", (Presence presence, HttpContext ctx) => hub.Register(presence, ctx.Connection.RemoteIpAddress));
-        admin.MapPost("/round", IResult (RoundCommand request) => hub.Round(request) ? Results.Ok() : Results.BadRequest());
         admin.MapPost("/policy", IResult (Policy policy) => hub.Change(policy) ? Results.Ok() : Results.BadRequest());
         admin.MapPost("/prepare", IResult (Assignment request) => hub.Prepare(request) ? Results.Ok() : Results.BadRequest());
         app.MapGet("/art/{hash}/{asset}", IResult (string hash, string asset) =>
@@ -123,9 +134,10 @@ static class Hosting
             }
             catch (InvalidDataException) { return Results.NotFound(); }
         });
-        app.MapGet("/games", () =>
+        app.MapGet("/games", (HttpContext context) =>
         {
             if (!catalog.Ready) return Results.StatusCode(503);
+            context.Response.Headers["X-LANlib-Catalog"] = catalog.Revision;
             return Results.Json(catalog.Current(), Package.Json);
         });
         app.MapGet("/packages/{hash}", IResult (string hash) =>
@@ -148,8 +160,23 @@ static class Hosting
         }
         else Console.WriteLine($"LANlib  https://{Environment.MachineName}:8743\n{root}\nSHA-256  {pin}");
         app.Lifetime.ApplicationStarted.Register(() => ready?.Invoke(catalog, hub, pin));
+        int result = 0;
+        var lifetime = app.Lifetime;
+        if (!testRun && !args.Contains("--local"))
+            lifetime.ApplicationStarted.Register(() => _ = LanDiscovery.Advertise(pin, lifetime.ApplicationStopping));
+        if (ready == null && !testRun && (!service || args.Contains("--restartable")))
+        {
+            _ = Updates.Watch(() => new Updates(Updates.Server, service: service), () => hub.Busy,
+                (updates, info) =>
+                {
+                    if (service) result = UpdateService.Restart;
+                    else StartupUpdate.Stage(updates, info, args);
+                    lifetime.StopApplication();
+                    return Task.CompletedTask;
+                }, (message, _) => Console.WriteLine(message), lifetime.ApplicationStopping);
+        }
         await app.RunAsync(token);
-        return 0;
+        return result;
     }
 }
 
@@ -158,6 +185,7 @@ record Entry(string Path, DateTime Modified, Release Info);
 partial class Catalog(string root, string data, TimeSpan interval) : BackgroundService
 {
     public volatile Dictionary<string, Entry> Files = [];
+    public volatile string Revision = Guid.NewGuid().ToString("N");
     public volatile bool Ready;
     public volatile string Message = "Katalog wird geladen …";
     public volatile string[] Errors = [];
@@ -166,12 +194,40 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
     readonly SemaphoreSlim refresh = new(0, 1);
     public void RefreshMetadata()
     {
-        if (refresh.CurrentCount == 0) refresh.Release();
+        try { refresh.Release(); }
+        catch (SemaphoreFullException) { } // A rescan is already queued.
     }
     Dictionary<string, string> versions = [];
 
     public IEnumerable<Release> Current() => Files.Values.Select(item => item.Info)
         .GroupBy(info => info.Game.Id).Select(group => group.MaxBy(info => Version.Parse(info.Game.Version))!);
+
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> dirty = new(StringComparer.OrdinalIgnoreCase);
+
+    void PackageChanged(object sender, FileSystemEventArgs change)
+    {
+        dirty[change.FullPath] = 0;
+        RefreshMetadata();
+    }
+
+    FileSystemWatcher? WatchFolder()
+    {
+        try
+        {
+            var watcher = new FileSystemWatcher(root, "*.lanlib.zip");
+            watcher.Created += PackageChanged;
+            watcher.Changed += PackageChanged;
+            watcher.Deleted += (_, _) => RefreshMetadata();
+            watcher.Renamed += PackageChanged;
+            watcher.Error += (_, _) => RefreshMetadata();
+            watcher.EnableRaisingEvents = true;
+            return watcher;
+        }
+        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            return null; // The periodic scan also covers missing folders and lost events.
+        }
+    }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -187,6 +243,7 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
             catch (Exception e) { Console.Error.WriteLine(e.Message); }
         }
         if (File.Exists(history)) versions = Package.Read<Dictionary<string, string>>(history);
+        using var watcher = WatchFolder();
         while (!stoppingToken.IsCancellationRequested)
         {
             try { lock (catalogLock) Scan(); }
@@ -196,7 +253,11 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
                 Ready = false;
                 Message = "Paketordner nicht erreichbar. Nächster Versuch in 15 Sekunden.";
             }
-            await refresh.WaitAsync(interval, stoppingToken);
+            if (await refresh.WaitAsync(interval, stoppingToken))
+            {
+                await Task.Delay(500, stoppingToken);
+                refresh.Wait(0);
+            }
         }
     }
 
@@ -211,12 +272,14 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
             try
             {
                 if (file.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
-                if (!previous.TryGetValue(file.FullName, out var entry) ||
+                var changed = dirty.TryRemove(file.FullName, out _);
+                if (!previous.TryGetValue(file.FullName, out var entry) || changed ||
                     entry.Info.Blocks == null || entry.Modified != file.LastWriteTimeUtc || file.Length != entry.Info.Bytes)
                 {
                     using var stream = file.OpenRead();
                     var info = Package.Inspect(stream);
-                    entry = new(file.FullName, file.LastWriteTimeUtc, info);
+                    if (entry?.Info.Hash != info.Hash || entry.Modified != file.LastWriteTimeUtc)
+                        entry = new(file.FullName, file.LastWriteTimeUtc, info);
                 }
                 var key = entry.Info.Game.Id + "/" + entry.Info.Game.Version;
                 if (knownVersions.TryGetValue(key, out string? known) && known != entry.Info.Hash)
@@ -241,6 +304,11 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
             }
             catch (Exception e)
             {
+                if (previous.TryGetValue(file.FullName, out var old) && e is IOException)
+                {
+                    dirty[file.FullName] = 0;
+                    next.TryAdd(old.Info.Hash, old);
+                }
                 errors.Add(file.Name + " · " + (e is InvalidDataException ? e.Message : "Paket prüfen"));
                 Console.Error.WriteLine(file.Name + " " + e.Message);
             }
@@ -250,8 +318,12 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
             Package.Write(history, knownVersions);
             versions = knownVersions;
         }
-        if (!next.SequenceEqual(Files)) Package.Write(index, next);
-        Files = next;
+        if (!next.SequenceEqual(Files))
+        {
+            Package.Write(index, next);
+            Files = next;
+            Revision = Guid.NewGuid().ToString("N");
+        }
         Errors = errors.ToArray();
         Message = $"Letzte Prüfung um {DateTime.Now:HH:mm:ss}";
         Ready = true;

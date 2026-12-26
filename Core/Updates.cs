@@ -93,7 +93,7 @@ public sealed class Updates
 
     // Only signed requirements can persist across restarts. A failed transfer must never
     // turn a known mandatory upgrade into an optional one when the PC goes offline.
-    internal async Task<UpdateInfo?> Resolve()
+    internal async Task<UpdateInfo?> Resolve(Action<UpdateInfo>? mandatory = null)
     {
         UpdateInfo? required = null;
         if (File.Exists(Required))
@@ -103,6 +103,7 @@ public sealed class Updates
         }
         var best = required == null ? installed : Version.Parse(required.Version);
         if (best < installed) best = installed;
+        if (best > installed) mandatory?.Invoke(required!);
         var pending = new List<Task<UpdateInfo?>> { Probe(true), Probe(false) };
         Exception? invalid = null;
         while (pending.Count != 0)
@@ -119,6 +120,7 @@ public sealed class Updates
             if (info == null) continue;
             var next = Version.Parse(info.Version);
             if (next <= best) continue;
+            mandatory?.Invoke(info);
             Directory.CreateDirectory(data);
             Package.Write(Required, info);
             best = next;
@@ -129,9 +131,55 @@ public sealed class Updates
         return null;
     }
 
-    public async Task<UpdateInfo?> Prepare(IProgress<string>? status = null)
+    // Each pass uses the current LAN connection. Keep the caller's context for
+    // the idle check and the restart, but never hash or copy files on the UI thread.
+    public static async Task Watch(Func<Updates> source, Func<bool> busy,
+        Func<Updates, UpdateInfo, Task> restart, Action<string, bool> report,
+        CancellationToken stop, TimeSpan? interval = null)
     {
-        var info = await Resolve().ConfigureAwait(false);
+        var period = interval ?? TimeSpan.FromMinutes(10);
+        var delay = period;
+        bool required = false;
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(delay, stop);
+                try
+                {
+                    var updates = source();
+                    var progress = new Progress<string>(message => report(message, true));
+                    var next = await Task.Run(() => updates.Prepare(progress, info =>
+                    {
+                        required = true;
+                        ((IProgress<string>)progress).Report($"Pflichtupdate auf {info.Version} …");
+                    }), stop);
+                    stop.ThrowIfCancellationRequested();
+                    delay = period;
+                    if (next == null) continue;
+                    if (busy())
+                    {
+                        report($"Version {next.Version} bereit · Neustart nach laufenden Vorgängen", true);
+                        while (busy()) await Task.Delay(TimeSpan.FromSeconds(2), stop);
+                    }
+                    report($"Version {next.Version} wird installiert …", true);
+                    await restart(updates, next);
+                    return;
+                }
+                catch (Exception e)
+                {
+                    if (stop.IsCancellationRequested) return;
+                    delay = TimeSpan.FromMinutes(1);
+                    report($"Updateprüfung in 1 Min. erneut · {e.GetBaseException().Message}", required);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+    }
+
+    public async Task<UpdateInfo?> Prepare(IProgress<string>? status = null, Action<UpdateInfo>? mandatory = null)
+    {
+        var info = await Resolve(mandatory).ConfigureAwait(false);
         if (info == null) return null;
         if (info.Matches(Download)) return info;
         Exception? failure = null;

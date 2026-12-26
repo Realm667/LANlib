@@ -123,21 +123,23 @@
   </Style>
  </Window.Resources>
  <Grid Margin="28,22">
-  <Grid.RowDefinitions>
-   <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-   <RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-  </Grid.RowDefinitions>
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
   <DockPanel>
    <Image Source="Server.ico" Width="46" Height="46" Margin="0,0,10,0"/>
    <TextBlock FontWeight="Bold" FontSize="27" VerticalAlignment="Center"><Run Foreground="#5BF4EA">LAN</Run>lib <Run Foreground="#FF77C9">Server</Run></TextBlock>
+   <TextBlock Name="UpdateNotice" Visibility="Collapsed" VerticalAlignment="Center" Margin="16,0" MaxWidth="340" TextTrimming="CharacterEllipsis" Foreground="#FFD27A"/>
    <TextBlock Name="State" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="#78FFD1" FontWeight="SemiBold" Text="Gestoppt"/>
   </DockPanel>
-  <DockPanel Grid.Row="1" Margin="0,22,0,16">
+  <Grid Grid.Row="1" Name="Standalone">
+   <Grid.RowDefinitions>
+    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+   </Grid.RowDefinitions>
+  <DockPanel Grid.Row="0" Margin="0,22,0,16">
    <Button Name="Power" Click="Toggle" DockPanel.Dock="Right" Content="Server starten" Background="#5BF4EA" Foreground="#101026" Width="156"/>
    <Button Name="Browse" Click="Choose" DockPanel.Dock="Right" Content="Paketordner wählen" Margin="10,0"/>
    <TextBox Name="Folder" ToolTip="Lokaler Paketordner"/>
   </DockPanel>
-  <DockPanel Grid.Row="2" Margin="0,0,0,18" Name="Controls" IsEnabled="False">
+  <DockPanel Grid.Row="1" Margin="0,0,0,18" Name="Controls" IsEnabled="False">
    <CheckBox Name="EnabledBox" VerticalAlignment="Center" Content="P2P im LAN" IsChecked="True"/>
    <TextBlock VerticalAlignment="Center" Text="Serverlimit (MB/s)" Margin="20,0,8,0"/>
    <TextBox Name="Limit" Width="70" Text="0" ToolTip="0 = unbegrenzt"/>
@@ -147,7 +149,7 @@
             ToolTip="Downloadlink für neue PCs im LAN kopieren"/>
    <TextBlock/>
   </DockPanel>
-  <Grid Grid.Row="3">
+  <Grid Grid.Row="2">
    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
    <Border CornerRadius="12" Background="#16152E" Padding="12,14,12,12">
     <DockPanel><TextBlock DockPanel.Dock="Top" Name="PackageTitle" Text="Spielepakete" FontSize="21" FontWeight="Bold" Margin="0,0,0,10"/>
@@ -215,15 +217,22 @@
     </DockPanel>
    </Border>
   </Grid>
-  <DockPanel Grid.Row="4" Margin="0,18,0,14">
-   <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-    <Button Name="EndRound" DockPanel.Dock="Right" Click="EndClick" Content="Beenden" Visibility="Collapsed"/>
-    <Button Name="RoundButton" DockPanel.Dock="Right" Margin="12,0" Click="RoundClick" Content="Abstimmen" IsEnabled="False"/>
-    <TextBlock Name="RoundText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="#5BF4EA"/>
-   </DockPanel>
+  <DockPanel Grid.Row="3" Margin="0,18,0,14">
    <Button Name="Queue" Content="LAN vorbereiten" DockPanel.Dock="Right" Click="Prepare" IsEnabled="False" Background="#5BF4EA" Foreground="#101026"/>
    <StackPanel><TextBlock Name="Summary" Foreground="#78FFD1"/><TextBlock Name="Hint" Text="Spiele und Ziel-PCs auswählen, um Archive vorzuladen." TextWrapping="Wrap" Foreground="#FFDA80"/></StackPanel>
   </DockPanel>
-  <TextBox Grid.Row="5" Name="Fingerprint" FontFamily="Consolas" IsReadOnly="True" Text="SHA-256" FontSize="14"/>
+  <TextBox Grid.Row="4" Name="Fingerprint" FontFamily="Consolas" IsReadOnly="True" Text="SHA-256" FontSize="14"/>
+  </Grid>
+  <Border Name="ServicePanel" Grid.Row="1" Visibility="Collapsed" Background="#16152E" CornerRadius="12" Margin="0,22,0,0" Padding="30">
+   <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="650">
+    <TextBlock FontWeight="Bold" FontSize="26" Text="LANlib als Windows-Dienst"/>
+    <TextBlock Name="ServiceInfo" Foreground="#78FFD1" Margin="0,10" TextWrapping="Wrap"/>
+    <TextBlock TextWrapping="Wrap" Foreground="#C3C5E5" Text="Die Webansicht zeigt Pakete und verbundene PCs. Dort kannst du auch LAN vorbereiten und die Verteilung steuern. Der Dienst läuft unabhängig von diesem Fenster."/>
+    <StackPanel Name="ServiceActions" Orientation="Horizontal" Margin="0,22,0,0">
+     <Button Content="Webansicht öffnen" Click="Web" Background="#5BF4EA" Foreground="#101026"/>
+     <Button Name="ServiceLink" Click="CopyClient" Margin="10,0,0,0" Content="Client-Link kopieren"/>
+    </StackPanel>
+   </StackPanel>
+  </Border>
  </Grid>
 </Window>
