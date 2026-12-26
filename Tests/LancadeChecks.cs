@@ -40,7 +40,28 @@ internal static class LancadeChecks
         }
     }
 
-    public static async Task Run(string root, string archive, string version)
+    // Explicit opt-in only: exercise a previously verified official desktop build.
+    static async Task CheckUpdateHandoff(Library lib, Installed installed, string root)
+    {
+        var start = lib.LaunchInfo(installed);
+        var data = Directory.CreateDirectory(Path.Combine(root, "launch-profile")).FullName;
+        start.Environment["LOCALAPPDATA"] = data;
+        start.ArgumentList.Add("--check-update");
+        start.RedirectStandardOutput = true;
+        start.CreateNoWindow = true;
+        using var process = System.Diagnostics.Process.Start(start) ?? throw new Exception("LANcade-Start fehlgeschlagen");
+        try
+        {
+            var output = process.StandardOutput.ReadToEndAsync();
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+            Check(process.ExitCode == 0 && (await output).Trim() == "LANLIB" &&
+                !Directory.Exists(Path.Combine(data, "LANcade", "Updates")),
+                "LANcade überlässt die Prüfung LANlib, ohne den GitHub-Updatehelfer zu entpacken");
+        }
+        finally { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+    }
+
+    public static async Task Run(string root, string archive, string version, bool launch)
     {
         string digest;
         using (var file = File.OpenRead(archive)) digest = Convert.ToHexString(SHA256.HashData(file));
@@ -75,9 +96,17 @@ internal static class LancadeChecks
             Check(lib.List().Count == 0, "Katalogänderung installiert kein Spiel");
             await lib.Install(item, server, false, _ => { }, default);
             var installed = lib.List()["lancade"];
-            var exe = lib.LaunchInfo(installed).FileName;
+            var start = lib.LaunchInfo(installed);
+            var exe = start.FileName;
+            Check(start.Environment["LANLIB_LANCADE_SLOT"] == installed.Slot.ToString("N") &&
+                Environment.GetEnvironmentVariable("LANLIB_LANCADE_SLOT") == null,
+                "LANcade-Updateverwaltung gilt nur für den gewählten Spielprozess");
+            var unrelated = installed with { Release = item with { Game = item.Game with { Id = "other" } } };
+            Check(!lib.LaunchInfo(unrelated).Environment.ContainsKey("LANLIB_LANCADE_SLOT"),
+                "Andere Spiele bleiben von der LANcade-Integration unberührt");
             Check(File.Exists(exe) && Path.GetFileName(exe) == "LANcade.exe" &&
                 File.Exists(lib.Archive(item)), "Manuelle LAN-Installation mit Startdatei und lokalem Archiv");
+            if (launch) await CheckUpdateHandoff(lib, installed, root);
             var xml = Sidecar.Load(catalog.LancadePath);
             xml.SetElementValue("Title", "LANcade Test");
             Sidecar.Save(catalog.LancadePath, xml);

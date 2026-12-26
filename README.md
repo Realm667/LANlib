@@ -47,7 +47,7 @@ Für eine einmalige Einrichtung über die Kommandozeile aktiviert der folgende A
 .\LANlib.Server.exe lancade 'D:\LANlib\Pakete'
 ~~~
 
-Der Client behandelt LANcade wie andere Spiele. Du klickst auf **Installieren** oder **Aktualisieren**. Die Downloads kommen aus dem LAN, das Archiv bleibt auf dem PC. Vor dem nächsten Spielstart muss ein bekanntes Update installiert sein. Die eigenständige GitHub-Prüfung in LANcade bleibt aktiv und kann beim Start ein neueres Release vor dem nächsten Serverabgleich erkennen.
+Ab LANlib 0.4.3 und LANcade 1.28.1 übernimmt der LANlib-Server die Versionsprüfung für LANcade. Beim Start über die Spielkarte startet LANcade keinen eigenen GitHub-Updater. Du klickst bei einem neuen Paket auf **Aktualisieren**. Die Downloads kommen aus dem LAN, das Archiv bleibt auf dem PC. Vor dem nächsten Spielstart muss ein bekanntes Paketupdate installiert sein. Beim direkten Start von **LANcade.exe** bleibt die eigenständige Updateprüfung aktiv.
 
 Bei einem Windows-Dienst benötigt **LocalService** Änderungsrechte im Unterordner **LANcade-GitHub**. Das Dienstskript ab 0.4.2 richtet sie ein. Bei älteren Dienstinstallationen den Unterordner vorab anlegen und dem Dienstkonto dort Änderungsrechte geben.
 

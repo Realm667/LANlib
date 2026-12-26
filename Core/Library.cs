@@ -116,6 +116,9 @@ public partial class Library
             WorkingDirectory = Path.Combine(dir, game.WorkingDirectory ?? ""),
             UseShellExecute = false
         };
+        // Scope LANcade's update handoff to this process and installation.
+        if (game.Id == "lancade" && executable.Equals("LANcade.exe", StringComparison.OrdinalIgnoreCase))
+            start.Environment["LANLIB_LANCADE_SLOT"] = app.Slot.ToString("N");
         foreach (var arg in game.Arguments ?? []) start.ArgumentList.Add(arg);
         if (profile != null && game.ProfileArguments?.TryGetValue(profile, out var extra) == true)
             foreach (var arg in extra) start.ArgumentList.Add(arg);

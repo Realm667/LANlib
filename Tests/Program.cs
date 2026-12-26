@@ -10,9 +10,9 @@ static void Check(bool success, string label)
     Console.WriteLine("OK  " + label);
 }
 var root = Path.GetFullPath(".test/" + Guid.NewGuid().ToString("N"));
-if (args is ["--lancade", var desktopZip, var desktopVersion])
+if (args is ["--lancade" or "--lancade-launch", var desktopZip, var desktopVersion])
 {
-    await LancadeChecks.Run(root, desktopZip, desktopVersion);
+    await LancadeChecks.Run(root, desktopZip, desktopVersion, args[0] == "--lancade-launch");
     return;
 }
 if (args.Contains("--updates"))
