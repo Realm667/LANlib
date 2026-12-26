@@ -44,7 +44,7 @@ public partial class MainWindow
             }, pair.Key == preferred));
     }
 
-    async void ShowChecks(Release? item)
+    async void ShowChecks(Release? item, string? summary = null)
     {
         OpenOverlay("Systemcheck", maxHeight: 660);
         int session = overlayId;
@@ -53,11 +53,12 @@ public partial class MainWindow
         var local = item == null ? null : installed.GetValueOrDefault(item.Game.Id);
         var app = local?.Release.Hash == item?.Hash ? local : null;
         var exe = app == null ? null : Path.Combine(folder.Folder(app), app.Release.Game.Exe);
-        var retry = ActionButton("Erneut prüfen", () => ShowChecks(item), true);
-        retry.HorizontalAlignment = HorizontalAlignment.Right;
-        retry.Margin = new Thickness(0, 12, 0, 0);
+        var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
+        var retry = ActionButton("Erneut prüfen", () => ShowChecks(item));
+        retry.Margin = new Thickness(0);
         retry.IsEnabled = false;
-        OverlayFooter.Children.Add(retry);
+        actions.Children.Add(retry);
+        OverlayFooter.Children.Add(actions);
         AddParagraph("Prüfe Netzwerk, Speicher und Windows-Komponenten …");
         try
         {
@@ -70,7 +71,22 @@ public partial class MainWindow
             });
             if (session != overlayId) return;
             ContentList.Children.Clear();
+            if (summary != null)
+            {
+                var missing = results.components.Count(c => c.Present == false);
+                var unknown = results.components.Count(c => c.Present == null);
+                AddParagraph($"{summary}\nErneut geprüft · {missing} fehlen · {unknown} ungeklärt");
+            }
+            var steps = SystemChecks.MissingSetups(results.components, Environment.OSVersion.Version.Build, FindRuntime);
+            var all = ActionButton("Alle fehlenden Komponenten installieren", () => StartSetups(steps, item), true);
+            all.Margin = new Thickness(0, 0, 10, 0);
+            all.IsEnabled = steps.Length > 0 && job == null && !updateRequired;
+            all.ToolTip = steps.Length == 0 ? "Keine fehlenden Komponenten mit verfügbarem Setup." :
+                string.Join("\n", steps.Select(step => step.Package.Label));
+            ToolTipService.SetShowOnDisabled(all, true);
+            actions.Children.Insert(0, all);
             var required = item?.Game.Requires ?? [];
+            var offered = new HashSet<string>();
             var neededComponents = results.components.Where(c => required.Contains(c.Id)).ToArray();
             if (item != null)
             {
@@ -82,7 +98,7 @@ public partial class MainWindow
                     app != null && !runnable ? "Repariere das Paket in der Spielansicht." : null);
                 if (neededComponents.Length == 0)
                     CheckRow(gameSection, "Laufzeitkomponenten", "Keine im Paket angegeben");
-                foreach (var component in neededComponents) CheckComponent(gameSection, component, item, true);
+                foreach (var component in neededComponents) CheckComponent(gameSection, component, item, true, offered);
                 if (app != null && runnable && neededComponents.Any(c => c.Present != true))
                     gameSection.Children.Add(ActionButton("Trotzdem spielen", () =>
                     {
@@ -113,7 +129,7 @@ public partial class MainWindow
             if (other.Length > 0)
             {
                 var components = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-                foreach (var component in other) CheckComponent(components, component, item, false);
+                foreach (var component in other) CheckComponent(components, component, item, false, offered);
                 ContentList.Children.Add(new Expander
                 {
                     Header = $"{(item == null ? "Windows-Komponenten" : "Weitere Windows-Komponenten")}   ·   {other.Count(c => c.Present == true)} von {other.Length} erkannt",
@@ -187,19 +203,45 @@ public partial class MainWindow
         return state;
     }
 
-    void CheckComponent(Panel section, Component component, Release? game, bool required)
+    Release? FindRuntime(string id) => catalog.FirstOrDefault(r => r.Game.Id == id) ?? installed.GetValueOrDefault(id)?.Release;
+
+    void CheckComponent(Panel section, Component component, Release? game, bool required, HashSet<string> offered)
     {
-        string id = "runtime-" + component.Id;
-        var package = component.Present == true ? null :
-            catalog.FirstOrDefault(r => r.Game.Id == id) ?? installed.GetValueOrDefault(id)?.Release;
         string state = component.Present switch { true => "Erkannt", false => "Nicht erkannt", null => "Prüfung nicht möglich" };
-        CheckRow(section, component.Name, state, required ? component.Present : null,
-            required && component.Present != true && package == null ? $"Kein Setup im Katalog ({id})." : null);
-        if (package != null)
+        if (component.Present == true)
         {
-            var action = ActionButton("Setup öffnen", () => OpenSetup(package, game));
+            CheckRow(section, component.Name, state, required ? true : null);
+            return;
+        }
+        var id = SystemChecks.SetupId(component.Id, Environment.OSVersion.Version.Build);
+        var package = SystemChecks.FindSetup(component.Id, Environment.OSVersion.Version.Build, FindRuntime);
+        if (id == null && package == null)
+        {
+            CheckRow(section, component.Name, state, required ? component.Present : null,
+                component.Id == "directplay" ? "Legacykomponenten → DirectPlay aktivieren." :
+                ".NET Framework 3.5 aktivieren. Windows benötigt ggf. Windows Update oder ein passendes Installationsmedium.");
+            var features = ActionButton("Windows-Features öffnen", () =>
+            {
+                try
+                {
+                    using var process = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,
+                        "OptionalFeatures.exe")) { UseShellExecute = true });
+                }
+                catch (Exception ex) { ShowError(ex); }
+            });
+            features.HorizontalAlignment = HorizontalAlignment.Right;
+            section.Children.Add(features);
+            return;
+        }
+        var detail = component.Id == "net48" && package == null ? "In Windows 11 enthalten. Bitte Windows Update prüfen." :
+            package == null ? $"Kein Setup im Katalog ({id})." : null;
+        CheckRow(section, component.Name, state, required ? component.Present : null, detail);
+        if (package != null && offered.Add(package.Game.Id))
+        {
+            var action = ActionButton($"{package.Game.Title} · {Size(package.Bytes)} · Setup öffnen",
+                () => StartSetups([new(package, [component.Id])], game, single: true));
             action.HorizontalAlignment = HorizontalAlignment.Right;
-            action.ToolTip = package.Label;
+            action.ToolTip = package.Label + "\n" + package.Game.Notes;
             section.Children.Add(action);
         }
     }
@@ -212,26 +254,102 @@ public partial class MainWindow
         return rules.Length == 0 ? "Kein Spielprogramm für die Prüfung angegeben" : "\n" + string.Join("\n", rules);
     }
 
-    async void OpenSetup(Release package, Release? game)
+    async void StartSetups(SystemChecks.SetupStep[] steps, Release? game, bool single = false)
     {
-        if (job != null) return;
-        if (MessageBox.Show(this, $"Das Setup {package.Label} aus der LAN-Bibliothek bereitstellen und öffnen? " +
-            "Starte nur Pakete aus vertrauenswürdiger Quelle. Prüfe den Herausgeber im Windows-Dialog.",
-            "Laufzeit einrichten", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (job != null || updateRequired || steps.Length == 0) return;
+        var names = string.Join("\n", steps.Select(s => $"• {s.Package.Label}  ({Size(s.Package.Bytes)})"));
+        var prompt = single ? "Dieses Setup bereitstellen und öffnen?" :
+            "Alle verfügbaren Setups für fehlende Komponenten nacheinander starten?\n" +
+            "Auch Komponenten für andere Spiele sind enthalten. Windows-Features ohne Setup bleiben manuell.";
+        if (MessageBox.Show(this, $"{prompt}\n\n{names}\n\nPrüfe den Herausgeber und bestätige die einzelnen Installationsdialoge. " +
+            "Abbrechen stoppt die Reihe nach dem laufenden Setup.", "Windows-Komponenten",
+            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes ||
+            job != null || updateRequired) return;
         CloseOverlay(this, new());
+        using var cancel = new CancellationTokenSource();
+        job = cancel;
+        Activity.Visibility = Visibility.Visible;
+        Phase.Text = "Prüfe benötigte Komponenten …";
+        Progress.IsIndeterminate = true;
+        Sources.Text = "";
+        Render();
+        var notes = new List<string>();
+        bool restart = false;
+        using var registration = cancel.Token.Register(() => Phase.Text = "Abgebrochen · Ein laufendes Setup bitte im Installationsfenster beenden.");
         try
         {
-            if (installed.GetValueOrDefault(package.Game.Id)?.Release.Hash != package.Hash)
-                await RunJob(package, false, false);
-            var app = installed.GetValueOrDefault(package.Game.Id);
-            if (app?.Release.Hash != package.Hash || library.Running(app)) return;
-            GuardLaunch(app);
-            var path = Path.Combine(library.Folder(app), package.Game.Exe);
-            using var setup = Game.IsBatchFile(path) ? library.Play(app) : Process.Start(new ProcessStartInfo(path)
-                { WorkingDirectory = Path.GetDirectoryName(path)!, UseShellExecute = true });
-            if (setup != null) await setup.WaitForExitAsync();
-            if (IsVisible && !Overlay.IsVisible && job == null) ShowChecks(game);
+            for (int i = 0; i < steps.Length && !cancel.IsCancellationRequested; i++)
+            {
+                var (package, ids) = steps[i];
+                var prefix = $"{i + 1} von {steps.Length}   ·   ";
+                try
+                {
+                    if (!single && !(await Task.Run(() => SystemChecks.Inspect(ids))).Any(c => c.Present == false))
+                        continue;
+                    cancel.Token.ThrowIfCancellationRequested();
+                    if (updateRequired) { notes.Add("Bitte zuerst LANlib aktualisieren."); break; }
+                    var code = await RunSetup(package, prefix, cancel);
+                    if (code is 1602 or 1223 or unchecked((int)0x80070642) or unchecked((int)0x800704C7))
+                    {
+                        notes.Add(package.Game.Title + " wurde abgebrochen. Weitere Setups wurden gestoppt.");
+                        break;
+                    }
+                    if (code is 3010 or 1641)
+                    {
+                        restart = true;
+                        if (code == 1641) break;
+                    }
+                    else if (code != 0) notes.Add($"{package.Game.Title} meldete Fehlercode {code}.");
+                }
+                catch (OperationCanceledException) when (cancel.IsCancellationRequested) { break; }
+                catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+                {
+                    notes.Add("Windows-Freigabe abgebrochen. Weitere Setups wurden gestoppt.");
+                    break;
+                }
+                catch (Exception ex) { notes.Add(package.Game.Title + " · " + ex.GetBaseException().Message); }
+            }
         }
-        catch (Exception ex) { ShowError(ex); }
+        finally
+        {
+            active = null;
+            job = null;
+            Activity.Visibility = Visibility.Collapsed;
+            Render();
+        }
+        if (cancel.IsCancellationRequested) notes.Add("Installation abgebrochen.");
+        if (restart) notes.Add("Bitte Windows neu starten und erneut prüfen.");
+        var summary = notes.Count == 0 ? "Installation beendet." : string.Join("\n", notes);
+        if (IsVisible && !Overlay.IsVisible) ShowChecks(game, summary);
+        else if (IsVisible && notes.Count > 0) MessageBox.Show(this, summary, "Windows-Komponenten");
+    }
+
+    async Task<int> RunSetup(Release package, string prefix, CancellationTokenSource cancel)
+    {
+        var id = package.Game.Id;
+        if (FindRuntime(id)?.Hash != package.Hash)
+            throw new InvalidOperationException("Der Katalog hat sich geändert. Bitte erneut prüfen.");
+        active = package;
+        var app = installed.GetValueOrDefault(id);
+        if (app?.Release.Hash != package.Hash || !File.Exists(Path.Combine(library.Folder(app), package.Game.Exe)))
+        {
+            await RunItem(package, false, false, cancel, prefix);
+            Render();
+            app = installed.GetValueOrDefault(id);
+        }
+        cancel.Token.ThrowIfCancellationRequested();
+        if (app?.Release.Hash != package.Hash || FindRuntime(id)?.Hash != package.Hash)
+            throw new InvalidOperationException("Setup nicht mehr aktuell. Bitte erneut prüfen.");
+        if (library.Running(app)) throw new InvalidOperationException("Setup läuft bereits.");
+        GuardLaunch(app);
+        Phase.Text = prefix + package.Game.Title + "   ·   Warte auf Installationsfenster";
+        Progress.IsIndeterminate = true;
+        var path = Path.Combine(library.Folder(app), package.Game.Exe);
+        using var setup = Game.IsBatchFile(path) ? library.Play(app) : Process.Start(new ProcessStartInfo(path)
+            { WorkingDirectory = Path.GetDirectoryName(path)!, UseShellExecute = true });
+        if (setup == null) throw new IOException("Setup konnte nicht gestartet werden.");
+        // Never interrupt a running installer. Cancellation prevents the next launch.
+        await setup.WaitForExitAsync();
+        return setup.ExitCode;
     }
 }

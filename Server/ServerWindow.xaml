@@ -42,6 +42,9 @@
     <Image Source="Server.ico" Width="64" Height="64" Margin="0,0,0,10"/>
     <TextBlock FontFamily="./Assets/#Barlow Condensed ExtraBold" FontWeight="ExtraBold" FontSize="40" HorizontalAlignment="Center"><TextBlock.LayoutTransform><SkewTransform AngleX="-10"/></TextBlock.LayoutTransform><Run Foreground="#5BF4EA">LAN</Run>lib <Run Foreground="#FF77C9">Server</Run></TextBlock>
     <TextBlock Name="State" Text="Dienst wird geprüft …" Foreground="#BFC2E5" Margin="0,16" TextWrapping="Wrap" TextAlignment="Center"/>
+    <Button Name="CheckUpdates" Content="Nach Updates suchen" HorizontalAlignment="Center"
+            ToolTip="Neue Serverversionen werden direkt installiert."/>
+    <TextBlock Name="UpdateFeedback" Visibility="Collapsed" Foreground="#5BF4EA" Margin="0,10,0,0" TextWrapping="Wrap" TextAlignment="Center"/>
    </StackPanel>
    <Grid Name="Viewport"/>
   </Grid>

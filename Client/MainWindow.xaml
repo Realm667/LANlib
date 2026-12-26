@@ -200,6 +200,18 @@
       <Style TargetType="CheckBox"><Setter Property="Foreground" Value="White"/><Setter Property="Margin" Value="0,3"/></Style>
      </StackPanel.Resources>
      <TextBlock FontWeight="Bold" FontSize="26" Text="Bibliothek einrichten"/>
+     <Border Background="#211E3E" CornerRadius="10" Padding="14,10" Margin="0,12,0,0">
+      <StackPanel>
+       <DockPanel>
+        <Button DockPanel.Dock="Right" Name="CheckUpdates" Content="Nach Updates suchen" Margin="10,0,0,0"/>
+        <StackPanel VerticalAlignment="Center">
+         <TextBlock Name="ClientVersion" FontWeight="Bold"/>
+         <TextBlock FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Text="Neue Versionen werden direkt installiert."/>
+        </StackPanel>
+       </DockPanel>
+       <TextBlock Name="UpdateFeedback" Margin="0,7,0,0" FontSize="14" TextWrapping="Wrap" Foreground="{StaticResource Mint}" Visibility="Collapsed"/>
+      </StackPanel>
+     </Border>
      <TextBlock Name="DiscoveryStatus" Margin="0,12,0,6" Foreground="{StaticResource Mint}" TextWrapping="Wrap"/>
      <StackPanel Name="Results"/>
      <TextBlock Text="Servername oder IP-Adresse" Margin="0,6,0,6"/>

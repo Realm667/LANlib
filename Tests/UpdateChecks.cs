@@ -38,6 +38,28 @@ static class UpdateChecks
         }
         var c = Manifest(client, Updates.Client);
         var s = Manifest(server, Updates.Server);
+        async Task<string> ManualResult(Func<HttpClient> github, Func<HttpClient>? lan = null)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var trigger = new UpdateCheck();
+            var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            trigger.Changed += () => { if (!trigger.Status.Busy) done.TrySetResult(trigger.Status.Message); };
+            if (!trigger.Request() || trigger.Request()) throw new Exception("Doppelte Prüfung");
+            var loop = Updates.Watch(() => new Updates(Updates.Client, root, Updates.Current, github, lan),
+                () => false, (_, _) => throw new Exception("Unerwarteter Neustart"), (_, _) => { }, timeout.Token, check: trigger);
+            var message = await done.Task.WaitAsync(timeout.Token);
+            timeout.Cancel();
+            await loop;
+            return message;
+        }
+        HttpClient CurrentSource() => new(new Source(_ => new(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(File.OpenRead(client + ".json"))
+        })) { BaseAddress = new Uri("https://localhost/") };
+        Check((await ManualResult(CurrentSource)).Contains("ist aktuell"), "Manuelle Versionsprüfung ohne Update");
+        Check((await ManualResult(Offline)).Contains("Keine Updatequelle"), "Offline liefert keine falsche Aktualitätsmeldung");
+        Check((await ManualResult(Offline, CurrentSource)).Contains("Im LAN aktuell"), "Erreichbare LAN-Quelle ohne GitHub");
+        Check((await ManualResult(Broken)).Contains("fehlgeschlagen"), "Fehlerhafte Updateinformationen sichtbar");
         foreach (var bad in new[] { c with { Version = "99.0.0" }, c with { Size = 2 }, c with { Sha256 = new string('A', 64) }, s })
         {
             try { bad.Check(Updates.Client); throw new Exception("Signaturprüfung fehlt"); }
@@ -103,13 +125,17 @@ static class UpdateChecks
                 int idleChecks = 0;
                 bool restarted = false;
                 var notified = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                await Updates.Watch(() => new Updates(item.Name, dir, previous, SimulatedGitHub, null),
+                var button = new UpdateCheck();
+                var watch = Updates.Watch(() => new Updates(item.Name, dir, previous, SimulatedGitHub, null),
                     () => ++idleChecks < 3,
                     async (source, update) =>
                     {
                         await notified.Task.WaitAsync(timeout.Token);
                         restarted = update == item && item.Matches(source.Download);
-                    }, (_, mandatory) => { if (mandatory) notified.TrySetResult(); }, timeout.Token, TimeSpan.FromMilliseconds(10));
+                    }, (_, mandatory) => { if (mandatory) notified.TrySetResult(); }, timeout.Token,
+                    item == c ? TimeSpan.FromMilliseconds(10) : TimeSpan.FromMinutes(10), button);
+                if (item == s && !button.Request()) throw new Exception("Manuelle Serversuche");
+                await watch;
                 Check(restarted && idleChecks == 3, "Pflichtupdate im Betrieb wartet auf Leerlauf · " + item.Name);
             }
             if (online)

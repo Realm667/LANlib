@@ -31,8 +31,9 @@ static class WindowChecks
         using var stop = new CancellationTokenSource();
         var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var started = new TaskCompletionSource<(Catalog, string)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var updates = new UpdateCheck();
         var host = Hosting.Run([folder, "--local", root], (catalog, _, pin) => started.SetResult((catalog, pin)),
-            stop.Token, () => new TestAdminHandler(), key);
+            stop.Token, () => new TestAdminHandler(), key, updates);
         try
         {
             var (catalog, pin) = await started.Task.WaitAsync(TimeSpan.FromSeconds(20));
@@ -47,6 +48,11 @@ static class WindowChecks
             Console.WriteLine("OK  Zugriff mit falscher Fensterkennung abgewiesen");
             using var local = connection.Open();
             local.DefaultRequestHeaders.Add(WebAdmin.WindowHeader, key);
+            guest.DefaultRequestHeaders.Add("X-LANlib", "1");
+            if ((await guest.PostAsJsonAsync("server-update", new {})).StatusCode != System.Net.HttpStatusCode.Unauthorized ||
+                (await local.PostAsJsonAsync("server-update", new {})).StatusCode != System.Net.HttpStatusCode.Forbidden ||
+                updates.Status.Busy) throw new Exception("Unberechtigte Serveraktualisierung");
+            Console.WriteLine("OK  Updateprüfung erfordert Admin-Zugriff und Aktionsheader");
             local.DefaultRequestHeaders.Add("X-LANlib", "1");
             foreach (var body in new[] { new Catalog.Confirmation(catalog.Revision, [hash], false),
                         new Catalog.Confirmation("stale", [hash], true), new Catalog.Confirmation(catalog.Revision, [], true) })
@@ -75,6 +81,13 @@ static class WindowChecks
                         Task<string> Js(string js) => page.ExecuteScriptAsync(js);
                         Task Until(string js, string name) => Wait(async () => await Js(js) == "true", name);
                         await Until("document.querySelectorAll('#games tr').length===1", "Lokale Verwaltung ohne Internet");
+                        await Js("$('checkUpdate').click()");
+                        await Until("$('checkUpdate').disabled && $('updateStatus').textContent.includes('Suche')", "Serverprüfung im Programm");
+                        await Wait(() => Task.FromResult(updates.Status.Busy), "Prüfung beim Server angekommen");
+                        await Until("!requestingUpdate", "Prüfung vom Server bestätigt");
+                        updates.Set("Testversion ist aktuell.", false);
+                        await Js("refresh()");
+                        await Until("!$('checkUpdate').disabled && $('updateStatus').textContent.includes('aktuell')", "Ergebnis der Serverprüfung");
                         await Until("document.fonts.check('800 28px Display') && document.fonts.check('500 16px Chakra')", "Lokale Schriften");
                         await Task.Delay(400);
                         using (var image = File.Create(".test/server-window.png"))
@@ -106,6 +119,9 @@ static class WindowChecks
                         await Until("!!document.querySelector('#login')", "Browser ohne lokalen Schlüssel fordert Login");
                         await Js("document.querySelector('#login').value='intern';document.querySelector('#password').value='test';document.querySelector('button').click()");
                         await Until("document.querySelectorAll('#games tr').length===1", "Angemeldeter Admin sieht dieselbe Verwaltung");
+                        await Js("$('checkUpdate').click()");
+                        await Wait(() => Task.FromResult(updates.Status.Busy), "Serverprüfung als angemeldeter Admin");
+                        updates.Set("", false);
                         await Js("document.querySelector('#games button').click();document.querySelector('[data-action=delete]').click()");
                         await Until("document.querySelector('#deletion').open", "Löschbestätigung im Browser");
                         await Js("document.querySelector('#deletion [data-close]').click()");

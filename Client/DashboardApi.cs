@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
@@ -7,6 +8,7 @@ namespace LANlib;
 
 record PlayerProfile(string ProfileId, string Nickname, string? Color, string? AvatarUrl, bool CheckedIn, string? RealName = null);
 record Account(PlayerProfile Profile, string ProfileToken, bool Independent = false);
+sealed class ProfileDisconnectedException : Exception;
 
 sealed class DashboardApi(HttpClient http)
 {
@@ -14,12 +16,17 @@ sealed class DashboardApi(HttpClient http)
     const string LegacyProfileEndpoint = "https://landash.dg-media.com/?api&lancade=1";
     record Challenge(string VerificationUrl, string UserCode, string DeviceToken, int ExpiresIn, int Interval);
     record Reply(string? Status, PlayerProfile? Profile, string? ProfileToken);
+    record ApiError(string? Error);
 
-    async Task<T> Post<T>(object body, string? token, CancellationToken cancel, string endpoint = Endpoint)
+    async Task<T> Post<T>(object body, string? token, CancellationToken cancel, string? profileEndpoint = null)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = JsonContent.Create(body) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, profileEndpoint ?? Endpoint) { Content = JsonContent.Create(body) };
         if (token != null) request.Headers.Authorization = new("Bearer", token);
         using var response = await http.SendAsync(request, cancel);
+        // Only LANdash's explicit revocation response invalidates a saved pairing.
+        if (profileEndpoint != null && response.StatusCode == HttpStatusCode.Unauthorized &&
+            (await response.Content.ReadFromJsonAsync<ApiError>(cancel))?.Error == "Profil nicht mehr verbunden.")
+            throw new ProfileDisconnectedException();
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<T>(cancel) ?? throw Invalid();
     }

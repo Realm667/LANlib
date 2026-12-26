@@ -64,11 +64,24 @@ internal static class StartupUpdate
         using var process = Process.Start(start) ?? throw new IOException("Neustart fehlgeschlagen.");
     }
 
-    internal static void Monitor(Window window, TextBlock notice, Func<Updates> source,
+    internal static void Monitor(Window window, TextBlock notice, UpdateCheck check, Button button, TextBlock feedback, Func<Updates> source,
         Func<bool> busy, Func<string[]> args, Action? mandatory = null)
     {
         var stop = new CancellationTokenSource();
         bool staging = false;
+        void Display()
+        {
+            var status = check.Status;
+            button.IsEnabled = !status.Busy;
+            button.Content = !status.Busy ? "Nach Updates suchen" :
+                status.Message == UpdateCheck.Searching ? "Suche läuft …" : "Update läuft …";
+            if (status.Message == UpdateCheck.Searching) notice.Visibility = Visibility.Collapsed;
+            feedback.Text = status.Message;
+            feedback.Visibility = status.Message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
+        button.Click += (_, _) => check.Request();
+        check.Changed += () => window.Dispatcher.InvokeAsync(Display);
+        Display();
         window.Closing += (_, e) => { if (staging) e.Cancel = true; };
         window.Closed += (_, _) => stop.Cancel();
         // ServerWindow is constructed before Application.Run installs the dispatcher context.
@@ -89,7 +102,7 @@ internal static class StartupUpdate
                 notice.Text = message;
                 notice.ToolTip = message;
                 notice.Visibility = Visibility.Visible;
-            }, stop.Token);
+            }, stop.Token, check: check);
     }
 
     internal static void Stage(Updates updates, UpdateInfo info, string[] args)

@@ -71,6 +71,17 @@ public sealed class Updates
         return client;
     }
 
+    bool githubVerified, lanVerified;
+
+    string CheckResult()
+    {
+        if (!githubVerified && !lanVerified)
+            return "Keine Updatequelle erreichbar. Bitte Verbindung prüfen.";
+        if (!githubVerified) return $"Im LAN aktuell ({installed}). GitHub nicht erreichbar.";
+        if (lan != null && !lanVerified) return $"Auf GitHub aktuell ({installed}). LAN-Server nicht erreichbar.";
+        return $"LANlib {Component} {installed} ist aktuell.";
+    }
+
     async Task<UpdateInfo?> Probe(bool local)
     {
         if (local && lan == null) return null;
@@ -83,7 +94,10 @@ public sealed class Updates
             using var reply = await client.GetAsync(url).ConfigureAwait(false);
             if (!reply.IsSuccessStatusCode) return null;
             using var body = await reply.Content.ReadAsStreamAsync().ConfigureAwait(false);
-            return Read(body, product);
+            var info = Read(body, product);
+            if (local) lanVerified = true;
+            else githubVerified = true;
+            return info;
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
         {
@@ -95,6 +109,7 @@ public sealed class Updates
     // turn a known mandatory upgrade into an optional one when the PC goes offline.
     internal async Task<UpdateInfo?> Resolve(Action<UpdateInfo>? mandatory = null)
     {
+        lanVerified = githubVerified = false;
         UpdateInfo? required = null;
         if (File.Exists(Required))
         {
@@ -131,12 +146,18 @@ public sealed class Updates
         return null;
     }
 
+    sealed class DownloadProgress(Action<string> notify) : IProgress<string>
+    {
+        public void Report(string message) => notify(message);
+    }
+
     // Each pass uses the current LAN connection. Keep the caller's context for
     // the idle check and the restart, but never hash or copy files on the UI thread.
     public static async Task Watch(Func<Updates> source, Func<bool> busy,
         Func<Updates, UpdateInfo, Task> restart, Action<string, bool> report,
-        CancellationToken stop, TimeSpan? interval = null)
+        CancellationToken stop, TimeSpan? interval = null, UpdateCheck? check = null)
     {
+        check ??= new();
         var period = interval ?? TimeSpan.FromMinutes(10);
         var delay = period;
         bool required = false;
@@ -144,25 +165,39 @@ public sealed class Updates
         {
             while (true)
             {
-                await Task.Delay(delay, stop);
+                bool manual = await check.Wait(delay, stop);
+                stop.ThrowIfCancellationRequested();
                 try
                 {
                     var updates = source();
-                    var progress = new Progress<string>(message => report(message, true));
+                    var notifications = new Progress<string>(message => report(message, true));
+                    var progress = new DownloadProgress(message =>
+                    {
+                        check.Set(message, true);
+                        ((IProgress<string>)notifications).Report(message);
+                    });
                     var next = await Task.Run(() => updates.Prepare(progress, info =>
                     {
                         required = true;
-                        ((IProgress<string>)progress).Report($"Pflichtupdate auf {info.Version} …");
+                        progress.Report($"Pflichtupdate auf {info.Version} …");
                     }), stop);
                     stop.ThrowIfCancellationRequested();
                     delay = period;
-                    if (next == null) continue;
+                    if (next == null)
+                    {
+                        check.Set(manual ? updates.CheckResult() : "", false);
+                        continue;
+                    }
                     if (busy())
                     {
-                        report($"Version {next.Version} bereit · Neustart nach laufenden Vorgängen", true);
+                        var waiting = $"Version {next.Version} bereit · Neustart nach laufenden Vorgängen";
+                        check.Set(waiting, true);
+                        report(waiting, true);
                         while (busy()) await Task.Delay(TimeSpan.FromSeconds(2), stop);
                     }
-                    report($"Version {next.Version} wird installiert …", true);
+                    var installing = $"Version {next.Version} wird installiert. LANlib startet neu …";
+                    check.Set(installing, true);
+                    report(installing, true);
                     await restart(updates, next);
                     return;
                 }
@@ -170,6 +205,7 @@ public sealed class Updates
                 {
                     if (stop.IsCancellationRequested) return;
                     delay = TimeSpan.FromMinutes(1);
+                    check.Set("Update fehlgeschlagen. Automatischer neuer Versuch in einer Minute.", false);
                     report($"Updateprüfung in 1 Min. erneut · {e.GetBaseException().Message}", required);
                 }
             }

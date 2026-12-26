@@ -87,9 +87,11 @@ th{font-size:14px}
 <header>
  <svg width="37" height="37" viewBox="0 0 36 36" fill="none" stroke="#ff77c9" stroke-width="2.4" aria-hidden="true"><path d="M3 4H33V11H3Z M3 15H33V22H3Z M3 26H33V33H3Z"/><path stroke="#5bf4ea" d="M25 7.5h4M25 18.5h4M25 29.5h4"/></svg>
  <h1><span>LAN</span>lib <strong>Server</strong></h1><small id="version"></small>
+ <button id="checkUpdate" hidden title="Neue Serverversionen werden direkt installiert.">Nach Updates suchen</button>
  <span class="push" id="host">Verbinde …</span>
  <button id="clientLink" hidden>Client-Link kopieren</button><button id="logout" hidden>Abmelden</button>
 </header>
+<div id="updateStatus" class="accent" role="status" hidden></div>
 <section class="bar">
  <label><input id="enabled" type="checkbox">P2P im LAN</label>
  <div class="row"><label>Serverlimit (MB/s) <input id="limit" type="number" min="0" max="10000" required></label>
@@ -234,6 +236,26 @@ function clients(){
   tr.title=c.games.join('\n');return tr
  }))
 }
+let requestingUpdate=false;
+function showUpdate(status){
+ const button=$('checkUpdate');
+ button.hidden=!status;
+ button.disabled=requestingUpdate||!!status?.busy;
+ button.textContent=button.disabled?'Update läuft …':'Nach Updates suchen';
+ $('updateStatus').textContent=status?.message||'';
+ $('updateStatus').hidden=!status?.message
+}
+$('checkUpdate').onclick=async()=>{
+ if(requestingUpdate||data?.update?.busy)return;
+ if(dirty){tell('Bitte erst die geänderten Einstellungen übernehmen.');return}
+ requestingUpdate=true;
+ showUpdate({busy:true,message:'Suche nach Updates …'});
+ try{
+  const result=await (await request('/server-update',{})).json();
+  data.update=result;
+ }catch(e){data.update={busy:false,message:e.message}}
+ finally{requestingUpdate=false;showUpdate(data.update)}
+};
 async function refresh(){
  const ticket=++serial;
  try{
@@ -241,6 +263,7 @@ async function refresh(){
   if(ticket!==serial)return;
   const previous=data;data=fresh;
   $('version').textContent='v'+data.version;$('host').textContent='● Online  ·  '+data.host+':'+(location.port||8743);
+  if(!requestingUpdate)showUpdate(data.update);
   $('host').title=data.fingerprint?'SHA-256 · '+data.fingerprint:'';
   $('state').textContent=data.message;$('traffic').textContent=size(data.network.saved)+' über P2P';
   $('logout').hidden=data.desktop;$('local').hidden=$('stop').hidden=!data.desktop;$('clientLink').hidden=!data.client;

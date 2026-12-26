@@ -54,7 +54,7 @@ return await Hosting.Run(args, null, default);
 static class Hosting
 {
     public static async Task<int> Run(string[] args, Action<Catalog, NetworkHub, string>? ready, CancellationToken token,
-        Func<HttpMessageHandler>? dashboard = null, string? windowKey = null)
+        Func<HttpMessageHandler>? dashboard = null, string? windowKey = null, UpdateCheck? updateCheck = null)
     {
         if (args is ["metadata", var archive])
         {
@@ -128,6 +128,14 @@ static class Hosting
             _ = Task.Run(async () => { await Console.In.ReadLineAsync(); app.Lifetime.StopApplication(); });
         var access = new WebAdmin(dashboard, service ? null : windowKey);
         var admin = access.Map(app);
+        bool watchUpdates = ready == null && !testRun && (!service || args.Contains("--restartable"));
+        if (watchUpdates) updateCheck = new UpdateCheck();
+        admin.MapPost("/server-update", IResult () =>
+        {
+            if (updateCheck == null) return Results.StatusCode(503);
+            updateCheck.Request();
+            return Results.Json(updateCheck.Status);
+        });
         catalog.MapManagement(admin);
         var page = typeof(Catalog).Assembly.GetManifestResourceStream("LANlib.Server.Status.html")!;
         using var reader = new StreamReader(page);
@@ -142,6 +150,7 @@ static class Hosting
             {
                 host = Environment.MachineName, catalog.Message, catalog.Errors, catalog.Ready,
                 network, desktop, fingerprint = desktop ? pin : null, version = Updates.Current.ToString(), client = ClientDistribution.Available,
+                update = updateCheck?.Status,
                 profiles = desktop ? network.Clients.Select(c => new { c.Id, c.RealName, c.Computer, c.PlayerColor, c.Avatar }) : null,
                 lancade = new { enabled = catalog.LancadeEnabled, message = catalog.LancadeMessage },
                 releases = catalog.Current().OrderBy(item => item.Game.Title).Select(item => new
@@ -212,7 +221,7 @@ static class Hosting
         var lifetime = app.Lifetime;
         if (!testRun && !args.Contains("--local"))
             lifetime.ApplicationStarted.Register(() => _ = LanDiscovery.Advertise(pin, lifetime.ApplicationStopping));
-        if (ready == null && !testRun && (!service || args.Contains("--restartable")))
+        if (watchUpdates)
         {
             _ = Updates.Watch(() => new Updates(Updates.Server, service: service), () => hub.Busy,
                 (updates, info) =>
@@ -221,7 +230,7 @@ static class Hosting
                     else StartupUpdate.Stage(updates, info, args);
                     lifetime.StopApplication();
                     return Task.CompletedTask;
-                }, (message, _) => Console.WriteLine(message), lifetime.ApplicationStopping);
+                }, (message, _) => Console.WriteLine(message), lifetime.ApplicationStopping, check: updateCheck);
         }
         await app.RunAsync(token);
         return result;

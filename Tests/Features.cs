@@ -17,6 +17,25 @@ static class Features
             && !(filter with { Controller = false }).Matches(game, false, true)
             && !new GameFilter(MaxGB: 0.001m).Matches(game, false, true), "Kombinierte Filter, Grenzen und offene Metadaten");
         Check(SystemChecks.Inspect().Length >= 10 && !SystemChecks.Known("unknown"), "Windows-Laufzeitprüfung");
+        var setups = SystemChecks.Inspect().Select(c => SystemChecks.SetupId(c.Id, 26100)).ToArray();
+        Check(setups.Count(id => id == "runtime-directx") == 6 && setups.Count(id => id == "runtime-openal") == 2 &&
+            setups.Contains("runtime-vc14-x64") && setups.Contains("runtime-vc14-x86") && setups.Contains("runtime-physx") &&
+            SystemChecks.SetupId("directplay", 28000) == null && SystemChecks.SetupId("net35", 27999) == null &&
+            SystemChecks.SetupId("net35", 28000) == "runtime-net35-26h1", "Gemeinsame Setups und Windows-Features nach Build");
+        Release? Find(string id) => id is "runtime-directx" or "runtime-openal" or "runtime-physx" or
+            "runtime-vc14-x64" or "runtime-vc14-x86" or "runtime-net35-26h1"
+            ? game with { Game = game.Game with { Id = id } } : null;
+        var missing = SystemChecks.Inspect().Select(c => c with { Present = c.Id is "net35" or "net48" or "directplay" }).ToArray();
+        var plan = SystemChecks.MissingSetups(missing, 26100, Find);
+        Check(plan.Length == 5 && plan.Sum(s => s.Components.Length) == 11 &&
+            plan.Single(s => s.Package.Game.Id == "runtime-directx").Components.Length == 6 &&
+            plan.Single(s => s.Package.Game.Id == "runtime-openal").Components.Length == 2,
+            "Sammelinstallation gruppiert elf fehlende Komponenten in fünf Setups");
+        Component[] mixed = [new("net35", "", false), new("directplay", "", false), new("physx", "", null),
+            new("vc14-x64", "", true), new("net48", "", false)];
+        Check(SystemChecks.MissingSetups(mixed, 26100, Find).Length == 0 &&
+            SystemChecks.MissingSetups(mixed, 28000, Find).Single().Package.Game.Id == "runtime-net35-26h1",
+            "Keine Sammelinstallation bei unklarem Status, vorhandenem Systembestand oder fehlendem Setup");
     }
 
     public static async Task Storage(Library lib, Release item)

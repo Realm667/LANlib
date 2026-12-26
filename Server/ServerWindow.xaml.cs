@@ -18,6 +18,7 @@ public partial class ServerWindow : Window
     bool checking, closing, managed, online;
     string? pin, key;
     ServerView? view;
+    readonly UpdateCheck updates = new();
 
     public ServerWindow(bool resume = false)
     {
@@ -35,7 +36,7 @@ public partial class ServerWindow : Window
         };
         timer.Tick += async (_, _) => await DetectService();
         timer.Start();
-        StartupUpdate.Monitor(this, UpdateNotice, () => new Updates(Updates.Server),
+        StartupUpdate.Monitor(this, UpdateNotice, updates, CheckUpdates, UpdateFeedback, () => new Updates(Updates.Server),
             () => checking || view?.Editing == true || run != null && (hub == null || hub.Busy),
             () => run != null && !run.IsCancellationRequested ? ["--resume"] : []);
         Closing += (_, e) =>
@@ -215,7 +216,7 @@ public partial class ServerWindow : Window
                 (catalog, hub) = (files, network);
                 File.WriteAllText(config, path);
                 Connected(fingerprint);
-            }), cancel.Token, windowKey: key));
+            }), cancel.Token, windowKey: key, updateCheck: updates));
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
         catch (Exception ex) { MessageBox.Show(this, ex.GetBaseException().Message, "Serverstart"); }

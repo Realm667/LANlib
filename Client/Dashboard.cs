@@ -103,6 +103,7 @@ public partial class MainWindow
                 AddParagraph("Dieses Profil nutzt noch die frühere LANcade-Kopplung. Verbinde LANlib einmal separat, bevor du dich neu bei LANcade anmeldest. Deine bisherige Kopplung bleibt erhalten.");
                 ContentList.Children.Add(ActionButton("LANlib separat verbinden", () => ConnectProfile(null, true), true));
             }
+            AddParagraph("Dauerhaft verbunden. Mit „Profil aktualisieren“ übernimmst du Änderungen aus LANdash.");
             ContentList.Children.Add(ActionButton("Profil aktualisieren", () => ConnectProfile(null), !legacyProfile));
             ContentList.Children.Add(ActionButton("Auf diesem PC abmelden", () =>
             {
@@ -233,27 +234,33 @@ public partial class MainWindow
             if (!cancel.IsCancellationRequested) LoadProfile();
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { return; }
-        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.Gone)
+        catch (ProfileDisconnectedException) when (refresh)
         {
             if (cancel.IsCancellationRequested) return;
-            error = refresh ? "Profilfreigabe abgelaufen. Bitte erneut anmelden." :
-                code != null ? "Kopplungscode ungültig oder abgelaufen." :
+            error = "Die Kopplung wurde in LANdash aufgehoben oder ersetzt. Bitte erneut anmelden.";
+            try { ForgetProfile(); }
+            catch (Exception) { error = "Die lokale Kopplung konnte nicht entfernt werden."; }
+        }
+        catch (HttpRequestException ex) when (!refresh && ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.Gone)
+        {
+            error = code != null ? "Kopplungscode ungültig oder abgelaufen." :
                 ex.StatusCode == HttpStatusCode.Forbidden ? "Anmeldung abgelehnt." : "Anmeldung abgelaufen. Bitte erneut starten.";
-            if (refresh)
-            {
-                try { ForgetProfile(); }
-                catch (Exception) { error = "Die lokale Kopplung konnte nicht entfernt werden."; }
-            }
         }
         catch (Exception ex)
         {
-            error = ex is IOException ? ex.Message : "Anmeldung fehlgeschlagen. Prüfe die Internetverbindung oder spiele als Gast.";
+            error = refresh ? "Profil konnte nicht aktualisiert werden. Die Kopplung bleibt gespeichert. Bitte später erneut versuchen." :
+                ex is IOException ? ex.Message : "Anmeldung fehlgeschlagen. Prüfe die Internetverbindung oder spiele als Gast.";
         }
         finally
         {
             if (loginCancel == request) loginCancel = null;
         }
         if (cancel.IsCancellationRequested) return;
+        if (refresh && error == null)
+        {
+            CloseOverlay(this, new());
+            return;
+        }
         OpenProfile(this, new());
         if (error != null) ContentList.Children.Insert(0, new TextBlock { Text = error, TextWrapping = TextWrapping.Wrap,
             Foreground = Brushes.Wheat, Margin = new Thickness(0, 0, 0, 10) });

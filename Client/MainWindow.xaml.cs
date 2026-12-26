@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     Border? activeOutline;
     CancellationTokenSource? job;
     bool online, refreshing, updateRequired;
+    readonly UpdateCheck clientUpdates = new();
     string? catalogRevision;
     CatalogCache? cache;
     int tab;
@@ -100,7 +101,8 @@ public partial class MainWindow : Window
         };
         timer.Start();
         StartNetworkTimer();
-        StartupUpdate.Monitor(this, UpdateNotice, () => new Updates(Updates.Client, prefs.Server),
+        ClientVersion.Text = "LANlib Client · " + Updates.Current;
+        StartupUpdate.Monitor(this, UpdateNotice, clientUpdates, CheckUpdates, UpdateFeedback, () => new Updates(Updates.Client, prefs.Server),
             () => job != null || applyingName || !Config.IsEnabled || peers?.Uploading == true || installed.Values.Any(library.Running),
             () => [], () =>
             {
@@ -180,6 +182,11 @@ public partial class MainWindow : Window
 
     async void Connect(object sender, RoutedEventArgs e)
     {
+        if (clientUpdates.Status.Busy || updateRequired)
+        {
+            Feedback.Text = "Bitte zuerst die Updateprüfung abschließen.";
+            return;
+        }
         Config.IsEnabled = Sidebar.IsEnabled = false;
         Feedback.Text = "Verbindung wird geprüft …";
         try
@@ -268,12 +275,13 @@ public partial class MainWindow : Window
         Network.Content = prefs.Server == null ? "Server verbinden" :
             (online ? "●  " : "Offline  ·  ") + new Uri(prefs.Server.Address).Host;
         Network.Foreground = (Brush)FindResource(online ? "Green" : "Muted");
-        Storage.Text = Path.GetPathRoot(library.Root) + "   ·   " + installed.Count + (installed.Count == 1 ? " Spiel" : " Spiele");
+        int gameCount = installed.Keys.Count(id => !id.StartsWith("runtime-", StringComparison.Ordinal));
+        Storage.Text = Path.GetPathRoot(library.Root) + "   ·   " + gameCount + (gameCount == 1 ? " Spiel" : " Spiele");
         Storage.ToolTip = library.Root;
         SettingsButton.IsEnabled = job == null;
         var notices = new List<string>();
         int fresh = cache?.Unread.Count ?? 0;
-        int upgrades = catalog.Count(Update);
+        int upgrades = catalog.Count(r => !r.Game.Id.StartsWith("runtime-", StringComparison.Ordinal) && Update(r));
         if (fresh > 0) notices.Add($"{fresh} neu");
         if (upgrades > 0) notices.Add(upgrades == 1 ? "1 Update" : $"{upgrades} Updates");
         CatalogNotice.Text = string.Join("   ·   ", notices);
@@ -282,7 +290,7 @@ public partial class MainWindow : Window
         for (int i = 0; i < tabs.Length; i++)
         {
             int index = i;
-            int count = i switch { 1 => installed.Count, 2 => upgrades, 3 => active == null ? 0 : 1, _ => 0 };
+            int count = i switch { 1 => gameCount, 2 => upgrades, 3 => active == null ? 0 : 1, _ => 0 };
             string[] icons = ["\uECA5", "\uE73E", "\uE895", "\uE896", "\uE734"];
             var label = new StackPanel { Orientation = Orientation.Horizontal };
             label.Children.Add(new TextBlock { FontFamily = new FontFamily("Segoe MDL2 Assets"),
@@ -506,19 +514,21 @@ public partial class MainWindow : Window
         }
     }
 
-    async Task RunItem(Release item, bool reset, bool archiveOnly, CancellationTokenSource cancel)
+    async Task RunItem(Release item, bool reset, bool archiveOnly, CancellationTokenSource cancel, string prefix = "")
     {
         sourceStart = peers?.FromServer ?? 0;
         peerStart = peers?.FromPeers ?? 0;
         Sources.Text = "";
-        Phase.Text = item.Label;
+        Phase.Text = prefix + item.Label;
+        Progress.IsIndeterminate = false;
         Progress.Value = 0;
         var interval = Stopwatch.StartNew();
         var elapsed = Stopwatch.StartNew();
         long? start = null;
         var progress = new Progress<Transfer>(value =>
         {
-            Phase.Text = item.Game.Title + "   ·   " + value.Stage;
+            if (active != item || cancel.IsCancellationRequested) return;
+            Phase.Text = prefix + item.Game.Title + "   ·   " + value.Stage;
             Progress.IsIndeterminate = value.Total == 0;
             if (value.Total == 0) return;
             Progress.Value = value.Done * 100d / value.Total;

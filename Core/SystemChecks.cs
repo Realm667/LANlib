@@ -61,6 +61,37 @@ public static class SystemChecks
     }
 
     public static bool Known(string id) => id != null && checks.ContainsKey(id);
+
+    // One redistributable can provide several DLLs for both architectures.
+    public static string? SetupId(string id, int windowsBuild) => id switch
+    {
+        "directplay" => null,
+        "net35" => windowsBuild >= 28000 ? "runtime-net35-26h1" : null,
+        "d3dx9-x86" or "d3dx9-x64" or "xinput-x86" or "xinput-x64" or
+            "xaudio-x86" or "xaudio-x64" => "runtime-directx",
+        "openal-x86" or "openal-x64" => "runtime-openal",
+        _ => "runtime-" + id
+    };
+
+    public static Release? FindSetup(string id, int windowsBuild, Func<string, Release?> find)
+    {
+        var key = SetupId(id, windowsBuild);
+        var package = key == null ? null : find(key);
+        if (package == null && key != "runtime-net35-26h1" && key != "runtime-" + id)
+            package = find("runtime-" + id);
+        return package;
+    }
+
+    public record SetupStep(Release Package, string[] Components);
+
+    public static SetupStep[] MissingSetups(IEnumerable<Component> components, int windowsBuild, Func<string, Release?> find) =>
+        components.Where(c => c.Present == false)
+            .Select(c => (c.Id, Package: FindSetup(c.Id, windowsBuild, find)))
+            .Where(x => x.Package != null)
+            .GroupBy(x => x.Package!.Game.Id)
+            .Select(group => new SetupStep(group.First().Package!, group.Select(x => x.Id).ToArray()))
+            .ToArray();
+
     public static Component[] Inspect(IEnumerable<string>? ids = null) =>
         (ids ?? checks.Keys).Distinct().Select(id =>
         {
