@@ -105,7 +105,7 @@ public partial class MainWindow : Window
             () => [], () =>
             {
                 updateRequired = true;
-                MainAction.IsEnabled = PlanButton.IsEnabled = false;
+                MainAction.IsEnabled = false;
             });
         Closing += (_, e) =>
         {
@@ -160,7 +160,6 @@ public partial class MainWindow : Window
         OnlyServer.IsChecked = options.ServerOnly;
         Reduce.IsChecked = options.ReducePlaying;
         BackgroundShare.IsChecked = options.Background;
-        AcceptJobs.IsChecked = options.AcceptPreparation;
         DownLimit.Text = options.Download.ToString();
         UpLimit.Text = options.Upload.ToString();
         Feedback.Text = "";
@@ -189,7 +188,7 @@ public partial class MainWindow : Window
                 !int.TryParse(UpLimit.Text, out int upload) || upload is < 0 or > 10000)
                 throw new ArgumentException("Limits zwischen 0 und 10000 MB/s eingeben.");
             var options = new Sharing(UsePeers.IsChecked == true, OnlyServer.IsChecked == true, download, upload,
-                Reduce.IsChecked == true, BackgroundShare.IsChecked == true, AcceptJobs.IsChecked == true);
+                Reduce.IsChecked == true, BackgroundShare.IsChecked == true);
             var server = await Connection.Discover(Address.Text);
             if (server.Fingerprint != prefs.Server?.Fingerprint)
             {
@@ -268,11 +267,10 @@ public partial class MainWindow : Window
         }
         Network.Content = prefs.Server == null ? "Server verbinden" :
             (online ? "●  " : "Offline  ·  ") + new Uri(prefs.Server.Address).Host;
-        Network.Foreground = (Brush)FindResource(online ? "Mint" : "Muted");
+        Network.Foreground = (Brush)FindResource(online ? "Green" : "Muted");
         Storage.Text = Path.GetPathRoot(library.Root) + "   ·   " + installed.Count + (installed.Count == 1 ? " Spiel" : " Spiele");
         Storage.ToolTip = library.Root;
         SettingsButton.IsEnabled = job == null;
-        PlanButton.IsEnabled = !updateRequired && job == null && online && catalog.Length > 0;
         var notices = new List<string>();
         int fresh = cache?.Unread.Count ?? 0;
         int upgrades = catalog.Count(Update);
@@ -293,10 +291,11 @@ public partial class MainWindow : Window
             var button = new Button
             {
                 Content = label,
+                BorderBrush = i == tab ? new SolidColorBrush(Color.FromRgb(36, 81, 83)) : Brushes.Transparent,
                 Foreground = (Brush)FindResource(i == tab ? "Mint" : "Muted"),
-                Background = i == tab ? new SolidColorBrush(Color.FromRgb(32, 49, 65)) : Brushes.Transparent,
+                Background = i == tab ? new SolidColorBrush(Color.FromRgb(16, 45, 50)) : Brushes.Transparent,
                 HorizontalContentAlignment = HorizontalAlignment.Left,
-                Margin = new Thickness(0, 0, 0, 5), Padding = new Thickness(13, 13, 9, 13)
+                Margin = new Thickness(0, 0, 0, 4), Padding = new Thickness(13, 10, 9, 10)
             };
             button.Click += (_, args) =>
             {
@@ -325,7 +324,8 @@ public partial class MainWindow : Window
             }).Where(g => g.Game.Title.Contains(Search.Text, StringComparison.CurrentCultureIgnoreCase))
             .Where(g => tab == 3 || filter.Matches(g, installed.ContainsKey(g.Game.Id),
                 filter.Storage > 1 && IsPreloaded(g))).ToList();
-        Section.Text = $"{tabs[tab]} · {games.Count}";
+        Section.Text = tabs[tab];
+        GameCount.Text = games.Count.ToString();
         selected = games.FirstOrDefault(g => g.Game.Id == selected?.Game.Id);
         if (selected == null) ShowLibrary();
         selected ??= games.FirstOrDefault();
@@ -372,11 +372,11 @@ public partial class MainWindow : Window
     {
         var layout = new StackPanel();
         var local = installed.GetValueOrDefault(game.Game.Id);
-        var status = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold };
+        var status = new TextBlock { FontSize = 13, FontWeight = FontWeights.Bold };
         ShowInstallation(status, local != null);
         layout.Children.Add(new Border
         {
-            Height = 115, CornerRadius = new CornerRadius(8, 8, 0, 0),
+            Height = 122, CornerRadius = new CornerRadius(10, 10, 0, 0),
             Child = new Border
             {
                 Child = status, Background = new SolidColorBrush(Color.FromArgb(232, 9, 9, 26)),
@@ -387,8 +387,9 @@ public partial class MainWindow : Window
         });
         layout.Children.Add(new TextBlock
         {
-            Text = (game.Details?.Favorite == true ? "★  " : "") + game.Game.Title, FontSize = 17, TextTrimming = TextTrimming.CharacterEllipsis,
-            Margin = new Thickness(14, 11, 12, 4)
+            Text = (game.Details?.Favorite == true ? "★  " : "") + game.Game.Title,
+            FontFamily = (FontFamily)FindResource("Head"), FontWeight = FontWeights.ExtraBold, FontSize = 23, TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(14, 9, 12, 2)
         });
         bool update = Update(game);
         layout.Children.Add(new TextBlock
@@ -396,7 +397,7 @@ public partial class MainWindow : Window
             Text = update && local != null ? "Update erforderlich" :
                 local != null ? $"Version {local.Release.Game.Version}" :
                 File.Exists(library.Archive(game)) ? "Vorgeladen" : Size(game.Bytes),
-            Foreground = update ? Brushes.Wheat : (Brush)FindResource("Muted"),
+            Foreground = update ? (Brush)FindResource("Gold") : (Brush)FindResource("Muted"),
             FontSize = 14, Margin = new Thickness(14, 0, 12, 13)
         });
         var face = new Grid();
@@ -406,11 +407,11 @@ public partial class MainWindow : Window
             {
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
                 CornerRadius = new CornerRadius(5), Margin = new Thickness(7), Padding = new Thickness(8, 3, 8, 3),
-                Background = update ? Brushes.Wheat : (Brush)FindResource("Mint"),
+                Background = update ? (Brush)FindResource("Gold") : (Brush)FindResource("Mint"),
                 Child = new TextBlock { Text = update ? "Update" : "Neu", FontSize = 12,
                     FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("Panel") }
             });
-        var outline = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(2),
+        var outline = new Border { CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(2),
             BorderBrush = (Brush)FindResource("Mint"), IsHitTestVisible = false,
             Visibility = selected?.Game.Id == game.Game.Id ? Visibility.Visible : Visibility.Hidden };
         face.Children.Add(outline);
@@ -466,9 +467,9 @@ public partial class MainWindow : Window
             StartJob(installed[selected!.Game.Id].Release, reset);
     }
 
-    async void StartJob(Release item, bool reset) => await RunQueue([item], reset, false);
+    async void StartJob(Release item, bool reset) => await RunJob(item, reset, false);
 
-    async Task RunQueue(Release[] items, bool reset, bool prepare)
+    async Task RunJob(Release item, bool reset, bool archiveOnly)
     {
         if (updateRequired)
         {
@@ -481,14 +482,10 @@ public partial class MainWindow : Window
         Activity.Visibility = Visibility.Visible;
         try
         {
-            foreach (var item in items)
-            {
-                if (!prepare && catalog.Any(r => CatalogCache.Newer(r, item)))
-                    throw new InvalidOperationException("Es gibt ein neueres Paket. Bitte die aktuelle Version auswählen.");
-                active = item;
-                await RunItem(item, reset, prepare, cancel);
-            }
-            if (prepare && peers != null) peers.Message = $"{items.Length} Pakete vorbereitet";
+            if (!archiveOnly && catalog.Any(r => CatalogCache.Newer(r, item)))
+                throw new InvalidOperationException("Es gibt ein neueres Paket. Bitte die aktuelle Version auswählen.");
+            active = item;
+            await RunItem(item, reset, archiveOnly, cancel);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
@@ -509,7 +506,7 @@ public partial class MainWindow : Window
         }
     }
 
-    async Task RunItem(Release item, bool reset, bool prepare, CancellationTokenSource cancel)
+    async Task RunItem(Release item, bool reset, bool archiveOnly, CancellationTokenSource cancel)
     {
         sourceStart = peers?.FromServer ?? 0;
         peerStart = peers?.FromPeers ?? 0;
@@ -521,7 +518,7 @@ public partial class MainWindow : Window
         long? start = null;
         var progress = new Progress<Transfer>(value =>
         {
-            Phase.Text = (prepare ? "LAN vorbereiten   ·   " : "") + item.Game.Title + "   ·   " + value.Stage;
+            Phase.Text = item.Game.Title + "   ·   " + value.Stage;
             Progress.IsIndeterminate = value.Total == 0;
             if (value.Total == 0) return;
             Progress.Value = value.Done * 100d / value.Total;
@@ -543,7 +540,7 @@ public partial class MainWindow : Window
             if (interval.ElapsedMilliseconds < 120 && value.Done > 0 && value.Done != value.Total) return;
             interval.Restart();
             ((IProgress<Transfer>)progress).Report(value);
-        }, cancel.Token, online ? peers : null, prepare));
+        }, cancel.Token, online ? peers : null, archiveOnly));
     }
 
     void Cancel(object sender, RoutedEventArgs e) => job?.Cancel();

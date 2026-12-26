@@ -7,7 +7,7 @@ LANlib verteilt eigene Spielepakete im lokalen Netzwerk. Der Server verwaltet di
 ## Schnellstart
 
 1. Speichere **LANlib.Server.exe** auf dem Server-PC in einem beschreibbaren Ordner. Wähle im Serverfenster einen separaten Paketordner und klicke auf **Server starten**. Die Downloads enthalten keine Spiele.
-2. Speichere **LANlib.exe** auf jedem Spiele-PC in einem eigenen beschreibbaren Ordner. Die Schaltfläche **Client · Link kopieren** im Serverfenster liefert auch einen direkten LAN-Download. Beim Erstbezug über das LAN den Zertifikatsfingerabdruck prüfen.
+2. Speichere **LANlib.exe** auf jedem Spiele-PC in einem eigenen beschreibbaren Ordner. Die Schaltfläche **Client-Link kopieren** im Serverfenster liefert auch einen direkten LAN-Download. Beim Erstbezug über das LAN den Zertifikatsfingerabdruck prüfen.
 3. Der Client sucht beim ersten Start automatisch nach LANlib-Servern. Ein Treffer wird vorausgefüllt. Bei mehreren Treffern einen Server auswählen und **Verbinden** anklicken. Über **Einstellungen → Im LAN suchen** kannst du die Suche wiederholen oder die Adresse manuell eingeben. Vergleiche den SHA-256-Fingerabdruck im Client mit dem Serverfenster. LANlib merkt sich Server und Zertifikat.
 4. Öffne eine Kachel und wähle **Installieren**. Spiele und Archive liegen standardmäßig in **games** neben der Client-EXE. Der Client reagiert auf Katalogmeldungen und prüft zusätzlich alle 30 Sekunden auf Änderungen.
 
@@ -39,13 +39,13 @@ Ein unvollständiges neues Spiel bleibt für Clients unsichtbar. Überschreibst 
 
 Vergib für geänderte Inhalte eine höhere Paketversion. Sobald eine Änderung eingelesen ist, meldet der Server den neuen Katalogstand mit der nächsten Client-Rückmeldung. Die Clients aktualisieren ihren Katalog auch bei deaktiviertem P2P automatisch.
 
-Beim ersten Verbinden gilt der aktuelle Katalog als Ausgangsbestand. Später hinzugefügte Spiele tragen **Neu**, bis du die Karte auf diesem PC öffnest. Eine höhere Version erhält **Update**. Öffne das installierte Spiel und klicke auf **Aktualisieren**. Bis zum erfolgreichen Wechsel bleibt der alte Spielstart über LANlib gesperrt, auch offline. Eine laufende Partie bleibt offen. **LAN vorbereiten** lädt nur das Archiv und ersetzt die Installation nicht.
+Beim ersten Verbinden gilt der aktuelle Katalog als Ausgangsbestand. Später hinzugefügte Spiele tragen **Neu**, bis du die Karte auf diesem PC öffnest. Eine höhere Version erhält **Update**. Öffne das installierte Spiel und klicke auf **Aktualisieren**. Bis zum erfolgreichen Wechsel bleibt der alte Spielstart über LANlib gesperrt, auch offline. Eine laufende Partie bleibt offen.
 
 ## LANcade über GitHub
 
-Im laufenden Server **LANcade über GitHub** aktivieren. In der geschützten Webansicht heißt die Option **LANcade automatisch von GitHub laden**. Sie gilt für den gewählten Paketordner. In neuen Ordnern bleibt sie zunächst aus. Die erste Prüfung startet beim Einschalten. Weitere Prüfungen erfolgen beim Serverstart und alle 15 Minuten.
+**LANcade automatisch von GitHub laden** ist standardmäßig eingeschaltet. Der Server prüft beim Start und alle 15 Minuten auf neue Versionen. Beim Abschalten bleibt das vorhandene Paket erhalten. LANlib merkt sich diese Auswahl für den jeweiligen Paketordner.
 
-LANlib verwendet ausschließlich das [stabile Windows-Release von LANcade](https://github.com/Bibedibabedibuh/LANcade/releases/latest). Der Server prüft Dateigröße, SHA-256, ZIP-Inhalt, Produktname und EXE-Version. Erst danach ersetzt er das Paket unter **LANcade-GitHub\lancade.lanlib.zip**. Bei einem Fehler bleibt die bisherige Version erhalten. Der Side-Ordner **LANcade-GitHub\lancade.lanlib** enthält die bearbeitbaren Metadaten, die Grafiken und bei aktivem Import die Datei **github.enabled**. Ausschalten behält das Paket. Löschen über das Kontextmenü entfernt auch die Aktivierung.
+LANlib verwendet ausschließlich das [stabile Windows-Release von LANcade](https://github.com/Bibedibabedibuh/LANcade/releases/latest). Der Server prüft Dateigröße, SHA-256, ZIP-Inhalt, Produktname und EXE-Version. Erst danach ersetzt er das Paket unter **LANcade-GitHub\lancade.lanlib.zip**. Bei einem Fehler bleibt die bisherige Version erhalten. Der Side-Ordner **LANcade-GitHub\lancade.lanlib** enthält die bearbeitbaren Metadaten, die Grafiken und die Screenshots. Beim Abschalten wird **LANcade-GitHub\github.disabled** angelegt. Beim Löschen des verwalteten Pakets wird der automatische Import ebenfalls abgeschaltet.
 
 Für eine einmalige Einrichtung über die Kommandozeile aktiviert der folgende Aufruf den automatischen Import und lädt die aktuelle Fassung direkt in den angegebenen Paketordner.
 
@@ -57,14 +57,16 @@ Ab LANlib 0.4.3 und LANcade 1.28.1 übernimmt der LANlib-Server die Versionsprü
 
 Bei einem Windows-Dienst benötigt **LocalService** Änderungsrechte im Unterordner **LANcade-GitHub**. Das Dienstskript ab 0.4.2 richtet sie ein. Bei älteren Dienstinstallationen den Unterordner vorab anlegen und dem Dienstkonto dort Änderungsrechte geben.
 
-## LAN vorbereiten und verteilen
+## Spiele über P2P verteilen
 
 1. Starte die Clients auf den vorgesehenen PCs und verbinde sie mit demselben Server. Die Windows-Firewall muss im privaten LAN TCP und UDP 8743 am Server und TCP 8744 für eingehende Peer-Verbindungen am Client erlauben.
-2. Markiere im Serverfenster Spiele und Ziel-PCs und klicke auf **LAN vorbereiten**. Alternativ wählst du im Client über **LAN vorbereiten** mehrere Spiele zum lokalen Vorladen aus. LANlib speichert die geprüften Archive. Zum Entpacken und Einrichten klickt der Spieler später auf **Installieren**.
+2. Wähle im Client ein Spiel und klicke auf **Installieren** oder **Archiv vorladen**. Geprüfte Archive bleiben für Reparaturen und zur Verteilung an andere PCs erhalten.
 3. Lass die Clients als Quellen geöffnet oder minimiert. Nachfolgende Rechner beziehen bis zu sechs Blöcke parallel. Der Server liefert die Prüfsummen und springt bei fehlenden, fehlerhaften oder unerreichbaren Quellen ein. LANlib prüft jeden 8-MiB-Block und das gesamte Archiv mit SHA-256. Abgebrochene Downloads werden anhand der bereits geprüften Blöcke fortgesetzt.
-4. Über **Einstellungen** steuerst du P2P, Upload und Download, reinen Serverbezug, die Freigabe beim Minimieren und die Annahme von Vorladeaufträgen. Im Spiel kann LANlib den Upload auf 2 MiB/s begrenzen. Ein Limit von 0 bedeutet unbegrenzt. Der Server begrenzt den gesamten Paket-Upload und kann P2P zentral abschalten.
+4. Über **Einstellungen** steuerst du P2P, Upload und Download, reinen Serverbezug, die Freigabe beim Minimieren. Im Spiel kann LANlib den Upload auf 2 MiB/s begrenzen. Ein Limit von 0 bedeutet unbegrenzt. Der Server begrenzt den gesamten Paket-Upload und kann P2P zentral abschalten.
 
-Die Webansicht und das Serverfenster zeigen verfügbare Versionen pro PC, Übertragungsraten und die seit Serverstart von Peers bezogenen Datenmengen. Für die Webansicht meldest du dich mit dem Nickname oder der E-Mail-Adresse und dem Passwort eines LANdash-Admins an. Prüfe vor der Passworteingabe den Zertifikat-Fingerabdruck am Server. LANlib prüft die Anmeldung über HTTPS bei LANdash und speichert das Passwort nicht. Für die Anmeldung braucht der Server eine Internetverbindung. Die Sitzung endet nach vier Stunden, bei **Abmelden** oder beim Serverneustart. Der frühere Admin-Code ist ungültig. Die Windows-Clients können weiter ohne Webanmeldung Pakete laden. Vorladeaufträge richten sich an aktuell verbundene Clients. Sie verfallen bei einem Neustart des Servers.
+Das Windows-Programm verwendet dieselbe Oberfläche wie **https://RECHNERNAME:8743/** im Browser. Für das Fenster wird Microsoft Edge WebView2 benötigt. **Webadresse kopieren** liefert die Adresse für andere Geräte im LAN. Die eigene Serverinstanz öffnet ihre Verwaltung direkt im Programm, auch ohne Internet. Ein zufälliger Schlüssel gilt nur für das aktuelle Fenster auf dem Server-PC. Der Browser und der Zugriff auf den Windows-Dienst verlangen eine LANdash-Anmeldung. Die Anwendung lädt die Schriften Chakra Petch und Barlow Condensed lokal.
+
+Beide Ansichten zeigen verfügbare Versionen pro PC, Übertragungsraten und die seit Serverstart von Peers bezogenen Datenmengen. Für die Anmeldung über **landash.dg-media.com** verwendest du den Nickname oder die E-Mail-Adresse und das Passwort eines LANdash-Admins. Prüfe vor der Passworteingabe den Zertifikat-Fingerabdruck am Server. Im eigenständigen Programm zeigt der Online-Status beim Überfahren mit der Maus den Fingerabdruck. Im Dienstbetrieb findest du ihn unter **%ProgramData%\LANlib\Server\Fingerprint.txt**. LANlib prüft die Anmeldung über HTTPS bei LANdash und speichert das Passwort nicht. Für die Anmeldung braucht der Server eine Internetverbindung. Die Sitzung endet nach vier Stunden, bei **Abmelden** oder beim Serverneustart. Der frühere Admin-Code ist ungültig. Die Windows-Clients können weiter ohne Webanmeldung Pakete laden.
 
 ## Office-PC als dauerhafter Server
 
@@ -76,9 +78,9 @@ Kopiere den Ordner **Server** an einen festen, für das Dienstkonto lesbaren Ort
 
 Das Skript registriert **LANlib** mit automatischem Start als **LocalService**, erteilt dem Konto Leserechte am Paketordner und Rechte zum Anlegen und Pflegen der Metadaten in Unterordnern und erlaubt TCP und UDP 8743 aus dem lokalen Subnetz im privaten Windows-Netzwerkprofil. Der PC muss für Downloads wach sein. Der Dienst legt seine eigene Identität, den Katalog und den Fingerabdruck unter **%ProgramData%\LANlib\Server** ab. Beim Start im Fenster liegt das entsprechende Verzeichnis unter **%LOCALAPPDATA%\LANlib\Server**. Bei einem Wechsel des Zertifikats verbindest du den Client über **Einstellungen** erneut und vergleichst den neuen Wert mit **Fingerprint.txt**.
 
-Beim Öffnen erkennt die Serveroberfläche den lokalen Windows-Dienst **LANlib**. Ist er aktiv, zeigt sie den Dienststatus, den Client-Link und den Zugang zur geschützten Webansicht. Sie startet keine zweite Instanz. Das Schließen des Fensters lässt den Dienst weiterlaufen. Bei gestopptem oder fehlendem Dienst steht der eigenständige Desktopbetrieb zur Verfügung.
+Beim Öffnen erkennt die Serveroberfläche den lokalen Windows-Dienst **LANlib**. Ist er aktiv, öffnet sie die geschützte Verwaltung direkt im Programmfenster. Sie startet keine zweite Instanz. Das Schließen des Fensters lässt den Dienst weiterlaufen. Bei gestopptem oder fehlendem Dienst steht der eigenständige Desktopbetrieb zur Verfügung.
 
-Die Statusseite unter **https://RECHNERNAME:8743/** zeigt Pakete und Importfehler. Der Server verwendet ein selbstsigniertes Zertifikat. Browser melden es beim ersten Zugriff als unbekannt. Prüfe den Fingerabdruck am Office-PC. Alle erreichbaren LAN-Teilnehmer können freigegebene Pakete lesen. Verwaltet wird der Bestand über den Paketordner, optional per Windows-Freigabe mit Schreibrechten für den Admin.
+Die Statusseite unter **https://RECHNERNAME:8743/** zeigt Pakete und Importfehler. Der Server verwendet ein selbstsigniertes Zertifikat. Browser melden es beim ersten Zugriff als unbekannt. Prüfe den Fingerabdruck am Office-PC. Alle erreichbaren LAN-Teilnehmer können freigegebene Pakete lesen. Neue Pakete kopierst du in den Paketordner. Zum Bearbeiten oder Löschen braucht das Dienstkonto die entsprechenden Windows-Dateirechte. Ohne Löschrechte bleibt das Paket erhalten.
 
 Mit **.\Dienst.ps1 -Entfernen** entfernst du Dienst und Firewallregeln. Paketordner, Daten des Dienstes und die vergebenen Ordnerrechte bleiben bestehen. Für einen Ordnerwechsel registrierst du den Dienst anschließend mit dem neuen Pfad.
 
@@ -116,7 +118,7 @@ Der Befehl prüft das Paket und veröffentlicht es durch Umbenennen der temporä
 
 Zum Archiv **mein-spiel.lanlib.zip** gehört der Unterordner **mein-spiel.lanlib**. Der Server erstellt fehlende Begleitordner beim Einlesen. Die Version steht in **lanlib.json** und **metadata.xml**. Die Dateinamen bleiben bei Updates stabil. Archivgröße und entpackte Größe werden in Bytes ermittelt. Beim Versionswechsel aktualisiert der Server das Paketdatum.
 
-Ein Rechtsklick auf ein Spiel im Serverfenster öffnet das Menü für genau diese Zeile. Damit kannst du Metadaten bearbeiten, das Paket im Explorer anzeigen, den Side-Ordner öffnen oder den Paketpfad kopieren. **Löschen…** zeigt alle katalogisierten Versionen dieser Spiel-ID mit Pfaden an. Erst nach Bestätigung entfernt LANlib die aufgeführten Archive und Side-Ordner einschließlich aller Inhalte endgültig. Lokale Spielkopien der Clients bleiben erhalten.
+Ein Klick auf einen Spielnamen öffnet den Editor. Ein Rechtsklick oder **⋯** öffnet die Aktionen für genau diese Zeile. Im Programm und nach der LANdash-Admin-Anmeldung im Browser kannst du Metadaten bearbeiten, Grafiken ablegen und Pakete löschen. **Löschen …** listet alle betroffenen Archive und Side-Ordner auf. Erst **Endgültig löschen** entfernt diese samt Inhalt vom Server. Bei einem geänderten Katalog ist eine neue Bestätigung erforderlich. Kopien auf den Clients bleiben erhalten. Die Explorer-Befehle und das Kopieren des lokalen Pfads stehen in der eigenständigen Windows-App zur Verfügung.
 
 Markiere ein Spiel im Serverfenster und wähle **Metadaten bearbeiten**. Im Dialog kannst du Titel, Beschreibung, Genre, Jahr, Spielerzahl, Paketdatum, Favorit und YouTube-Link bearbeiten. Bei Spielmodi und Voraussetzungen wechselt ein Klick zwischen **Offen**, **Ja** und **Nein**.
 

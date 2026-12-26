@@ -15,6 +15,7 @@ internal sealed class LancadeFeed(Catalog catalog) : BackgroundService
         {
             try
             {
+                while (!catalog.Ready) await Task.Delay(500, stoppingToken);
                 await catalog.ImportLancade(http, stoppingToken);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
@@ -38,7 +39,7 @@ partial class Catalog
     // Keep write permissions separate from the server's read-only manual packages.
     internal string LancadeFolder => Path.Combine(root, "LANcade-GitHub");
     internal string LancadePath => Path.Combine(LancadeFolder, "lancade.lanlib.zip");
-    string Marker => Path.Combine(Sidecar.Folder(LancadePath), "github.enabled");
+    string DisabledMarker => Path.Combine(LancadeFolder, "github.disabled");
     readonly SemaphoreSlim lancadeCheck = new(0, 1);
     internal volatile string LancadeMessage = "";
     internal volatile bool Importing;
@@ -49,7 +50,7 @@ partial class Catalog
         return dir.Exists && dir.Attributes.HasFlag(FileAttributes.ReparsePoint);
     }
     bool SafeFolder => !Linked(LancadeFolder) && !Linked(Sidecar.Folder(LancadePath));
-    internal bool LancadeEnabled => File.Exists(Marker) && SafeFolder;
+    internal bool LancadeEnabled => Directory.Exists(root) && SafeFolder && !File.Exists(DisabledMarker);
 
     internal bool ManagedPath(string path) =>
         string.Equals(path, LancadePath, StringComparison.OrdinalIgnoreCase) && SafeFolder;
@@ -63,16 +64,16 @@ partial class Catalog
         {
             if (!Directory.Exists(root) || !SafeFolder)
                 throw new IOException("LANcade-Paketordner nicht verfügbar oder verknüpft.");
+            Directory.CreateDirectory(LancadeFolder);
             if (enabled)
             {
-                Directory.CreateDirectory(Sidecar.Folder(LancadePath));
-                if (!File.Exists(Marker)) File.Open(Marker, FileMode.CreateNew).Dispose();
+                if (File.Exists(DisabledMarker)) File.Delete(DisabledMarker);
                 LancadeMessage = "LANcade · Prüfung angefordert";
                 if (lancadeCheck.CurrentCount == 0) lancadeCheck.Release();
             }
             else
             {
-                if (File.Exists(Marker)) File.Delete(Marker);
+                if (!File.Exists(DisabledMarker)) File.Open(DisabledMarker, FileMode.CreateNew).Dispose();
                 LancadeMessage = "";
             }
         }
@@ -107,6 +108,7 @@ partial class Catalog
             LancadeMessage = $"LANcade {previous} · aktuell";
             return;
         }
+        Directory.CreateDirectory(Sidecar.Folder(file));
         var temp = file + "." + Guid.NewGuid().ToString("N") + ".part";
         var probe = temp + ".probe";
         Importing = true;

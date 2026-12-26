@@ -6,7 +6,7 @@ using LANlib;
 sealed class DashboardChecks : HttpMessageHandler
 {
     static readonly string Device = new('d', 64), Token = new('c', 64);
-    static readonly string Url = "https://lanparty.dg-media.com/?login#lanlib=" + new string('a', 32);
+    static readonly string Url = "https://landash.dg-media.com/?login#lanlib=" + new string('a', 32);
     readonly Queue<(string Action, string? Bearer, object Response)> answers = new();
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
@@ -15,7 +15,7 @@ sealed class DashboardChecks : HttpMessageHandler
         using var doc = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancel));
         var client = action == "legacy" ? "lancade" : "lanlib";
         if (action == "legacy") action = "profile";
-        if (request.RequestUri?.AbsoluteUri != $"https://lanparty.dg-media.com/?api&{client}=1" ||
+        if (request.RequestUri?.AbsoluteUri != $"https://landash.dg-media.com/?api&{client}=1" ||
             request.Method != HttpMethod.Post || doc.RootElement.GetProperty("action").GetString() != action ||
             request.Headers.Authorization?.ToString() != (bearer == null ? null : "Bearer " + bearer) ||
             (action == "pair" && doc.RootElement.GetProperty("code").GetString() != "012345"))
@@ -31,13 +31,16 @@ sealed class DashboardChecks : HttpMessageHandler
         var profile = new PlayerProfile(new string('e', 32), "Test", null, null, false, "Testperson LANlib");
         var start = new { verificationUrl = Url, userCode = "5CD3B0E8", deviceToken = Device, expiresIn = 300, interval = 3 };
         var ok = new { status = "approved", profile, profileToken = Token };
-        handler.answers.Enqueue(("loginStart", null, start with { verificationUrl = Url + "&invalid" }));
-        try
+        foreach (var address in new[] { Url + "&invalid", Url.Replace("landash.", "other."), Url.Replace("https://", "http://") })
         {
-            await api.Login((_, _) => throw new Exception("Ungültige Adresse angezeigt"), default);
-            throw new Exception("Ungültige Anmeldeadresse angenommen");
+            handler.answers.Enqueue(("loginStart", null, start with { verificationUrl = address }));
+            try
+            {
+                await api.Login((_, _) => throw new Exception("Ungültige Adresse angezeigt"), default);
+                throw new Exception("Ungültige Anmeldeadresse angenommen");
+            }
+            catch (IOException) { Console.WriteLine("OK  Abweichende Anmeldeadresse abgewiesen"); }
         }
-        catch (IOException) { Console.WriteLine("OK  Abweichende Anmeldeadresse abgewiesen"); }
         handler.answers.Enqueue(("loginStart", null, start));
         using var cancel = new CancellationTokenSource();
         try

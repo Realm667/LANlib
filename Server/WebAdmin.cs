@@ -5,10 +5,15 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 
-sealed class WebAdmin(Func<HttpMessageHandler>? handler = null)
+sealed class WebAdmin(Func<HttpMessageHandler>? handler = null, string? windowKey = null)
 {
+    public const string WindowHeader = "X-LANlib-Window";
+    public bool IsWindow(HttpContext ctx) => windowKey != null &&
+        ctx.Connection.RemoteIpAddress is { } address && IPAddress.IsLoopback(address) &&
+        ctx.Request.Headers[WindowHeader] == windowKey;
+
     const string Cookie = "__Host-LANlib";
-    const string Dashboard = "https://lanparty.dg-media.com/?api&admin";
+    const string Dashboard = "https://landash.dg-media.com/?api&admin";
     readonly ConcurrentDictionary<string, DateTimeOffset> sessions = new();
 
     public static void Configure(IServiceCollection services) => services.AddRateLimiter(options =>
@@ -28,7 +33,7 @@ sealed class WebAdmin(Func<HttpMessageHandler>? handler = null)
         {
             ctx.Response.Headers.CacheControl = "no-store";
             ctx.Response.Headers.XContentTypeOptions = "nosniff";
-            ctx.Response.Headers.ContentSecurityPolicy = "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+            ctx.Response.Headers.ContentSecurityPolicy = "default-src 'self'; img-src 'self' blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
             await next();
         });
         app.MapGet("/login", () => Results.Stream(
@@ -40,7 +45,7 @@ sealed class WebAdmin(Func<HttpMessageHandler>? handler = null)
         {
             var request = context.HttpContext.Request;
             var id = request.Cookies[Cookie];
-            if (id == null || !sessions.TryGetValue(id, out var end) || end <= DateTimeOffset.UtcNow)
+            if (!IsWindow(context.HttpContext) && (id == null || !sessions.TryGetValue(id, out var end) || end <= DateTimeOffset.UtcNow))
                 return ValueTask.FromResult<object?>(request.Path == "/" ? Results.Redirect("/login") : Results.Unauthorized());
             if (!HttpMethods.IsGet(request.Method) && request.Headers["X-LANlib"] != "1")
                 return ValueTask.FromResult<object?>(Results.StatusCode(403));

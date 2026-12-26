@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <PropertyGroup><OutputType>Exe</OutputType><UseWPF>true</UseWPF></PropertyGroup>
   <ItemGroup><ProjectReference Include="../Core/LANlib.Core.csproj"/></ItemGroup>
   <ItemGroup>
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
     <ProjectReference Include="../Server/LANlib.Server.csproj"/>
-    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF"/>
     <FrameworkReference Include="Microsoft.AspNetCore.App"/>
   </ItemGroup>
   <ItemGroup><Compile Include="../Client/DashboardApi.cs" Link="DashboardApi.cs"/></ItemGroup>

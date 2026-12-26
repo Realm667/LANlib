@@ -5,7 +5,7 @@ using System.Diagnostics;
 namespace LANlib;
 
 public record Sharing(bool Enabled = true, bool ServerOnly = false, int Download = 0, int Upload = 0,
-    bool ReducePlaying = true, bool Background = true, bool AcceptPreparation = true);
+    bool ReducePlaying = true, bool Background = true);
 public record Policy(bool Enabled = true, int ServerLimit = 0);
 public record Stock(string Hash, byte[]? Map = null)
 {
@@ -19,16 +19,14 @@ public record PlayerAvatar(Guid Id, byte[]? Pixels)
     public const int ByteCount = Stride * Side;
 }
 public record Presence(Guid Id, string Name, int Port, string Pin, Stock[] Offers, string? Active,
-    long Down, long Up, long Received, bool CanPrepare, Guid Accepted, string Status,
+    long Down, long Up, long Received, string Status,
     string[]? Installed = null, string[]? Ready = null, string? RealName = null, string? Computer = null,
     string? PlayerColor = null, PlayerAvatar? Avatar = null);
 public record Source(Guid Id, string Address, int Port, string Pin, Stock[] Offers);
-public record Preparation(Guid Job, string[] Hashes);
-public record Assignment(Guid[] Clients, string[] Hashes);
-public record DirectoryReply(bool Enabled, Source[] Peers, string Key, Preparation? Prepare,
+public record DirectoryReply(bool Enabled, Source[] Peers, string Key,
     Guid? AvatarId = null, string? CatalogRevision = null);
 public record ClientInfo(Guid Id, string Name, string Address, string[] Games, string? Activity,
-    long Down, long Up, bool CanPrepare, string Status, string[]? Installed = null, string[]? Ready = null, string[]? Complete = null)
+    long Down, long Up, string Status, string[]? Installed = null, string[]? Ready = null, string[]? Complete = null)
 {
     // Only the local server window needs these fields. The public status endpoint omits them.
     [System.Text.Json.Serialization.JsonIgnore] public string? RealName { get; init; }

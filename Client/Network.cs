@@ -15,7 +15,6 @@ public partial class MainWindow
     readonly SemaphoreSlim artworkSync = new(1, 1);
     PeerSession? peers;
     long sourceStart, peerStart;
-    bool processing;
 
     async Task SyncPeers(bool restart = false)
     {
@@ -49,7 +48,7 @@ public partial class MainWindow
     {
         var tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         long retryAfter = 0;
-        tick.Tick += async (_, _) =>
+        tick.Tick += (_, _) =>
         {
             if (peers?.CatalogRevision is { } revision && revision != catalogRevision &&
                 !refreshing && Config.IsEnabled && Environment.TickCount64 >= retryAfter)
@@ -58,7 +57,7 @@ public partial class MainWindow
                 _ = Refresh();
             }
             UpdateReadiness();
-            if (peers == null || processing) return;
+            if (peers == null) return;
             var options = prefs.Network ?? new();
             peers.Playing = installed.Values.Any(library.Running);
             peers.BackgroundAllowed = options.Background || WindowState != WindowState.Minimized;
@@ -67,14 +66,6 @@ public partial class MainWindow
                 $"\n↑ {Size(peers.UploadRate)}/s\n{peers.Message}";
             if (job != null)
                 Sources.Text = $"Server {Size(peers.FromServer - sourceStart)}   ·   P2P {Size(peers.FromPeers - peerStart)}   ·   ↑ {Size(peers.UploadRate)}/s";
-            if (updateRequired || !online || job != null || Config.IsVisible || Overlay.IsVisible || !options.AcceptPreparation ||
-                peers.Pending is not { } pending) return;
-            var targets = catalog.Where(r => pending.Hashes.Contains(r.Hash)).ToArray();
-            if (targets.Length != pending.Hashes.Length) return;
-            processing = true;
-            peers.Accept(pending);
-            try { await RunQueue(targets, false, true); }
-            finally { processing = false; }
         };
         tick.Start();
         _ = LoadArtwork(catalog);
@@ -85,30 +76,7 @@ public partial class MainWindow
         };
     }
 
-    void Plan(object sender, RoutedEventArgs e)
-    {
-        if (!Config.IsEnabled) return;
-        OpenOverlay("LAN vorbereiten", true);
-        AddParagraph("Die ausgewählten Archive werden auf diesem PC gespeichert und können anschließend im LAN verteilt werden.");
-        foreach (var item in catalog.OrderBy(r => r.Game.Title))
-            ContentList.Children.Add(new CheckBox
-            {
-                Content = $"{item.Label}   ·   {Size(item.Bytes)}" + (File.Exists(library.Archive(item)) ? "   ·   lokal" : ""),
-                Tag = item, Foreground = Brushes.White, Margin = new Thickness(0, 9, 0, 9),
-                IsChecked = item.Game.Id == selected?.Game.Id
-            });
-    }
-
-    async void PreloadClick(object sender, RoutedEventArgs e)
-    {
-        var targets = ContentList.Children.OfType<CheckBox>().Where(c => c.IsChecked == true)
-            .Select(c => (Release)c.Tag).ToArray();
-        if (targets.Length == 0) { DialogTitle.Text = "Mindestens ein Spiel auswählen"; return; }
-        CloseOverlay(sender, e);
-        await RunQueue(targets, false, true);
-    }
-
-    void OpenOverlay(string title, bool prepare, double maxHeight = 590)
+    void OpenOverlay(string title, double maxHeight = 590)
     {
         Config.Visibility = Visibility.Collapsed;
         loginCancel?.Cancel();
@@ -120,7 +88,6 @@ public partial class MainWindow
         ContentList.Children.Clear();
         DialogTitle.Text = title;
         OverlayCard.MaxHeight = maxHeight;
-        Preload.Visibility = prepare ? Visibility.Visible : Visibility.Collapsed;
         Overlay.Visibility = Visibility.Visible;
     }
 

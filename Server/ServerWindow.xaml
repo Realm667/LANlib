@@ -1,6 +1,6 @@
 <Window x:Class="ServerWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Icon="Server.ico"
- Title="LANlib Server" Background="#09091A" Foreground="#F5F4FF" FontFamily="Segoe UI" FontSize="15"
+ Title="LANlib Server" Background="#09091A" Foreground="#F5F4FF" FontFamily="./Assets/#Chakra Petch Medium, Segoe UI" FontSize="15"
  Width="1220" Height="810" MinWidth="930" MinHeight="650" WindowStartupLocation="CenterScreen">
  <Window.Resources>
   <Style TargetType="Button">
@@ -17,292 +17,33 @@
     </ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
   </Style>
-  <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#F5F4FF"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
-  <Style TargetType="DataGrid">
-   <Setter Property="AutoGenerateColumns" Value="False"/>
-   <Setter Property="HeadersVisibility" Value="Column"/>
-   <Setter Property="IsReadOnly" Value="True"/>
-   <Setter Property="CanUserAddRows" Value="False"/>
-   <Setter Property="CanUserReorderColumns" Value="False"/>
-   <Setter Property="CanUserResizeRows" Value="False"/>
-   <Setter Property="CanUserSortColumns" Value="False"/>
-   <Setter Property="Background" Value="Transparent"/>
-   <Setter Property="BorderThickness" Value="0"/>
-   <Setter Property="Foreground" Value="#F5F4FF"/>
-   <Setter Property="FontSize" Value="14"/>
-   <Setter Property="GridLinesVisibility" Value="Horizontal"/>
-   <Setter Property="HorizontalGridLinesBrush" Value="#302F4B"/>
-   <Setter Property="RowBackground" Value="Transparent"/>
-   <Setter Property="ColumnHeaderHeight" Value="33"/>
-  </Style>
-  <Style TargetType="DataGridColumnHeader">
-   <Setter Property="Background" Value="#272641"/><Setter Property="Foreground" Value="#C9C8E6"/>
-   <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="13"/>
-   <Setter Property="Padding" Value="5,0"/><Setter Property="BorderThickness" Value="0"/>
-  </Style>
-  <Style TargetType="DataGridCell">
-   <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
-   <Setter Property="Foreground" Value="#F5F4FF"/>
-   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell">
-    <Border Padding="5,7" Background="Transparent"><ContentPresenter VerticalAlignment="Center"/></Border>
-   </ControlTemplate></Setter.Value></Setter>
-  </Style>
-  <Style TargetType="DataGridRow">
-   <Setter Property="IsEnabled" Value="{Binding Info.Available}"/>
-   <Setter Property="Cursor" Value="Hand"/>
-   <Setter Property="ToolTip" Value="{Binding Info.Hint}"/>
-   <EventSetter Event="PreviewMouseLeftButtonDown" Handler="ToggleRow"/>
-   <Style.Triggers>
-    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#242342"/></Trigger>
-    <DataTrigger Binding="{Binding Checked}" Value="True"><Setter Property="Background" Value="#193445"/></DataTrigger>
-    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".58"/></Trigger>
-   </Style.Triggers>
-  </Style>
-  <Style x:Key="CellText" TargetType="TextBlock">
-   <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-   <Setter Property="VerticalAlignment" Value="Center"/>
-  </Style>
-  <ContextMenu x:Key="GameMenu" Opened="GameMenuOpened" MinWidth="250"
-               FontFamily="Segoe UI" FontSize="14" Foreground="#F5F4FF">
-   <ContextMenu.Template>
-    <ControlTemplate TargetType="ContextMenu">
-     <Border Background="#171730" BorderBrush="#414060" BorderThickness="1" CornerRadius="9" Padding="5">
-      <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
-     </Border>
-    </ControlTemplate>
-   </ContextMenu.Template>
-   <ContextMenu.Resources>
-    <Style TargetType="MenuItem">
-     <Setter Property="Foreground" Value="#F5F4FF"/>
-     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
-      <Border Name="Surface" CornerRadius="5" Padding="12,9" Background="Transparent">
-       <DockPanel>
-        <TextBlock FontFamily="Segoe MDL2 Assets" Width="28" VerticalAlignment="Center" Text="{TemplateBinding Tag}"/>
-        <ContentPresenter ContentSource="Header"/>
-       </DockPanel>
-      </Border>
-      <ControlTemplate.Triggers>
-       <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Surface" Property="Background" Value="#313155"/></Trigger>
-      </ControlTemplate.Triggers>
-     </ControlTemplate></Setter.Value></Setter>
-    </Style>
-    <Style TargetType="Separator">
-     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Separator">
-      <Border Background="#383754" Height="1" Margin="9,4"/>
-     </ControlTemplate></Setter.Value></Setter>
-    </Style>
-   </ContextMenu.Resources>
-   <MenuItem Header="Metadaten bearbeiten" Tag="&#xE70F;" Click="EditPackage"/>
-   <MenuItem Header="Paket im Explorer zeigen" Tag="&#xE8B7;" Click="RevealPackage"/>
-   <MenuItem Header="Side-Ordner öffnen" Tag="&#xE838;" Click="OpenSideFolder"/>
-   <MenuItem Header="Paketpfad kopieren" Tag="&#xE8C8;" Click="CopyPackagePath"/>
-   <Separator/>
-   <MenuItem Header="Löschen…" Tag="&#xE74D;" Foreground="#FF858F" Click="DeletePackage"/>
-  </ContextMenu>
-  <Style x:Key="Secondary" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
-   <Setter Property="Foreground" Value="#B0AFD1"/><Setter Property="FontSize" Value="12"/>
-   <Setter Property="Margin" Value="0,2,0,0"/>
-  </Style>
-  <Style x:Key="GenreCell" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
-   <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="MaxHeight" Value="38"/>
-  </Style>
-  <DataTemplate x:Key="SelectRow">
-   <CheckBox IsChecked="{Binding Checked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-             AutomationProperties.Name="{Binding Info.Title}" HorizontalAlignment="Center"/>
-  </DataTemplate>
-  <DataTemplate x:Key="TitleCell">
-   <StackPanel>
-    <TextBlock Text="{Binding Info.Title}" Style="{StaticResource CellText}" FontWeight="SemiBold"/>
-    <TextBlock Text="{Binding Info.Subtitle}" Style="{StaticResource Secondary}"/>
-   </StackPanel>
-  </DataTemplate>
   <Style TargetType="TextBox">
    <Setter Property="Background" Value="#101026"/><Setter Property="Foreground" Value="White"/>
    <Setter Property="CaretBrush" Value="White"/><Setter Property="BorderBrush" Value="#414060"/>
    <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Padding" Value="10,6"/>
   </Style>
  </Window.Resources>
- <Grid Margin="28,22">
-  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
-  <DockPanel>
-   <Image Source="Server.ico" Width="46" Height="46" Margin="0,0,10,0"/>
-   <TextBlock FontWeight="Bold" FontSize="27" VerticalAlignment="Center"><Run Foreground="#5BF4EA">LAN</Run>lib <Run Foreground="#FF77C9">Server</Run></TextBlock>
-   <TextBlock Name="UpdateNotice" Visibility="Collapsed" VerticalAlignment="Center" Margin="16,0" MaxWidth="340" TextTrimming="CharacterEllipsis" Foreground="#FFD27A"/>
-   <TextBlock Name="State" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="#78FFD1" FontWeight="SemiBold" Text="Gestoppt"/>
-  </DockPanel>
-  <Grid Grid.Row="1" Name="Standalone">
-   <Grid.RowDefinitions>
-    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-   </Grid.RowDefinitions>
-  <DockPanel Grid.Row="0" Margin="0,22,0,16">
-   <Button Name="Power" Click="Toggle" DockPanel.Dock="Right" Content="Server starten" Background="#5BF4EA" Foreground="#101026" Width="156"/>
-   <Button Name="Browse" Click="Choose" DockPanel.Dock="Right" Content="Paketordner wählen" Margin="10,0"/>
-   <TextBox Name="Folder" ToolTip="Lokaler Paketordner"/>
-  </DockPanel>
-  <DockPanel Grid.Row="1" Margin="0,0,0,18" Name="Controls" IsEnabled="False">
-   <CheckBox Name="EnabledBox" VerticalAlignment="Center" Content="P2P im LAN" IsChecked="True"/>
-   <TextBlock VerticalAlignment="Center" Text="Serverlimit (MB/s)" Margin="20,0,8,0"/>
-   <TextBox Name="Limit" Width="70" Text="0" ToolTip="0 = unbegrenzt"/>
-   <Button Content="Übernehmen" Click="Apply" Margin="8,0"/>
-   <Button DockPanel.Dock="Right" Content="Webansicht" Click="Web"/>
-    <Button Name="ClientLink" DockPanel.Dock="Right" Margin="8,0" Click="CopyClient"
-            ToolTip="Downloadlink für neue PCs im LAN kopieren"/>
-   <TextBlock/>
-  </DockPanel>
-  <DockPanel Grid.Row="2">
-   <Border Name="ImportPanel" DockPanel.Dock="Top" Visibility="Collapsed" CornerRadius="10" Background="#16152E"
-           Padding="13,7" Margin="0,0,0,12">
-    <DockPanel>
-     <TextBlock Name="ImportTitle" Foreground="#5BF4EA" FontWeight="SemiBold" VerticalAlignment="Center"
-                Margin="0,0,14,0"/>
-     <Border Width="1" Background="#393858" Margin="0,1,14,1"/>
-     <ScrollViewer Name="ImportScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="90">
-      <ItemsControl Name="ImportRows" AutomationProperties.Name="Laufende Paketimporte">
-       <ItemsControl.ItemTemplate>
-        <DataTemplate>
-         <Grid Height="30" Margin="0,0,4,0">
-          <Grid.ColumnDefinitions>
-           <ColumnDefinition Width="1.5*"/><ColumnDefinition Width="148"/><ColumnDefinition Width="*"/>
-           <ColumnDefinition Width="58"/><ColumnDefinition Width="185"/>
-          </Grid.ColumnDefinitions>
-          <TextBlock VerticalAlignment="Center" Text="{Binding FileName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                     ToolTip="{Binding FileName}" Margin="0,0,10,0"/>
-          <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding Phase}" Foreground="#BFC2E5" FontSize="14"/>
-          <ProgressBar Grid.Column="2" Height="8" Maximum="100" Value="{Binding Percent, Mode=OneWay}"
-                       IsIndeterminate="{Binding Indeterminate}" Foreground="#5BF4EA" Background="#393858"
-                       BorderThickness="0" AutomationProperties.Name="{Binding FileName}">
-           <ProgressBar.Style>
-            <Style TargetType="ProgressBar">
-             <Style.Triggers>
-              <Trigger Property="IsIndeterminate" Value="True">
-               <Setter Property="Template"><Setter.Value>
-                <ControlTemplate TargetType="ProgressBar">
-                 <Border x:Name="Track" CornerRadius="4">
-                  <Border.Background>
-                   <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                    <LinearGradientBrush.RelativeTransform><TranslateTransform/></LinearGradientBrush.RelativeTransform>
-                    <GradientStop Color="#393858" Offset=".29"/><GradientStop Color="#5BF4EA" Offset=".42"/>
-                    <GradientStop Color="#5BF4EA" Offset=".58"/><GradientStop Color="#393858" Offset=".71"/>
-                   </LinearGradientBrush>
-                  </Border.Background>
-                 </Border>
-                 <ControlTemplate.Triggers>
-                  <EventTrigger RoutedEvent="FrameworkElement.Loaded">
-                   <BeginStoryboard><Storyboard>
-                    <DoubleAnimation Storyboard.TargetName="Track" Storyboard.TargetProperty="(Border.Background).(Brush.RelativeTransform).(TranslateTransform.X)"
-                                     From="-.35" To=".35" Duration="0:0:1.2" AutoReverse="True" RepeatBehavior="Forever"/>
-                   </Storyboard></BeginStoryboard>
-                  </EventTrigger>
-                 </ControlTemplate.Triggers>
-                </ControlTemplate>
-               </Setter.Value></Setter>
-              </Trigger>
-             </Style.Triggers>
-            </Style>
-           </ProgressBar.Style>
-          </ProgressBar>
-          <TextBlock Grid.Column="3" VerticalAlignment="Center" Text="{Binding Label}" TextAlignment="Right"
-                     Foreground="#78FFD1" FontWeight="SemiBold"/>
-          <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="{Binding Amount}" TextAlignment="Right"
-                     FontSize="13" Foreground="#BFC2E5"
-                     ToolTip="Beim Kopieren wird die aktuelle Dateigröße angezeigt. Die Prüfung umfasst ZIP-Inhalt und Archiv."/>
-         </Grid>
-        </DataTemplate>
-       </ItemsControl.ItemTemplate>
-      </ItemsControl>
-     </ScrollViewer>
-    </DockPanel>
-   </Border>
-  <Grid>
-   <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-   <Border CornerRadius="12" Background="#16152E" Padding="12,14,12,12">
-    <DockPanel><TextBlock DockPanel.Dock="Top" Name="PackageTitle" Text="Spielepakete" FontSize="21" FontWeight="Bold" Margin="0,0,0,10"/>
-     <Button Content="Metadaten bearbeiten" DockPanel.Dock="Bottom" Click="Metadata" Margin="0,10,0,0"/>
-     <DataGrid Name="Packages" AutomationProperties.Name="Spielepakete">
-      <DataGrid.RowStyle>
-       <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
-        <Setter Property="ContextMenu" Value="{StaticResource GameMenu}"/>
-       </Style>
-      </DataGrid.RowStyle>
-      <DataGrid.Columns>
-       <DataGridTemplateColumn Width="30" CellTemplate="{StaticResource SelectRow}"/>
-       <DataGridTemplateColumn Header="Spiel / Version" Width="2*" MinWidth="115" CellTemplate="{StaticResource TitleCell}"/>
-       <DataGridTextColumn Header="Größe" Width="96" Binding="{Binding Info.Size}" ElementStyle="{StaticResource CellText}"/>
-       <DataGridTextColumn Header="Genre" Width="1.25*" MinWidth="70" Binding="{Binding Info.Genre}" ElementStyle="{StaticResource GenreCell}"/>
-       <DataGridTemplateColumn Header="Status" Width="109">
-        <DataGridTemplateColumn.CellTemplate><DataTemplate>
-         <TextBlock Text="{Binding Info.Status}" Foreground="{Binding Info.Color}" FontWeight="SemiBold" Style="{StaticResource CellText}"/>
-        </DataTemplate></DataGridTemplateColumn.CellTemplate>
-       </DataGridTemplateColumn>
-       <DataGridTextColumn Header="Bereit" Width="65" Binding="{Binding Info.Ready}" ElementStyle="{StaticResource CellText}"/>
-      </DataGrid.Columns>
-     </DataGrid>
-    </DockPanel>
-   </Border>
-   <Border Grid.Column="2" CornerRadius="12" Background="#16152E" Padding="12,14,12,12">
-    <DockPanel><TextBlock DockPanel.Dock="Top" Name="ClientTitle" Text="Verbundene PCs" FontSize="21" FontWeight="Bold" Margin="0,0,0,10"/>
-     <DataGrid Name="Computers" AutomationProperties.Name="Verbundene PCs">
-      <DataGrid.Columns>
-       <DataGridTemplateColumn Width="30" CellTemplate="{StaticResource SelectRow}"/>
-       <DataGridTemplateColumn Header="Spieler / PC" Width="1.4*" MinWidth="98">
-        <DataGridTemplateColumn.CellTemplate><DataTemplate>
-         <StackPanel>
-          <DockPanel>
-           <Border Name="Portrait" Width="32" Height="32" Margin="0,0,6,0" CornerRadius="7"
-                   VerticalAlignment="Top" RenderOptions.BitmapScalingMode="HighQuality">
-            <Border.Background>
-             <ImageBrush ImageSource="{Binding Info.Avatar}" Stretch="UniformToFill"/>
-            </Border.Background>
-           </Border>
-           <StackPanel VerticalAlignment="Center">
-            <TextBlock Text="{Binding Info.Title}" Foreground="{Binding Info.PlayerColor}"
-                       Style="{StaticResource CellText}" FontWeight="Bold"/>
-            <TextBlock Name="FullName" Text="{Binding Info.RealName}" FontSize="12" TextWrapping="Wrap" Foreground="#D8D6F2"/>
-           </StackPanel>
-          </DockPanel>
-          <TextBlock Text="{Binding Info.Subtitle}" Margin="0,3,0,0" TextWrapping="Wrap" FontSize="12" Foreground="#B0AFD1"/>
-         </StackPanel>
-         <DataTemplate.Triggers>
-          <DataTrigger Binding="{Binding Info.Avatar}" Value="{x:Null}"><Setter TargetName="Portrait" Property="Visibility" Value="Collapsed"/></DataTrigger>
-          <DataTrigger Binding="{Binding Info.RealName}" Value="{x:Null}"><Setter TargetName="FullName" Property="Visibility" Value="Collapsed"/></DataTrigger>
-         </DataTemplate.Triggers>
-        </DataTemplate></DataGridTemplateColumn.CellTemplate>
-       </DataGridTemplateColumn>
-       <DataGridTemplateColumn Header="Aktivität" Width="*" MinWidth="105">
-        <DataGridTemplateColumn.CellTemplate><DataTemplate>
-         <StackPanel>
-          <TextBlock Text="{Binding Info.Status}" Style="{StaticResource CellText}"/>
-          <TextBlock Text="{Binding Info.Rates}" Style="{StaticResource Secondary}"/>
-         </StackPanel>
-        </DataTemplate></DataGridTemplateColumn.CellTemplate>
-       </DataGridTemplateColumn>
-      </DataGrid.Columns>
-     </DataGrid>
-    </DockPanel>
-   </Border>
-  </Grid>
-  </DockPanel>
-  <DockPanel Grid.Row="3" Margin="0,18,0,14">
-   <Button Name="Queue" Content="LAN vorbereiten" DockPanel.Dock="Right" Click="Prepare" IsEnabled="False" Background="#5BF4EA" Foreground="#101026"/>
-   <StackPanel>
-    <DockPanel Margin="0,0,12,6">
-     <CheckBox Name="LancadeBox" IsEnabled="False" Click="ToggleLancade" Content="LANcade über GitHub" ToolTip="Aktuelles Desktop-Paket automatisch importieren und alle 15 Minuten prüfen. Ausschalten behält das vorhandene Paket."/>
-     <TextBlock Name="LancadeInfo" Margin="14,0,0,0" Foreground="#78FFD1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-    </DockPanel>
-    <TextBlock Name="Summary" Foreground="#78FFD1"/><TextBlock Name="Hint" Text="Spiele und Ziel-PCs auswählen, um Archive vorzuladen." TextWrapping="Wrap" Foreground="#FFDA80"/></StackPanel>
-  </DockPanel>
-  <TextBox Grid.Row="4" Name="Fingerprint" FontFamily="Consolas" IsReadOnly="True" Text="SHA-256" FontSize="14"/>
-  </Grid>
-  <Border Name="ServicePanel" Grid.Row="1" Visibility="Collapsed" Background="#16152E" CornerRadius="12" Margin="0,22,0,0" Padding="30">
-   <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="650">
-    <TextBlock FontWeight="Bold" FontSize="26" Text="LANlib als Windows-Dienst"/>
-    <TextBlock Name="ServiceInfo" Foreground="#78FFD1" Margin="0,10" TextWrapping="Wrap"/>
-    <TextBlock TextWrapping="Wrap" Foreground="#C3C5E5" Text="Die Webansicht zeigt Pakete und verbundene PCs. Dort kannst du auch LAN vorbereiten und die Verteilung steuern. Der Dienst läuft unabhängig von diesem Fenster."/>
-    <StackPanel Name="ServiceActions" Orientation="Horizontal" Margin="0,22,0,0">
-     <Button Content="Webansicht öffnen" Click="Web" Background="#5BF4EA" Foreground="#101026"/>
-     <Button Name="ServiceLink" Click="CopyClient" Margin="10,0,0,0" Content="Client-Link kopieren"/>
-    </StackPanel>
-   </StackPanel>
+ <DockPanel>
+  <TextBlock Name="UpdateNotice" DockPanel.Dock="Top" Visibility="Collapsed" Foreground="#FFD27A"
+             Margin="18,8" TextWrapping="Wrap"/>
+  <Border Name="Launcher" DockPanel.Dock="Bottom" Background="#16152E" Padding="16,10">
+   <DockPanel>
+    <Button Name="Power" Click="Toggle" DockPanel.Dock="Right" Content="Server starten"
+            Background="#5BF4EA" Foreground="#101026" Width="155" IsEnabled="False"/>
+    <Button DockPanel.Dock="Right" Name="Browse" Click="Choose" Content="Paketordner wählen" Margin="8,0"/>
+    <Button DockPanel.Dock="Right" Name="CopyAddress" Click="CopyUrl" Content="Webadresse kopieren" Visibility="Collapsed"/>
+    <Button DockPanel.Dock="Right" Name="Reload" Click="Retry" Content="Neu laden" Margin="8,0" Visibility="Collapsed"/>
+    <TextBox Name="Folder" ToolTip="Lokaler Paketordner"/>
+    <TextBlock Name="Address" Visibility="Collapsed" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="#BFC2E5"/>
+   </DockPanel>
   </Border>
- </Grid>
+  <Grid>
+   <StackPanel Name="Welcome" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="610" Margin="28">
+    <Image Source="Server.ico" Width="64" Height="64" Margin="0,0,0,10"/>
+    <TextBlock FontFamily="./Assets/#Barlow Condensed ExtraBold" FontWeight="ExtraBold" FontSize="40" HorizontalAlignment="Center"><TextBlock.LayoutTransform><SkewTransform AngleX="-10"/></TextBlock.LayoutTransform><Run Foreground="#5BF4EA">LAN</Run>lib <Run Foreground="#FF77C9">Server</Run></TextBlock>
+    <TextBlock Name="State" Text="Dienst wird geprüft …" Foreground="#BFC2E5" Margin="0,16" TextWrapping="Wrap" TextAlignment="Center"/>
+   </StackPanel>
+   <Grid Name="Viewport"/>
+  </Grid>
+ </DockPanel>
 </Window>

@@ -12,13 +12,15 @@
     <Using Include="System.IO" />
     <Using Include="System.Net.Http" />
     <Resource Include="Server.ico" />
-    <Compile Include="../Shared/TileArtwork.cs" Link="TileArtwork.cs"/>
+    <Resource Include="../Client/Assets/*.ttf" Link="Assets/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Client/Assets/*.ttf" LogicalName="Fonts.%(Filename)%(Extension)" />
     <Compile Include="../Shared/StartupUpdate.cs" Link="StartupUpdate.cs"/>
     <EmbeddedResource Include="$(ClientBundle)/LANlib.exe" LogicalName="Distribution.LANlib.exe" Condition="'$(ClientBundle)' != ''"/>
     <EmbeddedResource Include="$(ClientBundle)/LANlib.exe.json" LogicalName="Distribution.LANlib.exe.json" Condition="'$(ClientBundle)' != ''"/>
     <ProjectReference Include="../Core/LANlib.Core.csproj"/>
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.0"/>
     <PackageReference Include="System.IO.Hashing" Version="10.0.0"/>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50"/>
     <EmbeddedResource Include="Status.html;Login.html" />
     <InternalsVisibleTo Include="Checks"/>
   </ItemGroup>

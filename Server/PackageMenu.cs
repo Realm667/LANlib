@@ -1,76 +1,4 @@
-using System.Diagnostics;
-using System.IO;
-using System.Windows;
-using System.Windows.Controls;
 using LANlib;
-
-public partial class ServerWindow
-{
-    void GameMenuOpened(object sender, RoutedEventArgs args)
-    {
-        var menu = (ContextMenu)sender;
-        menu.Tag = null;
-        if (menu.PlacementTarget is DataGridRow { Item: Choice { Info: PackageInfo item } } &&
-            catalog?.Files.TryGetValue(item.Hash, out var entry) == true)
-            menu.Tag = entry;
-        else menu.IsOpen = false;
-    }
-
-    // Keep the clicked row independent of the checkboxes used for preloads.
-    void OnPackage(object sender, Action<Entry> action)
-    {
-        try
-        {
-            if (sender is not MenuItem { Parent: ContextMenu { Tag: Entry entry } } ||
-                catalog?.Files.GetValueOrDefault(entry.Info.Hash) != entry)
-                throw new IOException("Der Katalog wurde geändert. Bitte erneut auswählen.");
-            action(entry);
-        }
-        catch (Exception ex) { Hint.Text = ex.Message; }
-    }
-
-    void EditPackage(object sender, RoutedEventArgs e) => OnPackage(sender, Edit);
-    void RevealPackage(object sender, RoutedEventArgs e) => OnPackage(sender, entry =>
-        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{entry.Path}\"")));
-    void OpenSideFolder(object sender, RoutedEventArgs e) => OnPackage(sender, entry =>
-    {
-        var folder = Sidecar.Folder(entry.Path);
-        if (!Directory.Exists(folder)) throw new IOException("Side-Ordner fehlt.");
-        Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
-    });
-    void CopyPackagePath(object sender, RoutedEventArgs e) => OnPackage(sender, entry =>
-    {
-        Clipboard.SetText(entry.Path);
-        Hint.Text = "Paketpfad kopiert.";
-    });
-    void DeletePackage(object sender, RoutedEventArgs e) => OnPackage(sender, ConfirmDelete);
-
-    async void ConfirmDelete(Entry entry)
-    {
-        if (catalog is not { } source) return;
-        var targets = source.VersionsOf(entry);
-        var paths = string.Join("\n\n", targets.Select(t => t.Path + "\n" + Sidecar.Folder(t.Path)));
-        var question = $"„{entry.Info.Game.Title}“ vollständig vom Server löschen?\n\n" +
-            $"Alle aufgeführten Archive und Side-Ordner samt Inhalt werden endgültig gelöscht.\n\n{paths}\n\n" +
-            "Lokale Kopien auf den Clients bleiben erhalten.";
-        if (MessageBox.Show(this, question, "Spiel löschen", MessageBoxButton.YesNo, MessageBoxImage.Warning,
-            MessageBoxResult.No) != MessageBoxResult.Yes || source != catalog) return;
-        try
-        {
-            Packages.IsEnabled = Power.IsEnabled = false;
-            Hint.Text = "Spiel wird gelöscht …";
-            await Task.Run(() => source.DeleteGame(entry, targets));
-            Hint.Text = $"„{entry.Info.Game.Title}“ vom Server gelöscht.";
-            Render();
-        }
-        catch (Exception ex)
-        {
-            Hint.Text = ex.Message;
-            MessageBox.Show(this, ex.Message, "Löschen", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-        finally { Packages.IsEnabled = Power.IsEnabled = true; }
-    }
-}
 
 partial class Catalog
 {
@@ -120,6 +48,8 @@ partial class Catalog
                 if (side.Exists) CheckSideFolder(side);
             }
 
+            // Explicit deletion must not be undone by the next automatic fetch.
+            if (confirmed.Any(t => ManagedPath(t.Path))) EnableLancade(false);
             // Stage on the same volume. A locked archive must not cost the game its metadata.
             string staging = Path.Combine(directory, ".lanlib-delete-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(staging);

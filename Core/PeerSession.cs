@@ -55,9 +55,6 @@ public sealed partial class PeerSession : IAsyncDisposable
     public volatile string[] ReadyHashes = [];
     public bool Enabled => options.Enabled && directory?.Enabled == true && BackgroundAllowed &&
         Environment.TickCount64 - Interlocked.Read(ref lastContact) < 15000;
-    public Preparation? Pending => directory?.Prepare is { } p && p.Job != accepted ? p : null;
-    Guid accepted;
-    public void Accept(Preparation job) => accepted = job.Job;
 
     sealed record SharedFile(Release Release, string Path, Stock Availability);
     public PeerSession(Connection server, Library library, Sharing options)
@@ -140,7 +137,7 @@ public sealed partial class PeerSession : IAsyncDisposable
             var avatar = identity?.Avatar;
             if (avatar != null && directory?.AvatarId == avatar.Id) avatar = avatar with { Pixels = null };
             var presence = new Presence(id, identity?.Nickname ?? Environment.MachineName, listening, pin, available, active,
-                DownloadRate, UploadRate, FromPeers, options.AcceptPreparation && active == null, accepted,
+                DownloadRate, UploadRate, FromPeers,
                 UploadError != "" ? UploadError : Message, InstalledHashes, ReadyHashes,
                 identity?.RealName, identity == null ? null : Environment.MachineName, identity?.Color, avatar);
             using var response = await tracker.PostAsJsonAsync("presence", presence, stop.Token);

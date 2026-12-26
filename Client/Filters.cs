@@ -23,7 +23,7 @@ public partial class MainWindow
 
     void OpenFilter(object sender, RoutedEventArgs e)
     {
-        OpenOverlay("Bibliothek filtern", false);
+        OpenOverlay("Bibliothek filtern");
         var form = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
         ContentList.Children.Add(form);
         void Field(string name, FrameworkElement control)

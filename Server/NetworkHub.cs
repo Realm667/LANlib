@@ -5,7 +5,7 @@ using System.IO;
 
 sealed class NetworkHub
 {
-    record Member(Presence Info, string Address, DateTime Seen, Preparation? Pending);
+    record Member(Presence Info, string Address, DateTime Seen);
     readonly Dictionary<Guid, Member> members = [];
     readonly string config;
     readonly string key = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
@@ -14,7 +14,8 @@ sealed class NetworkHub
     long saved;
     Policy policy;
     public int Transfers;
-    public bool Busy => catalog.Importing || Volatile.Read(ref Transfers) > 0 || Status().Clients.Any(c => c.Activity != null);
+    public bool Busy => catalog.Importing || Volatile.Read(ref Transfers) > 0 ||
+        Volatile.Read(ref catalog.ManagementWrites) > 0 || Status().Clients.Any(c => c.Activity != null);
     public RateGate Rate { get; } = new();
 
     public NetworkHub(string data, Catalog catalog)
@@ -29,10 +30,6 @@ sealed class NetworkHub
     {
         foreach (var id in members.Where(p => p.Value.Seen < DateTime.UtcNow.AddSeconds(-15)).Select(p => p.Key).ToList())
             members.Remove(id);
-        var files = catalog.Files;
-        foreach (var (id, member) in members)
-            if (member.Pending?.Hashes.Any(hash => !files.ContainsKey(hash)) == true)
-                members[id] = member with { Pending = null };
     }
 
     public bool Change(Policy value)
@@ -43,21 +40,6 @@ sealed class NetworkHub
             Package.Write(config, value);
             policy = value;
             Rate.Limit = value.ServerLimit;
-            return true;
-        }
-    }
-
-    public bool Prepare(Assignment request)
-    {
-        lock (sync)
-        {
-            Expire();
-            if (request.Hashes is not { Length: > 0 } || request.Clients is not { Length: > 0 } ||
-                request.Hashes.Any(hash => hash == null || !catalog.Files.ContainsKey(hash)) ||
-                request.Clients.Any(id => !members.TryGetValue(id, out var member) ||
-                    !member.Info.CanPrepare || member.Pending != null)) return false;
-            var job = new Preparation(Guid.NewGuid(), request.Hashes.Distinct().ToArray());
-            foreach (var id in request.Clients) members[id] = members[id] with { Pending = job };
             return true;
         }
     }
@@ -86,16 +68,14 @@ sealed class NetworkHub
             }
             info = info with { RealName = DisplayName(info.RealName), Computer = DisplayName(info.Computer),
                 PlayerColor = color, Avatar = avatar };
-            var pending = previous?.Pending;
-            if (pending?.Job == info.Accepted) pending = null;
             var offers = info.Offers.Where(x => catalog.Files.ContainsKey(x.Hash)).ToArray();
             saved += Math.Max(0, info.Received - (previous?.Info.Received ?? info.Received));
-            members[info.Id] = new(info with { Offers = offers }, address, DateTime.UtcNow, pending);
+            members[info.Id] = new(info with { Offers = offers }, address, DateTime.UtcNow);
             Source[] peers = policy.Enabled ? members.Values
                 .Where(m => m.Info.Id != info.Id && m.Info.Port > 0 && m.Info.Offers.Length > 0 &&
                     IPAddress.IsLoopback(IPAddress.Parse(m.Address)) == IPAddress.IsLoopback(remote))
                 .Select(m => new Source(m.Info.Id, m.Address, m.Info.Port, m.Info.Pin, m.Info.Offers)).ToArray() : [];
-            return Results.Json(new DirectoryReply(policy.Enabled, peers, key, pending, avatar?.Id, catalog.Revision));
+            return Results.Json(new DirectoryReply(policy.Enabled, peers, key, avatar?.Id, catalog.Revision));
         }
     }
 
@@ -110,7 +90,7 @@ sealed class NetworkHub
                 var games = info.Offers.Select(offer => (catalog.Files.GetValueOrDefault(offer.Hash)?.Info.Label ?? "") +
                     (offer.Map == null ? "" : " (teilweise)")).ToArray();
                 return new ClientInfo(info.Id, info.Name, m.Address, games, info.Active, info.Down, info.Up,
-                    info.CanPrepare && m.Pending == null, m.Pending != null ? "Auftrag gesendet" : info.Status,
+                    info.Status,
                     info.Installed, info.Ready, info.Offers.Where(o => o.Map == null).Select(o => o.Hash).ToArray())
                     { RealName = info.RealName, Computer = info.Computer, PlayerColor = info.PlayerColor, Avatar = info.Avatar };
             }).ToArray());

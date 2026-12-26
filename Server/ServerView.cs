@@ -1,0 +1,71 @@
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+
+sealed class ServerView : WebView2
+{
+    internal event Action<string>? Failed;
+    internal event Action<string, string>? FileAction;
+    internal bool Editing { get; private set; }
+
+    internal async Task Connect(Uri origin, string pin, string? windowKey, string profile)
+    {
+        if (origin.Scheme != "https" || origin.Host != "127.0.0.1") throw new ArgumentException(nameof(origin));
+        DefaultBackgroundColor = System.Drawing.Color.FromArgb(9, 9, 26);
+        var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: profile);
+        var options = environment.CreateCoreWebView2ControllerOptions();
+        options.IsInPrivateModeEnabled = true;
+        await EnsureCoreWebView2Async(environment, options);
+        var web = CoreWebView2;
+        web.Settings.AreHostObjectsAllowed = false;
+        web.Settings.AreDevToolsEnabled = false;
+        web.Settings.AreDefaultContextMenusEnabled = false;
+        web.Settings.IsPasswordAutosaveEnabled = false;
+        web.Settings.IsGeneralAutofillEnabled = false;
+        web.Settings.AreBrowserAcceleratorKeysEnabled = false;
+        web.Settings.IsBuiltInErrorPageEnabled = false;
+        web.NewWindowRequested += (_, e) => e.Handled = true;
+        web.DownloadStarting += (_, e) => e.Cancel = true;
+
+        bool Local(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) &&
+            u.Scheme == origin.Scheme && u.Host == origin.Host && u.Port == origin.Port && u.UserInfo.Length == 0;
+        web.NavigationStarting += (_, e) =>
+        {
+            e.Cancel = !Local(e.Uri) || new Uri(e.Uri).AbsolutePath is not ("/" or "/login");
+            if (!e.Cancel) Editing = false;
+        };
+        web.ServerCertificateErrorDetected += (_, e) =>
+        {
+            e.Action = CoreWebView2ServerCertificateErrorAction.Cancel;
+            if (!Local(e.RequestUri)) return;
+            using var cert = X509Certificate2.CreateFromPem(e.ServerCertificate.ToPemEncoding());
+            if (cert.GetCertHashString(HashAlgorithmName.SHA256) == pin &&
+                cert.NotBefore <= DateTime.Now && cert.NotAfter >= DateTime.Now)
+                e.Action = CoreWebView2ServerCertificateErrorAction.AlwaysAllow;
+        };
+        if (windowKey != null)
+        {
+            web.AddWebResourceRequestedFilter(origin.AbsoluteUri + "*", CoreWebView2WebResourceContext.All);
+            web.WebResourceRequested += (_, e) =>
+            {
+                if (Local(e.Request.Uri)) e.Request.Headers.SetHeader(WebAdmin.WindowHeader, windowKey);
+            };
+        }
+        web.WebMessageReceived += (_, e) =>
+        {
+            if (e.Source != origin.AbsoluteUri) return;
+            var text = e.TryGetWebMessageAsString();
+            if (text is "editing" or "idle") Editing = text == "editing";
+            else if (windowKey != null && text.Split(':') is [var action, var hash]) FileAction?.Invoke(action, hash);
+        };
+        web.NavigationCompleted += (_, e) =>
+        {
+            if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
+                Failed?.Invoke("Die lokale Verbindung konnte nicht bestätigt werden. Prüfe Server und Zertifikat und lade die Ansicht neu.");
+        };
+        web.ProcessFailed += (_, _) => Failed?.Invoke("Die Webansicht wurde beendet. Bitte neu laden.");
+        await web.ClearServerCertificateErrorActionsAsync();
+        web.Navigate(origin.AbsoluteUri);
+    }
+}

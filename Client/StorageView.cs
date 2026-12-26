@@ -12,13 +12,13 @@ public partial class MainWindow
     {
         if (job != null) return;
         CloseOverlay(this, new());
-        await RunQueue([game], false, true);
+        await RunJob(game, false, true);
     }
 
     async void ShowStorage(string? focus)
     {
         if (job != null) return;
-        OpenOverlay("Speicher verwalten", false);
+        OpenOverlay("Speicher verwalten");
         int session = overlayId;
         AddParagraph("Lese Bestand …");
         try
@@ -64,7 +64,7 @@ public partial class MainWindow
 
     void ConfirmFull(DiskGame row)
     {
-        OpenOverlay(row.Title, false);
+        OpenOverlay(row.Title);
         AddParagraph("Installation, Archive und Teil-Downloads entfernen. Externe Spielstände bleiben unberührt.");
         var erase = new CheckBox { Content = "Auch deklarierte Spielstände, Einstellungen und Sicherung löschen",
             Foreground = System.Windows.Media.Brushes.White, Margin = new Thickness(0, 8, 0, 20) };

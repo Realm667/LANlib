@@ -84,7 +84,7 @@ public partial class MainWindow
 
     void OpenProfile(object sender, RoutedEventArgs args)
     {
-        OpenOverlay("LANdash-Profil", false);
+        OpenOverlay("LANdash-Profil");
         if (profile != null)
         {
             var name = new TextBlock { Text = profile.Nickname + (profile.CheckedIn ? "   ·   eingecheckt" : ""),
@@ -208,7 +208,7 @@ public partial class MainWindow
             MessageBox.Show(this, "Bitte den sechsstelligen Einmalcode eingeben.");
             return;
         }
-        OpenOverlay(refresh ? "Profil aktualisieren" : "Mit LANdash anmelden", false);
+        OpenOverlay(refresh ? "Profil aktualisieren" : "Mit LANdash anmelden");
         AddParagraph("Verbindung zu LANdash wird hergestellt …");
         using var request = new CancellationTokenSource();
         loginCancel = request;
@@ -264,7 +264,7 @@ public partial class MainWindow
         string picture = Path.Combine(data, "avatar-" + player.ProfileId + ".img");
         if (player.AvatarUrl == null) File.Delete(picture);
         else if (Uri.TryCreate(player.AvatarUrl, UriKind.Absolute, out var avatar) && avatar.Scheme == "https"
-            && avatar.Host == "lanparty.dg-media.com" && avatar.IsDefaultPort && avatar.UserInfo == "" &&
+            && avatar.Host == "landash.dg-media.com" && avatar.IsDefaultPort && avatar.UserInfo == "" &&
             avatar.AbsolutePath.StartsWith("/avatars/", StringComparison.Ordinal))
         {
             try

@@ -10,6 +10,11 @@ static void Check(bool success, string label)
     Console.WriteLine("OK  " + label);
 }
 var root = Path.GetFullPath(".test/" + Guid.NewGuid().ToString("N"));
+if (args.Contains("--window"))
+{
+    await WindowChecks.Run(root);
+    return;
+}
 if (args.Contains("--copies"))
 {
     await CopyChecks.Run(root);
@@ -361,15 +366,13 @@ static async Task TestNetwork(Connection connection, Release item, string root, 
     Check(status!.Network.Clients.Any(c => c.Name == "TestNick") && !publicStatus.Contains("Testperson LANlib") &&
         !publicStatus.Contains("#78ffd1") && !publicStatus.Contains(avatar.Id.ToString()),
         "Nickname im Status, Name, Farbe und Avatar bleiben in der lokalen Serveransicht");
-    var assignment = new Assignment([status!.Network.Clients.First(c => c.Name == "TestNick").Id], [item.Hash]);
     using var guest = connection.Open();
     guest.DefaultRequestHeaders.Add("X-Admin", "alter-code");
     Check(!(await guest.PostAsJsonAsync("lancade", new { enabled = true })).IsSuccessStatusCode &&
-        !(await guest.PostAsJsonAsync("prepare", assignment)).IsSuccessStatusCode &&
         !(await guest.PostAsJsonAsync("policy", new Policy(false))).IsSuccessStatusCode,
         "Verwaltung ohne Sitzung gesperrt");
     http.DefaultRequestHeaders.Remove("X-LANlib");
-    Check((int)(await http.PostAsJsonAsync("prepare", assignment)).StatusCode == 403, "POST ohne CSRF-Schutz abgewiesen");
+    Check((int)(await http.PostAsJsonAsync("policy", new Policy(false))).StatusCode == 403, "POST ohne CSRF-Schutz abgewiesen");
     http.DefaultRequestHeaders.Add("X-LANlib", "1");
     Check((int)(await http.PostAsJsonAsync("round", new { action = "open" })).StatusCode == 404 && !publicStatus.Contains("\"poll\""), "Runden-API entfernt");
     foreach (var enabled in new[] { true, false })
@@ -378,10 +381,8 @@ static async Task TestNetwork(Connection connection, Release item, string root, 
         var state = await http.GetFromJsonAsync<System.Text.Json.JsonElement>("status");
         Check(state.GetProperty("lancade").GetProperty("enabled").GetBoolean() == enabled, "LANcade-Import über Webverwaltung umgeschaltet");
     }
-    (await http.PostAsJsonAsync("prepare", assignment)).EnsureSuccessStatusCode();
+    Check((int)(await http.PostAsJsonAsync("prepare", new { })).StatusCode == 404, "Vorladeaufträge entfernt");
     await a.Announce();
-    Check(a.Pending?.Hashes.Single() == item.Hash, "Vorbereitungsauftrag zugestellt");
-    a.Accept(a.Pending!);
     await seed.Install(item, connection, false, _ => {}, default, a, true);
     Check(seed.List().Count == 0 && File.Exists(seed.Archive(item)), "Vorladen ohne Installation");
     await client.Install(item, connection, false, _ => {}, default, b, true);
@@ -422,7 +423,7 @@ static async Task TestNetwork(Connection connection, Release item, string root, 
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<DirectoryReply>())!.AvatarId;
     }
-    var user = new Presence(Guid.NewGuid(), "Avatar-Test", 0, "", [], null, 0, 0, 0, false, Guid.Empty, "",
+    var user = new Presence(Guid.NewGuid(), "Avatar-Test", 0, "", [], null, 0, 0, 0, "",
         PlayerColor: "#78ffd1", Avatar: avatar);
     Check(await AnnounceAvatar(user) == avatar.Id &&
         await AnnounceAvatar(user with { Avatar = avatar with { Pixels = null } }) == avatar.Id,
@@ -443,7 +444,7 @@ sealed class TestAdminHandler : HttpMessageHandler
     bool signedIn;
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {
-        if (request.RequestUri?.AbsoluteUri != "https://lanparty.dg-media.com/?api&admin") throw new Exception("LANdash-Ziel");
+        if (request.RequestUri?.AbsoluteUri != "https://landash.dg-media.com/?api&admin") throw new Exception("LANdash-Ziel");
         static HttpResponseMessage Reply(object data) => new(System.Net.HttpStatusCode.OK) { Content = JsonContent.Create(data) };
         if (request.Method == HttpMethod.Get)
             return signedIn ? Reply(new { me = new { admin = "1" } }) : Reply(new { csrf = "probe" });

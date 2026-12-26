@@ -3,8 +3,17 @@
  <Application.Resources>
   <SolidColorBrush x:Key="Mint" Color="#5BF4EA"/>
   <SolidColorBrush x:Key="Muted" Color="#B0AFD1"/>
-  <SolidColorBrush x:Key="Panel" Color="#171730"/>
+  <SolidColorBrush x:Key="Panel" Color="#16152E"/>
   <FontFamily x:Key="Head">./Assets/#Barlow Condensed ExtraBold, Segoe UI</FontFamily>
+  <SolidColorBrush x:Key="Line" Color="#353451"/>
+  <SolidColorBrush x:Key="Gold" Color="#FFDA80"/>
+  <SolidColorBrush x:Key="Green" Color="#78FFD1"/>
+  <FontFamily x:Key="Strong">./Assets/#Chakra Petch, Segoe UI</FontFamily>
+  <Style x:Key="Heading" TargetType="TextBlock">
+   <Setter Property="FontFamily" Value="{StaticResource Head}"/>
+   <Setter Property="FontWeight" Value="ExtraBold"/>
+   <Setter Property="FontSize" Value="24"/>
+  </Style>
   <Style TargetType="ScrollBar">
    <Style.Triggers>
     <Trigger Property="Orientation" Value="Vertical">
@@ -35,7 +44,10 @@
    </Style.Triggers>
   </Style>
   <Style TargetType="Button">
-   <Setter Property="Background" Value="#252541"/>
+   <Setter Property="FontFamily" Value="{StaticResource Strong}"/>
+   <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+   <Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="Background" Value="#211E3E"/>
    <Setter Property="Foreground" Value="#F5F4FF"/>
    <Setter Property="FontWeight" Value="Bold"/>
    <Setter Property="FontSize" Value="15"/>
@@ -44,12 +56,12 @@
    <Setter Property="HorizontalContentAlignment" Value="Center"/>
    <Setter Property="Template">
     <Setter.Value><ControlTemplate TargetType="Button">
-     <Border x:Name="Surface" CornerRadius="8" Background="{TemplateBinding Background}"
-             Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0">
+     <Border x:Name="Surface" CornerRadius="10" Background="{TemplateBinding Background}"
+             Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
       <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
      </Border>
      <ControlTemplate.Triggers>
-      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Opacity" Value=".8"/></Trigger>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource Mint}"/></Trigger>
       <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value=".6"/></Trigger>
       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value=".45"/></Trigger>
      </ControlTemplate.Triggers>
@@ -58,7 +70,8 @@
   </Style>
   <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
    <Setter Property="Background" Value="{StaticResource Mint}"/>
-   <Setter Property="Foreground" Value="#081A27"/>
+   <Setter Property="BorderBrush" Value="{StaticResource Mint}"/>
+   <Setter Property="Foreground" Value="#082B2E"/>
    <Setter Property="Padding" Value="24,11"/>
   </Style>
   <Style TargetType="TextBox">
@@ -68,7 +81,7 @@
    <Setter Property="Padding" Value="12,9"/>
    <Setter Property="FontSize" Value="15"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
-    <Border BorderThickness="1" CornerRadius="7" Background="{TemplateBinding Background}" BorderBrush="#414060" x:Name="Outline">
+    <Border BorderThickness="1" CornerRadius="7" Background="{TemplateBinding Background}" BorderBrush="#524B74" x:Name="Outline">
      <ScrollViewer x:Name="PART_ContentHost"/>
     </Border>
     <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True">

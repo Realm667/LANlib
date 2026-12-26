@@ -10,8 +10,8 @@ record Account(PlayerProfile Profile, string ProfileToken, bool Independent = fa
 
 sealed class DashboardApi(HttpClient http)
 {
-    const string Endpoint = "https://lanparty.dg-media.com/?api&lanlib=1";
-    const string LegacyProfileEndpoint = "https://lanparty.dg-media.com/?api&lancade=1";
+    const string Endpoint = "https://landash.dg-media.com/?api&lanlib=1";
+    const string LegacyProfileEndpoint = "https://landash.dg-media.com/?api&lancade=1";
     record Challenge(string VerificationUrl, string UserCode, string DeviceToken, int ExpiresIn, int Interval);
     record Reply(string? Status, PlayerProfile? Profile, string? ProfileToken);
 
@@ -58,7 +58,7 @@ sealed class DashboardApi(HttpClient http)
     public async Task<Account> Login(Action<string, string> showChallenge, CancellationToken cancel)
     {
         var login = await Post<Challenge>(new { action = "loginStart" }, null, cancel);
-        if (!Regex.IsMatch(login.VerificationUrl ?? "", @"\Ahttps://lanparty\.dg-media\.com/\?login#lanlib=[a-f0-9]{32}\z") ||
+        if (!Regex.IsMatch(login.VerificationUrl ?? "", @"\Ahttps://landash\.dg-media\.com/\?login#lanlib=[a-f0-9]{32}\z") ||
             !Regex.IsMatch(login.UserCode ?? "", @"\A[A-F0-9]{8}\z") || !ValidToken(login.DeviceToken) ||
             login.ExpiresIn != 300 || login.Interval != 3) throw Invalid();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel);

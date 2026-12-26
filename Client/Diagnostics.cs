@@ -32,7 +32,7 @@ public partial class MainWindow
             library.Play(app).Dispose();
             return;
         }
-        OpenOverlay("Spiel auswählen", false);
+        OpenOverlay("Spiel auswählen");
         AddParagraph(app.Release.Game.Notes);
         var preferred = profiles.FirstOrDefault(entry => entry.Value == app.Release.Game.Exe).Key;
         foreach (var pair in profiles)
@@ -46,7 +46,7 @@ public partial class MainWindow
 
     async void ShowChecks(Release? item)
     {
-        OpenOverlay("Systemcheck", false, maxHeight: 660);
+        OpenOverlay("Systemcheck", maxHeight: 660);
         int session = overlayId;
         var folder = library;
         var server = prefs.Server;
@@ -222,7 +222,7 @@ public partial class MainWindow
         try
         {
             if (installed.GetValueOrDefault(package.Game.Id)?.Release.Hash != package.Hash)
-                await RunQueue([package], false, false);
+                await RunJob(package, false, false);
             var app = installed.GetValueOrDefault(package.Game.Id);
             if (app?.Release.Hash != package.Hash || library.Running(app)) return;
             GuardLaunch(app);

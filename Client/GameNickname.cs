@@ -19,7 +19,7 @@ public partial class MainWindow
 
     void OpenGameName(object sender, RoutedEventArgs e)
     {
-        OpenOverlay("Spielername", false);
+        OpenOverlay("Spielername");
         var page = overlayId;
         var mint = (Brush)FindResource("Mint");
         var muted = (Brush)FindResource("Muted");

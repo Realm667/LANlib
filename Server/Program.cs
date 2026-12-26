@@ -53,7 +53,8 @@ return await Hosting.Run(args, null, default);
 
 static class Hosting
 {
-    public static async Task<int> Run(string[] args, Action<Catalog, NetworkHub, string>? ready, CancellationToken token, Func<HttpMessageHandler>? dashboard = null)
+    public static async Task<int> Run(string[] args, Action<Catalog, NetworkHub, string>? ready, CancellationToken token,
+        Func<HttpMessageHandler>? dashboard = null, string? windowKey = null)
     {
         if (args is ["metadata", var archive])
         {
@@ -84,6 +85,7 @@ static class Hosting
         using var certificate = Identity.Load(data);
         var pin = certificate.GetCertHashString(HashAlgorithmName.SHA256);
         File.WriteAllText(Path.Combine(data, "Fingerprint.txt"), pin);
+        if (service) ServiceStatus.ShareFingerprint(data);
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             Args = [], ContentRootPath = AppContext.BaseDirectory
@@ -112,22 +114,43 @@ static class Hosting
             finally { Interlocked.Decrement(ref hub.Transfers); }
         });
         ClientDistribution.Map(app);
+        app.MapGet("/fonts/{name}", IResult (string name) =>
+        {
+            var file = name switch
+            {
+                "body" => "ChakraPetch-Medium", "bold" => "ChakraPetch-Bold",
+                "display" => "BarlowCondensed-ExtraBold", _ => null
+            };
+            if (file == null) return Results.NotFound();
+            return Results.Stream(typeof(Catalog).Assembly.GetManifestResourceStream("Fonts." + file + ".ttf")!, "font/ttf");
+        });
         if (args.Contains("--service-child"))
             _ = Task.Run(async () => { await Console.In.ReadLineAsync(); app.Lifetime.StopApplication(); });
-        var admin = new WebAdmin(dashboard).Map(app);
+        var access = new WebAdmin(dashboard, service ? null : windowKey);
+        var admin = access.Map(app);
+        catalog.MapManagement(admin);
         var page = typeof(Catalog).Assembly.GetManifestResourceStream("LANlib.Server.Status.html")!;
         using var reader = new StreamReader(page);
         string status = reader.ReadToEnd();
         admin.MapGet("/", () => Results.Content(status, "text/html; charset=utf-8"));
         admin.MapGet("/imports", () => Results.Json(catalog.Imports()));
-        admin.MapGet("/status", () => Results.Json(new
+        admin.MapGet("/status", (HttpContext ctx) =>
         {
-            host = Environment.MachineName, catalog.Message, catalog.Errors,
-            network = hub.Status(),
-            lancade = new { enabled = catalog.LancadeEnabled, message = catalog.LancadeMessage },
-            releases = catalog.Current().Select(item => new { item.Hash, item.Label, item.Bytes,
-                status = item.Status.ToString(), color = item.Status.ColorHex() })
-        }));
+            var network = hub.Status();
+            var desktop = access.IsWindow(ctx);
+            return Results.Json(new
+            {
+                host = Environment.MachineName, catalog.Message, catalog.Errors, catalog.Ready,
+                network, desktop, fingerprint = desktop ? pin : null, version = Updates.Current.ToString(), client = ClientDistribution.Available,
+                profiles = desktop ? network.Clients.Select(c => new { c.Id, c.RealName, c.Computer, c.PlayerColor, c.Avatar }) : null,
+                lancade = new { enabled = catalog.LancadeEnabled, message = catalog.LancadeMessage },
+                releases = catalog.Current().OrderBy(item => item.Game.Title).Select(item => new
+                {
+                    item.Hash, item.Label, item.Bytes, item.Game.Title, item.Game.Version, genre = item.Details?.Genre,
+                    status = item.Status.ToString(), color = item.Status.ColorHex()
+                })
+            });
+        });
         app.MapPost("/presence", (Presence presence, HttpContext ctx) => hub.Register(presence, ctx.Connection.RemoteIpAddress));
         admin.MapPost("/policy", IResult (Policy policy) => hub.Change(policy) ? Results.Ok() : Results.BadRequest());
         admin.MapPost("/lancade", IResult (LancadeSetting setting) =>
@@ -135,7 +158,6 @@ static class Hosting
             try { catalog.EnableLancade(setting.Enabled); return Results.Ok(); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Results.BadRequest(); }
         });
-        admin.MapPost("/prepare", IResult (Assignment request) => hub.Prepare(request) ? Results.Ok() : Results.BadRequest());
         app.MapGet("/art/{hash}/{asset}", IResult (string hash, string asset) =>
         {
             if (!catalog.Files.TryGetValue(hash, out var item) || item.Info.Details is not {} details)

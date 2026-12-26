@@ -76,8 +76,7 @@ internal static class LancadeChecks
         {
             var catalog = await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
             var server = await Connection.Discover(Package.Read<string>(Path.Combine(data, "endpoint.json")));
-            Check(!catalog.LancadeEnabled, "Kein ungefragter Import in neue Paketordner");
-            catalog.EnableLancade(true);
+            Check(catalog.LancadeEnabled, "Automatischer Import ist standardmäßig aktiv");
             async Task Reject()
             {
                 try { await catalog.ImportLancade(http, default); throw new Exception("Fehlerhaftes Release angenommen"); }
@@ -128,6 +127,10 @@ internal static class LancadeChecks
             await catalog.ImportLancade(http, default);
             Check(github.Downloads == 3 && !catalog.LancadeEnabled && File.Exists(catalog.LancadePath),
                 "Import stoppen behält das Paket");
+            using var restart = new Catalog(packages, data, TimeSpan.FromSeconds(15));
+            Check(!restart.LancadeEnabled, "Auswahl bleibt nach Neustart erhalten");
+            restart.EnableLancade(true);
+            Check(catalog.LancadeEnabled, "Automatischer Import wieder eingeschaltet");
         }
         finally { stop.Cancel(); await host; }
     }
