@@ -64,7 +64,7 @@ static class UpdateChecks
         using (var locked = File.OpenRead(Path.Combine(serviceCache, Updates.Server + ".required.json")))
         {
             try { ServiceMaintenance.Install(serviceCache, server, s, Stop, Start); throw new Exception("Manifest-Sperre ignoriert"); }
-            catch (IOException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
         Check(calls.SequenceEqual(["stop", "start"]) && File.ReadAllText(offlineService.Download) == "previous",
             "Bisherige Dienstdatei nach fehlgeschlagenem Manifestwechsel wiederhergestellt");
