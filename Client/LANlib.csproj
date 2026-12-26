@@ -14,5 +14,6 @@
     <Resource Include="Client.ico"/>
     <Compile Include="../Shared/TileArtwork.cs" Link="TileArtwork.cs"/>
     <Compile Include="../Shared/StartupUpdate.cs" Link="StartupUpdate.cs"/>
+    <Compile Include="../Shared/WindowPlacement.cs" Link="WindowPlacement.cs"/>
   </ItemGroup>
 </Project>

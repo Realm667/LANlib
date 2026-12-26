@@ -372,13 +372,16 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
         var settling = false;
         IEnumerable<FileInfo> archives = new DirectoryInfo(root).GetFiles("*.lanlib.zip").OrderBy(f => f.Name);
         var components = new DirectoryInfo(ComponentsFolder);
-        if (components.Exists && !components.Attributes.HasFlag(FileAttributes.ReparsePoint))
+        try
         {
-            try { archives = archives.Concat(components.GetFiles("*.lanlib.zip").OrderBy(f => f.Name)); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                errors.Add("Windows-Komponenten · Ordner nicht lesbar");
-            }
+            if (File.GetAttributes(components.FullName).HasFlag(FileAttributes.ReparsePoint))
+                errors.Add("Windows-Komponenten · Verknüpfungen als Ordner components werden nicht unterstützt.");
+            else archives = archives.Concat(components.GetFiles("*.lanlib.zip").OrderBy(f => f.Name));
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { } // Optional folder.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            errors.Add("Windows-Komponenten · Ordner components nicht lesbar. Bitte Zugriffsrechte prüfen.");
         }
         if (File.Exists(LancadePath) && ManagedPath(LancadePath)) archives = archives.Append(new FileInfo(LancadePath));
         foreach (var listed in archives)

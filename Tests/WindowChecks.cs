@@ -10,6 +10,58 @@ using Microsoft.Web.WebView2.Core;
 
 static class WindowChecks
 {
+    static async Task Placement(string root)
+    {
+        var directory = Path.Combine(root, "window");
+        Window Open()
+        {
+            var window = new Window { Width = 480, Height = 340, Left = 25, Top = 30,
+                ShowActivated = false, Opacity = 0, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual };
+            WindowPlacement.Attach(window, directory);
+            window.Show();
+            return window;
+        }
+        var first = Open();
+        first.Left = 85;
+        first.Top = 74;
+        first.Width = 560;
+        first.Height = 390;
+        await Task.Delay(100);
+        var expected = first.RestoreBounds;
+        first.Close();
+        var second = Open();
+        await Task.Delay(100);
+        var actual = second.RestoreBounds;
+        if (Math.Abs(expected.X - actual.X) > 2 || Math.Abs(expected.Y - actual.Y) > 2 ||
+            Math.Abs(expected.Width - actual.Width) > 2 || Math.Abs(expected.Height - actual.Height) > 2 ||
+            Math.Abs(actual.Width - 560) > 2) throw new Exception($"Fensterposition: {expected} / {actual}");
+        Console.WriteLine("OK  Fensterposition und Größe wiederhergestellt");
+        second.WindowState = WindowState.Maximized;
+        await Task.Delay(100);
+        second.WindowState = WindowState.Minimized;
+        second.Close();
+        var third = Open();
+        await Task.Delay(100);
+        if (third.WindowState != WindowState.Maximized) throw new Exception("Maximierung verloren");
+        third.Close();
+        Console.WriteLine("OK  Maximiert wieder öffnen, auch nach Minimierung");
+        File.WriteAllText(Path.Combine(directory, "window.json"), "invalid");
+        var fallback = Open();
+        await Task.Delay(100);
+        if (fallback.WindowState != WindowState.Normal || Math.Abs(fallback.Width - 480) > 2)
+            throw new Exception("Fensterstandard verloren");
+        fallback.Close();
+        Console.WriteLine("OK  Ungültige Fenstereinstellungen ignoriert");
+        Package.Write(Path.Combine(directory, "window.json"), new WindowPlacement.Bounds(-50000, -50000, -49500, -49600, false));
+        var moved = Open();
+        await Task.Delay(100);
+        if (moved.Left + moved.Width < SystemParameters.VirtualScreenLeft ||
+            moved.Top + moved.Height < SystemParameters.VirtualScreenTop)
+            throw new Exception("Fenster auf nicht vorhandenem Monitor");
+        moved.Close();
+        Console.WriteLine("OK  Fenster nach Monitorwechsel im sichtbaren Bereich");
+    }
+
     static async Task BlockedFingerprint(Uri origin, string root, string pin)
     {
         var folder = Directory.CreateDirectory(Path.Combine(root, "blocked")).FullName;
@@ -149,6 +201,7 @@ static class WindowChecks
                 {
                     try
                     {
+                        await Placement(root);
                         using var browser = new ServerView();
                         window.Content = browser;
                         browser.Failed += message => Console.Error.WriteLine(message);

@@ -51,7 +51,7 @@ public partial class MainWindow
         tick.Tick += (_, _) =>
         {
             if (peers?.CatalogRevision is { } revision && revision != catalogRevision &&
-                !refreshing && Config.IsEnabled && Environment.TickCount64 >= retryAfter)
+                refreshTask is not { IsCompleted: false } && Config.IsEnabled && Environment.TickCount64 >= retryAfter)
             {
                 retryAfter = Environment.TickCount64 + 3000;
                 _ = Refresh();

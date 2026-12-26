@@ -15,6 +15,7 @@
     <Resource Include="../Client/Assets/*.ttf" Link="Assets/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../Client/Assets/*.ttf" LogicalName="Fonts.%(Filename)%(Extension)" />
     <Compile Include="../Shared/StartupUpdate.cs" Link="StartupUpdate.cs"/>
+    <Compile Include="../Shared/WindowPlacement.cs" Link="WindowPlacement.cs"/>
     <EmbeddedResource Include="$(ClientBundle)/LANlib.exe" LogicalName="Distribution.LANlib.exe" Condition="'$(ClientBundle)' != ''"/>
     <EmbeddedResource Include="$(ClientBundle)/LANlib.exe.json" LogicalName="Distribution.LANlib.exe.json" Condition="'$(ClientBundle)' != ''"/>
     <ProjectReference Include="../Core/LANlib.Core.csproj"/>

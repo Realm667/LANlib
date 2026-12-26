@@ -27,7 +27,9 @@ public partial class MainWindow : Window
     Release? selected, active;
     Border? activeOutline;
     CancellationTokenSource? job;
-    bool online, refreshing, updateRequired;
+    bool online, updateRequired;
+    Task? refreshTask;
+    string? catalogError;
     readonly UpdateCheck clientUpdates = new();
     string? catalogRevision;
     CatalogCache? cache;
@@ -60,11 +62,13 @@ public partial class MainWindow : Window
         catalog = releases;
         catalogRevision = revision;
         online = true;
+        catalogError = null;
     }
 
     public MainWindow()
     {
         InitializeComponent();
+        WindowPlacement.Attach(this, data);
         Title = "LANlib · " + Updates.Current;
         HeaderVersion.Text = "Client " + Updates.Current;
         room = GameArt.Source;
@@ -125,10 +129,12 @@ public partial class MainWindow : Window
         else await Refresh(true);
     }
 
-    async Task Refresh(bool feedback = false)
+    Task Refresh(bool feedback = false) => refreshTask is { IsCompleted: false }
+        ? refreshTask : refreshTask = RefreshCore(feedback);
+
+    async Task RefreshCore(bool feedback)
     {
-        if (refreshing || !Config.IsEnabled || prefs.Server == null) return;
-        refreshing = true;
+        if (!Config.IsEnabled || prefs.Server == null) return;
         var server = prefs.Server;
         try
         {
@@ -142,6 +148,12 @@ public partial class MainWindow : Window
         {
             if (server != prefs.Server) return;
             online = false;
+            catalogError = ex switch
+            {
+                HttpRequestException { StatusCode: System.Net.HttpStatusCode.ServiceUnavailable } => "Katalog wird geladen",
+                OperationCanceledException => "Keine Antwort erhalten",
+                _ => "Katalog nicht erreichbar"
+            };
             try
             {
                 if (ex is HttpRequestException or TaskCanceledException) await Reconnect(server);
@@ -149,7 +161,6 @@ public partial class MainWindow : Window
             catch (Exception error) { Debug.WriteLine(error.Message); }
             if (!online && feedback) ShowError(ex);
         }
-        finally { refreshing = false; }
         Render();
     }
 

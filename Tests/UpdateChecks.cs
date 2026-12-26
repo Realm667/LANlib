@@ -16,6 +16,53 @@ static class UpdateChecks
             => Task.FromResult(handler(request.RequestUri!));
     }
 
+    static void MigrateService(string root, string server, UpdateInfo signed)
+    {
+        const string account = @"NT AUTHORITY\LocalService";
+        const string legacy = "\"E:\\LANlib\\Server\\LANlib.Server.exe\" \"E:\\LANlib\\games\" --service";
+        var folder = Directory.CreateDirectory(Path.Combine(root, "legacy server")).FullName;
+        var starter = Path.Combine(folder, "LANlib.Service.exe");
+        var old = ServiceRegistration.Parse(legacy, account, starter);
+        Check(old.Legacy && old.Games == @"E:\LANlib\games" && old.Executable == @"E:\LANlib\Server\LANlib.Server.exe",
+            "Bisherige direkte Registrierung mit getrenntem Spielordner erkannt");
+        var spaced = ServiceRegistration.Parse(legacy.Replace("games", "LAN Spiele"), account, starter);
+        Check(spaced.Games == @"E:\LANlib\LAN Spiele", "Leerzeichen im Dienstpfad erhalten");
+        foreach (var (command, user) in new[] { (legacy, "LocalSystem"), (legacy + " --local", account),
+            (legacy.Replace("LANlib.Server.exe", "other.exe"), account), (legacy.Replace(@"E:\LANlib\games", @"..\games"), account) })
+        {
+            try { ServiceRegistration.Parse(command, user, starter); throw new Exception("Fremde Registrierung akzeptiert"); }
+            catch (InvalidOperationException) { }
+        }
+        Check(true, "Fremde Programme, Konten, Zusatzargumente und relative Pfade abgewiesen");
+        var actions = new List<string>();
+        string current = legacy;
+        void Change(string value) { current = value; actions.Add("change"); }
+        void Stop() => actions.Add("stop");
+        void Start() => actions.Add("start");
+        try { ServiceMaintenance.Migrate(old, starter, server, signed with { Size = 1 }, Stop, Start, Change); }
+        catch (InvalidDataException) { }
+        Check(actions.Count == 0 && !File.Exists(starter), "Keine Umstellung mit ungültiger Signatur");
+        File.WriteAllText(starter, "previous");
+        try
+        {
+            ServiceMaintenance.Migrate(old, starter, server, signed, Stop, () =>
+            {
+                Start();
+                if (current != legacy) throw new IOException("Startfehler");
+            }, Change);
+            throw new Exception("Startfehler übergangen");
+        }
+        catch (IOException e) when (e.Message == "Startfehler") { }
+        Check(current == legacy && File.ReadAllText(starter) == "previous" &&
+            actions.SequenceEqual(["stop", "change", "start", "change", "start"]), "Startfehler stellt Registrierung und Datei wieder her");
+        actions.Clear();
+        File.Delete(starter);
+        ServiceMaintenance.Migrate(old, starter, server, signed, Stop, Start, Change);
+        var updated = ServiceRegistration.Parse(current, account, starter);
+        Check(actions.SequenceEqual(["stop", "change", "start"]) && !updated.Legacy && updated.Executable == starter &&
+            updated.Games == old.Games && signed.Matches(starter), "Separater signierter Starter erhält den Paketpfad");
+    }
+
     public static async Task Run(string root, string release, bool online)
     {
         Directory.CreateDirectory(root);
@@ -38,6 +85,7 @@ static class UpdateChecks
         }
         var c = Manifest(client, Updates.Client);
         var s = Manifest(server, Updates.Server);
+        MigrateService(root, server, s);
         var serviceCache = Directory.CreateDirectory(Path.Combine(root, "service-cache")).FullName;
         var calls = new List<string>();
         void Stop() => calls.Add("stop");

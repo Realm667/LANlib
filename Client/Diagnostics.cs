@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO;
-using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -49,7 +48,6 @@ public partial class MainWindow
         OpenOverlay("Systemcheck", maxHeight: 660);
         int session = overlayId;
         var folder = library;
-        var server = prefs.Server;
         var local = item == null ? null : installed.GetValueOrDefault(item.Game.Id);
         var app = local?.Release.Hash == item?.Hash ? local : null;
         var exe = app == null ? null : Path.Combine(folder.Folder(app), app.Release.Game.Exe);
@@ -59,9 +57,10 @@ public partial class MainWindow
         retry.IsEnabled = false;
         actions.Children.Add(retry);
         OverlayFooter.Children.Add(actions);
-        AddParagraph("Prüfe Netzwerk, Speicher und Windows-Komponenten …");
+        AddParagraph("Prüfe Serverkatalog, Netzwerk, Speicher und Windows-Komponenten …");
         try
         {
+            var refresh = Refresh();
             var results = await Task.Run(() =>
             {
                 var ip = SystemChecks.Addresses();
@@ -69,7 +68,9 @@ public partial class MainWindow
                 var gameRule = app != null && item?.Game.Inbound == true ? GameFirewall(folder.Folder(app), item.Game) : null;
                 return (ip, firewall, gameRule, components: SystemChecks.Inspect());
             });
+            await refresh;
             if (session != overlayId) return;
+            var server = prefs.Server;
             ContentList.Children.Clear();
             if (summary != null)
             {
@@ -78,6 +79,9 @@ public partial class MainWindow
                 AddParagraph($"{summary}\nErneut geprüft · {missing} fehlen · {unknown} ungeklärt");
             }
             var steps = SystemChecks.MissingSetups(results.components, Environment.OSVersion.Version.Build, FindRuntime);
+            int setups = catalog.Count(r => r.Game.Id.StartsWith("runtime-", StringComparison.Ordinal));
+            if (server != null && online && setups == 0)
+                AddParagraph("Keine Windows-Setups im Serverkatalog. Prüfe am Server den Unterordner components im Paketordner und die laufende Dienstversion (ab 0.4.10). Danach „Erneut prüfen“ wählen.");
             var all = ActionButton("Alle fehlenden Komponenten installieren", () => StartSetups(steps, item), true);
             all.Margin = new Thickness(0, 0, 10, 0);
             all.IsEnabled = steps.Length > 0 && job == null && !updateRequired;
@@ -112,8 +116,10 @@ public partial class MainWindow
                     }));
             }
             var networkSection = CheckSection("Netzwerk");
-            var status = CheckRow(networkSection, "Paketserver", server == null ? "Nicht verbunden" : "Wird geprüft …",
-                detail: server?.Address);
+            CheckRow(networkSection, "Paketserver", server == null ? "Nicht verbunden" :
+                online ? "Erreichbar" : catalogError ?? "Offline", server != null && online, server?.Address);
+            CheckRow(networkSection, "Windows-Setups", $"{setups} " +
+                (server != null && online ? "im Serverkatalog" : "im gespeicherten Katalog"));
             CheckRow(networkSection, "IPv4-Adressen", results.ip == "" ? "Keine aktive IPv4-Adresse" : results.ip);
             CheckRow(networkSection, "LANlib-Firewall", results.firewall, detail: "Eingehende Programmregeln im aktiven Windows-Profil.");
             if (results.gameRule != null) CheckRow(networkSection, "Firewall des Spiels", results.gameRule.Trim());
@@ -136,29 +142,6 @@ public partial class MainWindow
                     Content = components, Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 4),
                     Foreground = Foreground, Background = new SolidColorBrush(Color.FromRgb(32, 32, 57))
                 });
-            }
-
-            if (server != null)
-            {
-                try
-                {
-                    using var http = server.Open();
-                    using var response = await http.GetAsync("games", HttpCompletionOption.ResponseHeadersRead);
-                    if (session != overlayId) return;
-                    status.Text = response.IsSuccessStatusCode ? "Erreichbar" :
-                        (int)response.StatusCode == 503 ? "Katalog wird geladen" : $"Antwort mit HTTP {(int)response.StatusCode}";
-                    status.Foreground = CheckColor(response.IsSuccessStatusCode);
-                }
-                catch (HttpRequestException)
-                {
-                    status.Text = "Verbindung fehlgeschlagen";
-                    status.Foreground = CheckColor(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    status.Text = "Keine Antwort erhalten";
-                    status.Foreground = CheckColor(false);
-                }
             }
         }
         catch (Exception ex) { if (session == overlayId) AddParagraph("Prüfung unvollständig. " + ex.GetBaseException().Message); }

@@ -24,6 +24,7 @@ public partial class ServerWindow : Window
     public ServerWindow(bool resume = false)
     {
         InitializeComponent();
+        WindowPlacement.Attach(this, Path.GetDirectoryName(config)!);
         ServerTaskbar.Attach(this);
         Title = "LANlib Server · " + Updates.Current;
         UiVersion.Text = Updates.Current.ToString();
@@ -70,6 +71,7 @@ public partial class ServerWindow : Window
         {
             if (MessageBox.Show(this, $"Windows-Dienst auf LANlib {Updates.Current} aktualisieren?\n\n" +
                 "LANlib prüft die signierte Version, stoppt den Dienst kurz und startet ihn wieder. " +
+                "Ältere Installationen erhalten einen separaten Dienststarter unter ProgramData. Paketordner und Dienstkonto bleiben erhalten.\n\n" +
                 "Laufende Übertragungen werden unterbrochen. Die Anmeldung kann erneut erforderlich sein.",
                 "LANlib · Dienst aktualisieren", MessageBoxButton.YesNo, MessageBoxImage.Question,
                 MessageBoxResult.No) != MessageBoxResult.Yes) return;
