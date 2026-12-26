@@ -113,7 +113,7 @@ partial class Catalog
                 var side = new DirectoryInfo(Sidecar.Folder(file.FullName));
                 if ((!string.Equals(file.DirectoryName, directory, StringComparison.OrdinalIgnoreCase) && !ManagedPath(file.FullName)) ||
                     !file.Name.EndsWith(".lanlib.zip", StringComparison.OrdinalIgnoreCase) ||
-                    !file.Exists || file.Length != target.Info.Bytes || file.LastWriteTimeUtc != target.Modified ||
+                    IsPending(target.Path) || !file.Exists || file.Length != target.Info.Bytes || file.LastWriteTimeUtc != target.Modified ||
                     (file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.ReadOnly)) != 0 ||
                     side.Exists && side.Attributes.HasFlag(FileAttributes.ReparsePoint))
                     throw new IOException("Pfad oder Paket wurde geändert. Bitte den Katalog prüfen.");

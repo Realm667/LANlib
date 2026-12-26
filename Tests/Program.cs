@@ -10,6 +10,11 @@ static void Check(bool success, string label)
     Console.WriteLine("OK  " + label);
 }
 var root = Path.GetFullPath(".test/" + Guid.NewGuid().ToString("N"));
+if (args.Contains("--copies"))
+{
+    await CopyChecks.Run(root);
+    return;
+}
 if (args is ["--lancade" or "--lancade-launch", var desktopZip, var desktopVersion])
 {
     await LancadeChecks.Run(root, desktopZip, desktopVersion, args[0] == "--lancade-launch");
@@ -263,6 +268,14 @@ static async Task TestAdministration(string packages, string root, Release item)
             await observer.Start(list, true);
             Check(revision != null && observer.CatalogRevision == revision, "Katalogstand über Heartbeat ohne P2P");
             var original = catalog.Files[item.Hash].Path;
+            using (var download = connection.Open())
+            using (File.Open(original, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
+            {
+                download.DefaultRequestHeaders.Add("X-LANlib", "1");
+                using var response = await download.GetAsync("packages/" + item.Hash, HttpCompletionOption.ResponseHeadersRead);
+                Check(response.StatusCode == System.Net.HttpStatusCode.Conflict,
+                    "Server sperrt Downloads während eines Schreibzugriffs");
+            }
             var hidden = original + ".part";
             File.Move(original, hidden);
             try

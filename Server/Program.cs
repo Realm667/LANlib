@@ -165,8 +165,12 @@ static class Hosting
         {
             if (!catalog.Ready) return Results.StatusCode(503);
             if (!catalog.Files.TryGetValue(hash, out var item) || !File.Exists(item.Path)) return Results.NotFound();
-            var stream = new LimitedArchive(item.Path, hub.Rate);
-            if (stream.Length != item.Info.Bytes || File.GetLastWriteTimeUtc(item.Path) != item.Modified)
+            if (catalog.IsPending(item.Path)) return Results.StatusCode(409);
+            LimitedArchive stream;
+            try { stream = new LimitedArchive(item.Path, hub.Rate); }
+            catch (IOException) { return Results.StatusCode(409); }
+            if (stream.Length != item.Info.Bytes || File.GetLastWriteTimeUtc(item.Path) != item.Modified ||
+                catalog.IsPending(item.Path) || !catalog.Files.ContainsKey(hash))
             {
                 stream.Dispose();
                 return Results.StatusCode(409);
@@ -265,44 +269,97 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
         }
         if (File.Exists(history)) versions = Package.Read<Dictionary<string, string>>(history);
         using var watcher = WatchFolder();
+        long nextMetadata = 0;
         while (!stoppingToken.IsCancellationRequested)
         {
-            try { lock (catalogLock) Scan(); }
+            try
+            {
+                var rescan = Environment.TickCount64 >= nextMetadata;
+                lock (catalogLock) Scan(stoppingToken, rescan);
+                if (rescan) nextMetadata = Environment.TickCount64 + (long)interval.TotalMilliseconds;
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception e)
             {
                 Console.Error.WriteLine(e.Message);
                 Ready = false;
                 Message = "Paketordner nicht erreichbar. Nächster Versuch in 15 Sekunden.";
             }
-            if (await refresh.WaitAsync(interval, stoppingToken))
+            var delay = copies.Values.Any(c => c.Error == null) ? TimeSpan.FromSeconds(1) : interval;
+            if (await refresh.WaitAsync(delay, stoppingToken))
             {
                 await Task.Delay(500, stoppingToken);
                 refresh.Wait(0);
+                nextMetadata = 0;
             }
         }
     }
 
-    void Scan()
+    void Scan(CancellationToken token, bool rescan)
     {
         var next = new Dictionary<string, Entry>();
         var errors = new List<string>();
         var previous = Files.Values.ToDictionary(x => x.Path, StringComparer.OrdinalIgnoreCase);
         var knownVersions = new Dictionary<string, string>(versions);
+        var finished = copies.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var observed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var settling = false;
         IEnumerable<FileInfo> archives = new DirectoryInfo(root).GetFiles("*.lanlib.zip").OrderBy(f => f.Name);
         if (File.Exists(LancadePath) && ManagedPath(LancadePath)) archives = archives.Append(new FileInfo(LancadePath));
         foreach (var file in archives)
         {
+            token.ThrowIfCancellationRequested();
+            var path = file.FullName;
+            previous.TryGetValue(path, out var cached);
+            void Defer()
+            {
+                finished.Remove(path);
+                if (cached != null) next.TryAdd(cached.Info.Hash, cached);
+            }
             try
             {
                 if (file.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
-                var changed = dirty.TryRemove(file.FullName, out _);
-                if (!previous.TryGetValue(file.FullName, out var entry) || changed ||
-                    entry.Info.Blocks == null || entry.Modified != file.LastWriteTimeUtc || file.Length != entry.Info.Bytes)
+                observed.Add(path);
+                var entry = cached;
+                if (!Settled(file, entry, errors))
                 {
-                    using var stream = file.OpenRead();
-                    var info = Package.Inspect(stream);
-                    if (entry?.Info.Hash != info.Hash || entry.Modified != file.LastWriteTimeUtc)
+                    if (copies[path].Error == null) settling = true;
+                    Defer();
+                    continue;
+                }
+                // FileShare.Read denies writers and renames through verification and metadata sync.
+                using var stream = file.OpenRead();
+                if (dirty.ContainsKey(path) || stream.Length != file.Length ||
+                    File.GetLastWriteTimeUtc(path) != file.LastWriteTimeUtc)
+                {
+                    dirty[path] = 0;
+                    Defer();
+                    RefreshMetadata();
+                    continue;
+                }
+                if (entry == null || copies.ContainsKey(path))
+                {
+                    try { CheckZip(stream, token); }
+                    catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
+                    {
+                        throw new InvalidDataException("Paket unvollständig oder beschädigt. " + ex.Message, ex);
+                    }
+                    var info = Package.Inspect(stream, token);
+                    if (dirty.ContainsKey(path) || stream.Length != file.Length ||
+                        File.GetLastWriteTimeUtc(path) != file.LastWriteTimeUtc)
+                    {
+                        dirty[path] = 0;
+                        Defer();
+                        continue;
+                    }
+                    if (entry?.Info.Blocks == null || entry.Info.Hash != info.Hash || entry.Modified != file.LastWriteTimeUtc)
                         entry = new(file.FullName, file.LastWriteTimeUtc, info);
+                }
+                else if (!rescan)
+                {
+                    // Fast copy retries must not rehash the artwork of every unchanged game.
+                    next[entry.Info.Hash] = entry;
+                    continue;
                 }
                 var key = entry.Info.Game.Id + "/" + entry.Info.Game.Version;
                 if (knownVersions.TryGetValue(key, out string? known) && known != entry.Info.Hash)
@@ -325,14 +382,17 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
                 }
                 next[entry.Info.Hash] = entry;
             }
-            catch (Exception e)
+            catch (IOException e) when ((e.HResult & 0xffff) is 32 or 33 || e is FileNotFoundException)
             {
-                if (previous.TryGetValue(file.FullName, out var old) && e is IOException)
-                {
-                    dirty[file.FullName] = 0;
-                    next.TryAdd(old.Info.Hash, old);
-                }
-                errors.Add(file.Name + " · " + (e is InvalidDataException ? e.Message : "Paket prüfen"));
+                copies[path] = new(file.Length, file.LastWriteTimeUtc, Environment.TickCount64);
+                Defer();
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                var reason = e is InvalidDataException ? e.Message : "Paket prüfen";
+                copies[path] = new(file.Length, file.LastWriteTimeUtc, Environment.TickCount64, reason);
+                Defer();
+                errors.Add(file.Name + " · " + reason);
                 Console.Error.WriteLine(file.Name + " " + e.Message);
             }
         }
@@ -347,9 +407,14 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
             Files = next;
             Revision = Guid.NewGuid().ToString("N");
         }
+        foreach (var path in finished) copies.TryRemove(path, out _);
+        foreach (var path in dirty.Keys)
+            if (!observed.Contains(path) && !File.Exists(path)) dirty.TryRemove(path, out _);
         Errors = errors.ToArray();
         Message = $"Letzte Prüfung um {DateTime.Now:HH:mm:ss}";
-        Ready = true;
+        var waiting = copies.Values.Count(c => c.Error == null);
+        if (waiting > 0) Message += $" · Kopieren oder Prüfen ausstehend: {waiting}";
+        if (!settling || next.Count > 0) Ready = true;
     }
 }
 

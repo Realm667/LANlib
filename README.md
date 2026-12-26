@@ -31,7 +31,11 @@ Klicke auf **Server stoppen**. Starte den Client erneut und probiere **Repariere
 
 ## Neue Spiele und Pflichtupdates für Spiele
 
-Der Server überwacht den Paketordner auf Änderungen an **.lanlib.zip** und prüft ihn zusätzlich alle 15 Sekunden. Kopiere große Archive am besten zuerst als **.part** und benenne sie danach um. Vergib für geänderte Inhalte eine höhere Paketversion. Sobald eine Änderung eingelesen ist, meldet der Server den neuen Katalogstand mit der nächsten Client-Rückmeldung. Die Clients aktualisieren ihren Katalog auch bei deaktiviertem P2P automatisch.
+Der Server überwacht den Paketordner auf Änderungen an **.lanlib.zip** und prüft ihn zusätzlich alle 15 Sekunden. Du kannst fertige Pakete direkt hineinkopieren. Der Server wartet nach der letzten erkannten Änderung mindestens zwei Sekunden und prüft, ob der Schreibzugriff beendet ist. Anschließend kontrolliert er die Größe und CRC-Prüfsumme jeder Datei im ZIP sowie das Paketmanifest. Bei großen Spielen kann diese Prüfung etwas dauern.
+
+Ein unvollständiges neues Spiel bleibt unsichtbar. Überschreibst du ein vorhandenes Archiv, bleibt der letzte gültige Eintrag im Katalog. Der Server sperrt Downloads der betroffenen Datei, bis die neue Kopie geprüft ist. Eine abgebrochene oder beschädigte Kopie erscheint als Importfehler. Sobald du die Datei ergänzt oder ersetzt, prüft der Server sie automatisch erneut. Wenn die alte Version während der Übertragung verfügbar bleiben soll, kopiere die neue Datei als **.part** und ersetze das alte Archiv erst nach Abschluss durch Umbenennen.
+
+Vergib für geänderte Inhalte eine höhere Paketversion. Sobald eine Änderung eingelesen ist, meldet der Server den neuen Katalogstand mit der nächsten Client-Rückmeldung. Die Clients aktualisieren ihren Katalog auch bei deaktiviertem P2P automatisch.
 
 Beim ersten Verbinden gilt der aktuelle Katalog als Ausgangsbestand. Später hinzugefügte Spiele tragen **Neu**, bis du die Karte auf diesem PC öffnest. Eine höhere Version erhält **Update**. Öffne das installierte Spiel und klicke auf **Aktualisieren**. Bis zum erfolgreichen Wechsel bleibt der alte Spielstart über LANlib gesperrt, auch offline. Eine laufende Partie bleibt offen. **LAN vorbereiten** lädt nur das Archiv und ersetzt die Installation nicht.
 
@@ -104,7 +108,7 @@ Erstelle aus dem Serverordner das vollständige Archiv mit folgendem Befehl.
 .\LANlib.Server.exe pack 'D:\Vorbereitung\MeinSpiel' 'D:\LANlib\Pakete'
 ~~~
 
-Der Befehl prüft das Paket und veröffentlicht es durch Umbenennen der temporären Datei. Bei manueller Übertragung einer fertigen Datei kopierst du sie zunächst mit der Endung **.part** und benennst sie nach Abschluss in **.lanlib.zip** um. Der Dienst liest die oberste Ebene des Paketordners. Änderungen am Paket erhalten eine höhere Versionsnummer, etwa **1.0.1**. Die neue Version ersetzt das bisherige Archiv unter demselben Namen. Der Server merkt sich die Prüfsumme veröffentlichter Versionen.
+Der Befehl prüft das Paket und veröffentlicht es durch Umbenennen der temporären Datei. Der Dienst liest die oberste Ebene des Paketordners. Änderungen am Paket erhalten eine höhere Versionsnummer, etwa **1.0.1**. Die neue Version ersetzt das bisherige Archiv unter demselben Namen. Der Server merkt sich die Prüfsumme veröffentlichter Versionen.
 
 ## Metadaten, Title Art, Logo und Screenshots
 

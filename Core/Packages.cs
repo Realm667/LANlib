@@ -111,13 +111,14 @@ public static class Package
         }
     }
 
-    public static Release Inspect(Stream stream)
+    public static Release Inspect(Stream stream, CancellationToken token = default)
     {
         using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var blocks = new List<string>();
         var bytes = new byte[Math.Min(stream.Length, Release.BlockSize)];
         while (stream.Position < stream.Length)
         {
+            token.ThrowIfCancellationRequested();
             int count = stream.ReadAtLeast(bytes, bytes.Length, false);
             if (count == 0) throw new EndOfStreamException();
             digest.AppendData(bytes, 0, count);
