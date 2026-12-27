@@ -222,6 +222,7 @@ public partial class ServerWindow : Window
         }
         current.Failed += message => Dispatcher.InvokeAsync(() => Failed(message));
         current.FileAction += (command, hash) => Dispatcher.InvokeAsync(() => LocalFile(command, hash));
+        current.RepairLancade += () => Dispatcher.InvokeAsync(() => RepairLancade(current));
         Viewport.Children.Add(current);
         try
         {
@@ -232,6 +233,36 @@ public partial class ServerWindow : Window
         {
             Debug.WriteLine(ex);
             Failed("Die Verwaltung konnte nicht geladen werden. Prüfe die Microsoft Edge WebView2 Runtime und klicke auf „Neu laden“. Alternativ im Browser öffnen: " + Url);
+        }
+    }
+
+    async void RepairLancade(ServerView sender)
+    {
+        if (sender != view || !managed || run != null || maintaining || !online || updates.Status.Busy) return;
+        maintaining = true;
+        try
+        {
+            if (MessageBox.Show(this, "Dem Windows-Dienst LANlib Änderungsrechte im Unterordner „lancade-github“ " +
+                "des registrierten Paketordners geben?\n\nWindows fragt nach Administratorrechten. " +
+                "Anschließend prüft der Dienst den LANcade-Import erneut.",
+                "LANcade · Ordnerzugriff reparieren", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            Viewport.IsEnabled = false;
+            using var helper = Process.Start(new ProcessStartInfo(Environment.ProcessPath!)
+            {
+                UseShellExecute = true, Verb = "runas", Arguments = LancadeAccess.Command,
+                WorkingDirectory = Environment.SystemDirectory
+            }) ?? throw new IOException("Windows konnte die Reparatur nicht starten.");
+            await helper.WaitForExitAsync();
+            if (helper.ExitCode == 0 && sender == view && sender.CoreWebView2.Source == Origin.AbsoluteUri)
+                sender.CoreWebView2.PostWebMessageAsString("lancade-access-repaired");
+        }
+        catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) { }
+        catch (Exception e) { MessageBox.Show(this, e.Message, "LANcade · Ordnerzugriff"); }
+        finally
+        {
+            maintaining = false;
+            Viewport.IsEnabled = true;
         }
     }
 

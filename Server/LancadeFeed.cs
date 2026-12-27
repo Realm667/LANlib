@@ -18,6 +18,10 @@ internal sealed class LancadeFeed(Catalog catalog) : BackgroundService
                 while (!catalog.Ready) await Task.Delay(500, stoppingToken);
                 await catalog.ImportLancade(http, stoppingToken);
             }
+            catch (UnauthorizedAccessException) when (!stoppingToken.IsCancellationRequested)
+            {
+                catalog.ReportLancadeAccessDenied();
+            }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
                 catalog.LancadeMessage = "LANcade · " + ex.GetBaseException().Message;
@@ -42,7 +46,32 @@ partial class Catalog
     string DisabledMarker => Path.Combine(LancadeFolder, "github.disabled");
     readonly SemaphoreSlim lancadeCheck = new(0, 1);
     internal volatile string LancadeMessage = "";
+    internal volatile bool LancadeAccessDenied;
     internal volatile bool Importing;
+
+    internal void ReportLancadeAccessDenied()
+    {
+        LancadeMessage = "Kein Änderungszugriff auf den Ordner lancade-github.";
+        LancadeAccessDenied = true;
+    }
+
+    // Retrying must never undo a concurrent decision to disable the feed.
+    internal bool RetryLancade()
+    {
+        lock (catalogLock)
+        {
+            if (!LancadeAccessDenied || !LancadeEnabled) return false;
+            RequestLancade();
+            return true;
+        }
+    }
+
+    void RequestLancade()
+    {
+        LancadeAccessDenied = false;
+        LancadeMessage = "LANcade · Prüfung angefordert";
+        if (lancadeCheck.CurrentCount == 0) lancadeCheck.Release();
+    }
 
     static bool Linked(string path)
     {
@@ -68,12 +97,12 @@ partial class Catalog
             if (enabled)
             {
                 if (File.Exists(DisabledMarker)) File.Delete(DisabledMarker);
-                LancadeMessage = "LANcade · Prüfung angefordert";
-                if (lancadeCheck.CurrentCount == 0) lancadeCheck.Release();
+                RequestLancade();
             }
             else
             {
                 if (!File.Exists(DisabledMarker)) File.Open(DisabledMarker, FileMode.CreateNew).Dispose();
+                LancadeAccessDenied = false;
                 LancadeMessage = "";
             }
         }
@@ -97,6 +126,7 @@ partial class Catalog
     internal async Task ImportLancade(HttpClient http, CancellationToken stop)
     {
         if (!LancadeEnabled) return;
+        LancadeAccessDenied = false;
         if (Files.Values.Any(e => e.Info.Game.Id == "lancade" && !ManagedPath(e.Path)))
             throw new InvalidDataException("Im Katalog gibt es bereits ein manuelles LANcade-Paket.");
         LancadeMessage = "LANcade · Prüfe GitHub …";

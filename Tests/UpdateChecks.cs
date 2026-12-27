@@ -1,6 +1,8 @@
 using LANlib;
 using System.Net;
 using System.Diagnostics;
+using System.Security.AccessControl;
+using System.Security.Principal;
 
 static class UpdateChecks
 {
@@ -63,9 +65,42 @@ static class UpdateChecks
             updated.Games == old.Games && signed.Matches(starter), "Separater signierter Starter erhält den Paketpfad");
     }
 
+    static void LancadePermissions(string root)
+    {
+        var games = Directory.CreateDirectory(Path.Combine(root, "LAN Spiele"));
+        var other = games.CreateSubdirectory("anderes-spiel.lanlib");
+        var feed = games.CreateSubdirectory("lancade-github");
+        var side = feed.CreateSubdirectory("lancade.lanlib");
+        var acl = side.GetAccessControl();
+        acl.SetAccessRuleProtection(true, true);
+        side.SetAccessControl(acl);
+        var metadata = new FileInfo(Path.Combine(side.FullName, "metadata.xml"));
+        File.WriteAllText(metadata.FullName, "Test");
+        var service = new SecurityIdentifier(WellKnownSidType.LocalServiceSid, null);
+        static string Access(DirectoryInfo dir) => dir.GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.Access);
+        bool AllowsModify(FileSystemSecurity rights) => rights.GetAccessRules(true, true, typeof(SecurityIdentifier))
+            .OfType<FileSystemAccessRule>().Any(r => r.IdentityReference.Equals(service) &&
+                r.AccessControlType == AccessControlType.Allow && r.FileSystemRights.HasFlag(FileSystemRights.Modify));
+        string before = Access(games), sibling = Access(other);
+        LancadeAccess.Repair(games.FullName);
+        Check(AllowsModify(feed.GetAccessControl()) && AllowsModify(side.GetAccessControl()) &&
+            side.GetAccessControl().AreAccessRulesProtected && AllowsModify(metadata.GetAccessControl()),
+            "LocalService erhält Änderungsrechte im LANcade-Ordner und geschützten Side-Ordner");
+        Check(Access(games) == before && Access(other) == sibling && File.ReadAllText(metadata.FullName) == "Test",
+            "Paketwurzel, andere Spiele und Metadaten bleiben unverändert");
+        string granted = Access(feed), protectedSide = Access(side);
+        LancadeAccess.Repair(games.FullName);
+        Check(granted == Access(feed) && protectedSide == Access(side), "Wiederholte Reparatur dupliziert keine Rechte");
+        var fresh = Directory.CreateDirectory(Path.Combine(root, "neuer Paketordner"));
+        LancadeAccess.Repair(fresh.FullName);
+        Check(AllowsModify(fresh.CreateSubdirectory(@"lancade-github\lancade.lanlib").GetAccessControl()),
+            "Neu angelegter Side-Ordner erbt LANcade-Rechte");
+    }
+
     public static async Task Run(string root, string release, bool online)
     {
         Directory.CreateDirectory(root);
+        LancadePermissions(root);
         var client = Path.GetFullPath(Path.Combine(release, "Client", Updates.Client));
         var server = Path.GetFullPath(Path.Combine(release, "Server", Updates.Server));
         var previous = new Version(0, 3, 0);

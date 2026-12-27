@@ -7,6 +7,7 @@ using System.IO;
 
 if (StartupUpdate.IsHelper(args, Updates.Server)) return 0;
 if (args is [ServiceMaintenance.Command]) return await ServiceMaintenance.Run();
+if (args is [LancadeAccess.Command]) return LancadeAccess.Run();
 if (args.Contains("--service") && Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService())
 {
     UpdateService.RunHost(args[0]);
@@ -157,7 +158,8 @@ static class Hosting
                 network, desktop, service, fingerprint = desktop ? pin : null, version = Updates.Current.ToString(), client = ClientDistribution.Available,
                 update = updateCheck?.Status,
                 profiles = desktop ? network.Clients.Select(c => new { c.Id, c.RealName, c.Computer, c.PlayerColor, c.Avatar }) : null,
-                lancade = new { enabled = catalog.LancadeEnabled, message = catalog.LancadeMessage },
+                lancade = new { enabled = catalog.LancadeEnabled, message = catalog.LancadeMessage,
+                    accessDenied = catalog.LancadeAccessDenied },
                 releases = catalog.Current().OrderBy(item => item.Game.Title).Select(item => new
                 {
                     item.Hash, item.Label, item.Bytes, item.Game.Title, item.Game.Version, genre = item.Details?.Genre,
@@ -168,6 +170,8 @@ static class Hosting
         });
         app.MapPost("/presence", (Presence presence, HttpContext ctx) => hub.Register(presence, ctx.Connection.RemoteIpAddress));
         admin.MapPost("/policy", IResult (Policy policy) => hub.Change(policy) ? Results.Ok() : Results.BadRequest());
+        admin.MapPost("/lancade/retry", IResult () =>
+            catalog.RetryLancade() ? Results.Ok() : Results.Conflict());
         admin.MapPost("/lancade", IResult (LancadeSetting setting) =>
         {
             try
@@ -180,6 +184,7 @@ static class Hosting
             }
             catch (UnauthorizedAccessException)
             {
+                catalog.ReportLancadeAccessDenied();
                 return Results.Text("Speichern fehlgeschlagen. Dem Server fehlen Änderungsrechte im Unterordner lancade-github.", statusCode: 403);
             }
             catch (IOException)

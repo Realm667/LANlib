@@ -104,6 +104,7 @@ th{font-size:14px}
  <div class="row push">
   <label><input id="lancade" type="checkbox" disabled>LANcade automatisch von GitHub laden</label>
   <button id="saveLancade" disabled>Speichern</button>
+  <button id="repairLancade" class="primary" hidden>Ordnerzugriff reparieren</button>
   <small id="lancadeInfo" role="status"></small>
  </div>
 </section>
@@ -180,7 +181,7 @@ async function request(path,body){
  if(res.status===401){location.replace('/login');throw Error('Sitzung beendet')}
  if(!res.ok){
   const detail=res.headers.get('Content-Type')?.startsWith('text/plain')?await res.text():'';
-  throw Error(detail||'Vorgang fehlgeschlagen. Eingabe und Verbindung prüfen.')
+  throw Object.assign(Error(detail||'Vorgang fehlgeschlagen. Eingabe und Verbindung prüfen.'),{status:res.status})
  }
  return res
 }
@@ -320,9 +321,20 @@ function renderLancade(message='',failed=false){
  box.disabled=lancadeSaving;
  save.disabled=lancadeSaving||!lancadeDirty;
  save.classList.toggle('primary',lancadeDirty);
- info.classList.toggle('warn',failed);
- info.textContent=message||(lancadeDirty?'Noch nicht gespeichert':data.lancade.enabled?data.lancade.message||'Aktiv':'Deaktiviert')
+ const denied=data.lancade.accessDenied;
+ const repair=denied&&data.service&&window.chrome?.webview;
+ $('repairLancade').hidden=!repair||lancadeSaving;
+ info.classList.toggle('warn',failed||!!denied);
+ const hint=data.service&&!repair?' Im Serverprogramm auf dem Dienst-PC reparieren.':'';
+ info.textContent=message||(denied?data.lancade.message+hint:lancadeDirty?'Noch nicht gespeichert':data.lancade.enabled?data.lancade.message||'Aktiv':'Deaktiviert')
 }
+$('repairLancade').onclick=()=>message('repair-lancade');
+window.chrome?.webview?.addEventListener('message',async event=>{
+ if(event.data!=='lancade-access-repaired'||!data?.service)return;
+ if(lancadeDirty){tell('Ordnerzugriff angepasst. Bitte die geänderte Auswahl speichern.');return}
+ if(!data.lancade.enabled){tell('Ordnerzugriff angepasst. Der Import ist deaktiviert.');return}
+ await send('/lancade/retry',{},'Ordnerzugriff angepasst. LANcade wird erneut geprüft.')
+});
 $('lancade').onchange=()=>{
  lancadeDirty=$('lancade').checked!==data.lancade.enabled;
  renderLancade()
@@ -342,6 +354,7 @@ $('saveLancade').onclick=async()=>{
   tell('LANcade-Import '+(enabled?'aktiviert.':'deaktiviert.'))
  }catch(e){
   lancadeSaving=false;
+  if(e.status===403)data.lancade.accessDenied=true;
   renderLancade(e.message,true)
  }
 };

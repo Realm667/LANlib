@@ -291,6 +291,9 @@ static class WindowChecks
                         await Until("$('componentCount').textContent==='1' && $('games').textContent.includes('Neuer Titel')",
                             "Browser zeigt getrennte Paketarten");
                         await Until("!$('lancade').checked && !$('lancade').disabled", "Gespeicherte Einstellung im Browser");
+                        catalog.ReportLancadeAccessDenied();
+                        if (catalog.RetryLancade() || catalog.LancadeEnabled) throw new Exception("Abgeschalteter Import reaktiviert");
+                        Console.WriteLine("OK  Reparatur reaktiviert keinen abgeschalteten Import");
                         using (var block = File.Open(Path.Combine(catalog.LancadeFolder, "github.disabled"), FileMode.Open, FileAccess.Read, FileShare.None))
                         {
                             await Js("$('lancade').click();$('saveLancade').click()");
@@ -299,6 +302,18 @@ static class WindowChecks
                         }
                         await Js("$('saveLancade').click()");
                         await Until("!lancadeDirty && $('lancade').checked && $('saveLancade').disabled", "LANcade als Admin erneut aktiviert");
+                        catalog.ReportLancadeAccessDenied();
+                        await Js("refresh()");
+                        await Until("$('lancadeInfo').textContent.includes('Änderungszugriff') && $('repairLancade').hidden",
+                            "Zugriffsfehler sichtbar, keine Dienstreparatur im eigenständigen Betrieb");
+                        bool requested = false;
+                        remote.RepairLancade += () => requested = true;
+                        await Js("data.service=true;renderLancade();if(!$('repairLancade').hidden)$('repairLancade').click()");
+                        await Wait(() => Task.FromResult(requested), "Lokale Reparaturanforderung ohne Pfadangabe im Dienstfenster");
+                        await Js("data.service=true");
+                        page.PostWebMessageAsString("lancade-access-repaired");
+                        await Wait(() => Task.FromResult(!catalog.LancadeAccessDenied && catalog.LancadeEnabled),
+                            "Nach lokaler Reparatur neue Prüfung über die angemeldete Sitzung angefordert");
                         using (var afterSave = new Catalog(folder, root, TimeSpan.FromSeconds(15)))
                             if (!afterSave.LancadeEnabled) throw new Exception("Aktivierung verloren");
                         await Js("$('checkUpdate').click()");
