@@ -33,7 +33,7 @@ sealed class WebAdmin(AdminSessions sessions, Func<HttpMessageHandler>? handler 
             ctx.Response.Headers.ContentSecurityPolicy = "default-src 'self'; img-src 'self' blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
             await next();
         });
-        app.MapGet("/login", () => Results.Stream(
+        app.MapGet("/login", (HttpContext ctx) => HasSession(ctx) ? Results.Redirect("/") : Results.Stream(
             typeof(WebAdmin).Assembly.GetManifestResourceStream("LANlib.Server.Login.html")!, "text/html; charset=utf-8"));
         app.MapPost("/login", Login).RequireRateLimiting("login")
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(8192));
@@ -41,8 +41,7 @@ sealed class WebAdmin(AdminSessions sessions, Func<HttpMessageHandler>? handler 
         admin.AddEndpointFilter((context, next) =>
         {
             var request = context.HttpContext.Request;
-            var id = request.Cookies[Cookie];
-            if (!IsWindow(context.HttpContext) && !sessions.Valid(id))
+            if (!IsWindow(context.HttpContext) && !HasSession(context.HttpContext))
                 return ValueTask.FromResult<object?>(request.Path == "/" ? Results.Redirect("/login") : Results.Unauthorized());
             if (!HttpMethods.IsGet(request.Method) && request.Headers["X-LANlib"] != "1")
                 return ValueTask.FromResult<object?>(Results.StatusCode(403));
@@ -57,7 +56,21 @@ sealed class WebAdmin(AdminSessions sessions, Func<HttpMessageHandler>? handler 
         return admin;
     }
 
+    bool HasSession(HttpContext ctx)
+    {
+        var id = ctx.Request.Cookies[Cookie];
+        if (id == null || !sessions.Valid(id, out var refresh)) return false;
+        if (refresh && ctx.Request.Path != "/logout") Remember(ctx, id);
+        return true;
+    }
+
     static CookieOptions Options() => new() { HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict, Path = "/" };
+    static void Remember(HttpContext ctx, string token)
+    {
+        var options = Options();
+        options.Expires = DateTimeOffset.MaxValue;
+        ctx.Response.Cookies.Append(Cookie, token, options);
+    }
     record Credentials(string Login, string Password);
 
     async Task<IResult> Login(Credentials credentials, HttpContext ctx)
@@ -75,10 +88,7 @@ sealed class WebAdmin(AdminSessions sessions, Func<HttpMessageHandler>? handler 
         {
             return Results.StatusCode(503);
         }
-        var session = sessions.Login(ctx.Request.Cookies[Cookie]);
-        var options = Options();
-        options.Expires = session.Expires;
-        ctx.Response.Cookies.Append(Cookie, session.Token, options);
+        Remember(ctx, sessions.Login(ctx.Request.Cookies[Cookie]));
         return Results.NoContent();
     }
 

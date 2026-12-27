@@ -126,19 +126,44 @@ static class WindowChecks
         AdminSessions Load() => new(folder, "pin", clock);
         var first = Load().Login(null);
         var file = Path.Combine(folder, "admin-sessions.json");
-        if (File.ReadAllText(file).Contains(first.Token) || !Load().Valid(first.Token) ||
-            new AdminSessions(folder, "other", clock).Valid(first.Token))
+        if (File.ReadAllText(file).Contains(first) || !Load().Valid(first, out _) ||
+            new AdminSessions(folder, "other", clock).Valid(first, out _))
             throw new Exception("Sitzungsbindung");
-        var second = Load().Login(first.Token);
-        if (Load().Valid(first.Token) || !Load().Valid(second.Token)) throw new Exception("Sitzungswechsel");
+        var second = Load().Login(first);
+        if (Load().Valid(first, out _) || !Load().Valid(second, out _)) throw new Exception("Sitzungswechsel");
         var third = Load().Login(null);
-        Load().Logout(second.Token);
-        if (Load().Valid(second.Token) || !Load().Valid(third.Token)) throw new Exception("Abmeldung");
-        clock.Now = clock.Now.AddHours(4);
-        if (Load().Valid(third.Token)) throw new Exception("Sitzungsablauf");
+        Load().Logout(second);
+        if (Load().Valid(second, out _) || !Load().Valid(third, out _)) throw new Exception("Abmeldung");
+        var running = Load();
+        if (!running.Valid(third, out var refresh) || !refresh || !running.Valid(third, out refresh) || refresh)
+            throw new Exception("Cookie-Erneuerung nach Neustart");
+        clock.Now = clock.Now.AddHours(5);
+        if (!running.Valid(third, out refresh) || refresh) throw new Exception("Vier-Stunden-Grenze");
+        clock.Now = clock.Now.AddDays(1);
+        if (!running.Valid(third, out refresh) || !refresh) throw new Exception("Cookie-Erneuerung bei Nutzung");
+        clock.Now = clock.Now.AddYears(12);
+        if (!Load().Valid(third, out _)) throw new Exception("Dauerhafte Sitzung");
+        Console.WriteLine("OK  Dauerhafte Anmeldung nach fünf Stunden und zwölf Jahren, Cookie bei Nutzung erneuert");
+
+        // Recreate the 0.4.17 file with one live and one expired session.
+        var old = Package.Read<Dictionary<string, DateTimeOffset>>(file);
+        old[old.Keys.Single()] = clock.Now.AddMinutes(10);
+        var expired = Load().Login(null);
+        var both = Package.Read<Dictionary<string, DateTimeOffset>>(file);
+        old[both.Keys.Except(old.Keys).Single()] = clock.Now.AddMinutes(-1);
+        Package.Write(file, old);
+        var migrated = Load();
+        if (migrated.Valid(expired, out _) || !migrated.Valid(third, out refresh) || !refresh)
+            throw new Exception("Übernahme der alten Sitzung");
+        clock.Now = clock.Now.AddDays(1);
+        if (!Load().Valid(third, out _) || Load().Valid(expired, out _)) throw new Exception("Migration nach Neustart");
+        Load().Logout(third);
+        if (Load().Valid(third, out _)) throw new Exception("Abmeldung nach Migration");
+        Console.WriteLine("OK  Gültige Sitzung aus 0.4.17 übernommen, abgelaufene abgewiesen, Abmeldung dauerhaft");
+        var active = Load().Login(null);
         File.WriteAllText(file, "{");
-        if (Load().Valid(third.Token)) throw new Exception("Beschädigte Sitzungsdatei");
-        Console.WriteLine("OK  Sitzungswechsel, Serverbindung, Abmeldung, Ablauf und beschädigte Datei");
+        if (Load().Valid(active, out _)) throw new Exception("Beschädigte Sitzungsdatei");
+        Console.WriteLine("OK  Sitzungswechsel, Serverbindung, Abmeldung und beschädigte Datei");
     }
 
     public static async Task Run(string root)
@@ -321,6 +346,10 @@ static class WindowChecks
                         if (await remote.DashboardVersion(origin) != null) throw new Exception("Login meldet eine Dashboard-Version");
                         await Js("document.querySelector('#login').value='intern';document.querySelector('#password').value='test';document.querySelector('button').click()");
                         await Until("document.querySelectorAll('#games tr').length===1", "Angemeldeter Admin sieht dieselbe Verwaltung");
+                        var cookie = (await page.CookieManager.GetCookiesAsync(origin.AbsoluteUri)).Single(c => c.Name == "__Host-LANlib");
+                        if (cookie.IsSession || !cookie.IsHttpOnly || !cookie.IsSecure || cookie.Expires.ToUniversalTime() < DateTime.UtcNow.AddDays(30))
+                            throw new Exception("Kein geschütztes dauerhaftes Cookie");
+                        Console.WriteLine("OK  WebView2 behält das geschützte Admin-Cookie über die Browsersitzung hinaus");
                         await Until(iconLoaded, "Favicon in der Webverwaltung verlinkt");
                         if (await remote.DashboardVersion(origin) != Updates.Current) throw new Exception("Versionsabruf der Webverwaltung");
                         Console.WriteLine("OK  Versionsvergleich über angemeldete Webverwaltung für ältere Dienste");
@@ -385,6 +414,8 @@ static class WindowChecks
                                 "Admin bleibt nach Server- und Fensterneustart angemeldet");
                             await Js("$('logout').click()");
                             await Until("!!document.querySelector('#login')", "Abmelden nach Neustart");
+                            if ((await page.CookieManager.GetCookiesAsync(endpoint.AbsoluteUri)).Any(c => c.Name == "__Host-LANlib"))
+                                throw new Exception("Cookie nach Abmeldung vorhanden");
                         }
                         finally { nextStop.Cancel(); await next; }
                         done.SetResult();

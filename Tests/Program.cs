@@ -328,6 +328,8 @@ static async Task TestNetwork(Connection connection, Release item, string root, 
         "Paketfortschritt ist ohne Anmeldung gesperrt");
     Check((await Login("intern")).IsSuccessStatusCode && (await http.GetStringAsync("/")).Contains("Verteilung im LAN"),
         "Lokale LANdash-Adminantwort akzeptiert");
+    Check((await http.GetAsync("login")).Headers.Location?.OriginalString == "/",
+        "Gespeicherte Login-Adresse öffnet eine vorhandene Sitzung direkt");
     Check((await http.GetFromJsonAsync<PackageProgress[]>("imports"))?.Length == 0,
         "Angemeldeter Admin sieht die leere Importliste");
     var pending = Path.Combine(packages, "web-test.lanlib.zip");

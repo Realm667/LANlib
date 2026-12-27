@@ -31,7 +31,7 @@ sealed class ServerView : WebView2
         DefaultBackgroundColor = System.Drawing.Color.FromArgb(9, 9, 26);
         var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: profile);
         var options = environment.CreateCoreWebView2ControllerOptions();
-        // The service window keeps its expiring cookie in this Windows user's
+        // The service window keeps its persistent cookie in this Windows user's
         // WebView profile. Standalone access still uses only the window key.
         options.IsInPrivateModeEnabled = windowKey != null;
         if (windowKey == null) options.ProfileName = pin;
