@@ -29,6 +29,10 @@
       <TextBlock Name="HeaderVersion" FontSize="14" Foreground="{StaticResource Muted}" ToolTip="Laufende Clientversion"/>
      </Border>
     </StackPanel>
+    <Button Name="BackButton" Click="BackClick" Margin="18,0,0,0" Padding="12,8" ToolTip="Zurück zur Bibliothek (Esc)"
+            Visibility="{Binding Visibility, ElementName=GameView}">
+     <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE72B;" VerticalAlignment="Center" Margin="0,0,9,0"/><TextBlock Text="Bibliothek"/></StackPanel>
+    </Button>
     <Button DockPanel.Dock="Right" Content="Einstellungen" Click="Configure" x:Name="SettingsButton"/>
     <Button DockPanel.Dock="Right" x:Name="Network" Click="RefreshClick" Background="#102D32" BorderBrush="#245153" FontSize="14" Padding="12,8" Foreground="{StaticResource Muted}" Margin="0,0,10,0" ToolTip="Katalog aktualisieren"/>
    </DockPanel>
@@ -98,102 +102,180 @@
     </StackPanel>
    </ScrollViewer>
    </Grid>
-   <DockPanel Name="GameView" Grid.Row="1" Visibility="Collapsed">
-    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
-     <Button Name="BackButton" Click="BackClick" HorizontalAlignment="Left" Padding="14,8" ToolTip="Zurück zur Bibliothek (Esc)">
-      <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE72B;" VerticalAlignment="Center" Margin="0,0,9,0"/><TextBlock Text="Bibliothek"/></StackPanel>
-     </Button>
-    </DockPanel>
-    <ScrollViewer Name="GameScroll" ScrollChanged="ContentScrollChanged" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
-      <Grid Name="GameContent" Margin="0,0,0,16">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="2.1*"/><ColumnDefinition Width="24"/><ColumnDefinition Width="*" MinWidth="278" MaxWidth="430"/></Grid.ColumnDefinitions>
-       <StackPanel>
-        <Grid Name="GalleryFrame" SizeChanged="GallerySizeChanged" Background="#111129">
-         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-         <Grid Name="GalleryImageStage">
-          <Image Name="GameArt" Source="Assets/Room.png" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
-          <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="#E0101025" CornerRadius="6" Padding="11,6" Margin="12">
-           <TextBlock Name="MediaCaption" FontSize="13" Text="Titelgrafik"/>
-          </Border>
-         </Grid>
-         <DockPanel Name="GameplayPlayer" Visibility="Collapsed" Background="#0B0B1C">
-          <TextBlock DockPanel.Dock="Bottom" Name="GameplayStatus" Visibility="Collapsed" Foreground="{StaticResource Muted}"
-                     TextWrapping="Wrap" FontSize="13" Margin="12,7"/>
-          <Grid Name="GameplayViewport"/>
-         </DockPanel>
-         <Border Grid.Column="1" Name="GalleryRail" Width="120" Background="{StaticResource Panel}"
-                 BorderBrush="#383654" BorderThickness="1,0,0,0" Padding="9,10">
-          <DockPanel>
-           <TextBlock DockPanel.Dock="Top" Text="Medien" Style="{StaticResource Heading}" FontSize="21" Margin="1,0,0,8"/>
-           <StackPanel DockPanel.Dock="Bottom" Margin="0,7,0,0">
-            <Button Name="Gameplay" Click="OpenVideo" HorizontalContentAlignment="Stretch" Padding="2">
-             <Border Name="GameplaySelection" BorderThickness="2" CornerRadius="5">
-              <DockPanel Margin="6,8">
-               <TextBlock DockPanel.Dock="Left" Text="▶" Foreground="{StaticResource Mint}" Margin="0,0,6,0" VerticalAlignment="Center"/>
-               <StackPanel>
-                <TextBlock Text="Gameplay" FontSize="12" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Text="YouTube" FontSize="11" Foreground="{StaticResource Muted}"/>
-               </StackPanel>
-              </DockPanel>
-             </Border>
-            </Button>
-            <TextBlock Name="GameplayUnavailable" Visibility="Collapsed" Foreground="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap"/>
-           </StackPanel>
-           <ScrollViewer Name="ThumbnailScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
-            <StackPanel>
-             <StackPanel Name="Thumbnails"/>
-             <TextBlock Name="GalleryStatus" Foreground="{StaticResource Muted}" TextWrapping="Wrap" FontSize="12" Margin="0,4"/>
-            </StackPanel>
-           </ScrollViewer>
-          </DockPanel>
-         </Border>
-         <Border Grid.ColumnSpan="2" BorderThickness="1" BorderBrush="#383654" CornerRadius="12" IsHitTestVisible="False"/>
-        </Grid>
+   <Grid Name="GameView" Grid.Row="1" Visibility="Collapsed">
+    <Grid.Resources>
+     <Style x:Key="DetailLink" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{StaticResource Mint}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Padding" Value="5,3"/>
+     </Style>
+     <Style x:Key="ArtButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Background" Value="Transparent"/>
+     </Style>
+    </Grid.Resources>
+    <ScrollViewer Name="GameScroll" ScrollChanged="ContentScrollChanged" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <Grid Name="GameContent" Height="{Binding ActualHeight, ElementName=GameView}" MinHeight="385" MaxHeight="780" MaxWidth="1400" VerticalAlignment="Top" SizeChanged="ResizeDetails">
+      <Grid.RowDefinitions>
+       <RowDefinition Height="26*" MinHeight="94" MaxHeight="200"/>
+       <RowDefinition Height="18*" MinHeight="72" MaxHeight="126"/>
+       <RowDefinition Height="56*"/>
+       <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+      <Grid>
+       <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="24*"/><ColumnDefinition Width="55*"/><ColumnDefinition Width="21*" MinWidth="148" MaxWidth="260"/>
+       </Grid.ColumnDefinitions>
+       <Button Name="Cover" Click="OpenCover" Style="{StaticResource ArtButton}" ToolTip="Titelgrafik vergrößern"/>
+       <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="16,0">
+        <TextBlock Name="Tagline" Foreground="{StaticResource Mint}" FontFamily="{StaticResource Strong}" FontWeight="Bold" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        <TextBlock Name="GameTitle" Style="{StaticResource Heading}" FontSize="38" TextTrimming="CharacterEllipsis" Margin="0,1,0,4"/>
+        <WrapPanel>
+         <TextBlock Name="GameFacts" Foreground="#D8D6F2" FontSize="13" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+         <TextBlock Name="InstallationBadge" FontSize="13" ToolTip="Auf diesem PC"/>
+        </WrapPanel>
        </StackPanel>
-       <StackPanel Grid.Column="2">
-        <Border Background="{StaticResource Panel}" Padding="18" CornerRadius="12" Margin="0,0,0,12">
-         <StackPanel>
-          <TextBlock Name="GameTitle" FontSize="39" FontFamily="{StaticResource Head}" FontWeight="ExtraBold" TextWrapping="Wrap"/>
-          <WrapPanel Margin="0,8,0,12">
-           <TextBlock Name="Tagline" Foreground="{StaticResource Mint}" FontSize="13" Margin="0,3,8,3" TextWrapping="Wrap"/>
-           <Border Background="#211E3E" CornerRadius="5" Padding="7,3">
-            <TextBlock Name="InstallationBadge" FontSize="12" FontWeight="Bold" ToolTip="Auf diesem PC"/>
-           </Border>
-          </WrapPanel>
-          <StackPanel Name="GameFacts"/>
-          <StackPanel Name="About" Margin="0,14,0,0">
-           <TextBlock Text="Über das Spiel" Style="{StaticResource Heading}"/>
-           <TextBlock Name="Description" Foreground="#D8D6F2" TextWrapping="Wrap" LineHeight="22" Margin="0,6,0,0"/>
-          </StackPanel>
-          <Button Name="WebsiteButton" Click="OpenWebsite" Content="Offizielle Website ↗" HorizontalAlignment="Left" Margin="0,12,0,0" Padding="9,5"/>
+       <StackPanel Grid.Column="2" VerticalAlignment="Center">
+        <Button Style="{StaticResource Primary}" Name="MainAction" Click="Act" Padding="5,10">
+         <StackPanel Orientation="Horizontal">
+          <TextBlock Name="ActionIcon" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <TextBlock Name="ActionLabel"/>
          </StackPanel>
-        </Border>
-        <Border Background="{StaticResource Panel}" Padding="18" CornerRadius="12" Margin="0,0,0,12">
-         <StackPanel>
-          <Button Style="{StaticResource Primary}" Name="MainAction" Click="Act" FontSize="17" Padding="10,12"/>
-          <Button Name="LoadArchive" Click="PreloadGame" Margin="0,9,0,0" Content="Archiv vorladen"/>
-          <TextBlock Text="Spielepaket" Style="{StaticResource Heading}" Margin="0,19,0,9"/>
-
-          <DockPanel Margin="0,4"><TextBlock Text="Archiv" Foreground="{StaticResource Muted}"/><TextBlock Name="ArchiveSize" TextAlignment="Right"/></DockPanel>
-          <DockPanel Margin="0,4"><TextBlock Text="Entpackt" Foreground="{StaticResource Muted}"/><TextBlock Name="InstallSize" TextAlignment="Right"/></DockPanel>
-          <DockPanel Margin="0,4"><TextBlock Text="Paket vom" Foreground="{StaticResource Muted}"/><TextBlock Name="PackageDate" TextAlignment="Right"/></DockPanel>
+        </Button>
+        <Button Name="LoadArchive" Click="PreloadGame" Margin="0,8,0,0" FontSize="14" Padding="4,9">
+         <StackPanel Orientation="Horizontal">
+          <TextBlock Text="&#xE7B8;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <TextBlock Text="Archiv vorladen"/>
          </StackPanel>
-        </Border>
-        <Border Background="{StaticResource Panel}" Padding="17" CornerRadius="12">
-         <StackPanel>
-          <TextBlock Text="Spielmodi und Ausstattung" Style="{StaticResource Heading}" Margin="0,0,0,8"/>
-          <StackPanel Name="Modes"/>
-         </StackPanel>
-        </Border>
-        <TextBlock Text="Verwaltung" Style="{StaticResource Heading}" Margin="2,19,0,10"/>
-        <Button Name="GameStorage" Click="ManageGame" Content="Speicher verwalten"/>
-        <Button Click="OpenChecks" Content="Systemcheck" Margin="0,8,0,0"/>
-        <Button Name="Repair" Click="RepairClick" Content="Reparieren" Margin="0,8,0,0"/>
-        <Button Name="Reset" Click="RepairClick" Content="Setup zurücksetzen" Foreground="#FFACB3" Margin="0,8,0,0"/>
+        </Button>
        </StackPanel>
       </Grid>
+      <Border Name="FactsBar" Grid.Row="1" Background="#201E3B" CornerRadius="12" Margin="0,14" Padding="0,8">
+       <UniformGrid Rows="1">
+         <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,0">
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+           <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="18" Text="&#xE716;" Foreground="{StaticResource Mint}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+           <StackPanel>
+            <TextBlock Text="Spieler" Foreground="{StaticResource Muted}" FontSize="13"/>
+            <TextBlock Name="Players" FontFamily="{StaticResource Strong}" FontWeight="Bold"/>
+           </StackPanel>
+          </StackPanel>
+         </Border>
+         <Border BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0">
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+           <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="18" Text="&#xE7B8;" Foreground="{StaticResource Mint}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+           <StackPanel>
+            <TextBlock Text="Archiv" Foreground="{StaticResource Muted}" FontSize="13"/>
+            <TextBlock Name="ArchiveSize" FontFamily="{StaticResource Strong}" FontWeight="Bold"/>
+           </StackPanel>
+          </StackPanel>
+         </Border>
+         <Border BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0">
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+           <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="18" Text="&#xEDA2;" Foreground="{StaticResource Mint}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+           <StackPanel>
+            <TextBlock Text="Entpackt" Foreground="{StaticResource Muted}" FontSize="13"/>
+            <TextBlock Name="InstallSize" FontFamily="{StaticResource Strong}" FontWeight="Bold"/>
+           </StackPanel>
+          </StackPanel>
+         </Border>
+         <Border BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0">
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+           <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="18" Text="&#xE787;" Foreground="{StaticResource Mint}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+           <StackPanel>
+            <TextBlock Text="Paket vom" Foreground="{StaticResource Muted}" FontSize="13"/>
+            <TextBlock Name="PackageDate" FontFamily="{StaticResource Strong}" FontWeight="Bold"/>
+           </StackPanel>
+          </StackPanel>
+         </Border>
+       </UniformGrid>
+      </Border>
+      <Grid Grid.Row="2">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="61*"/><ColumnDefinition Width="39*"/></Grid.ColumnDefinitions>
+       <Grid Name="Summary" Margin="0,0,24,0">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="71*"/><RowDefinition Height="Auto"/><RowDefinition Height="29*" MaxHeight="110"/></Grid.RowDefinitions>
+        <DockPanel>
+         <Button Name="More" DockPanel.Dock="Right" Style="{StaticResource DetailLink}" Click="ReadMore" Content="Mehr …" Visibility="Collapsed"/>
+         <TextBlock Name="AboutHeading" Text="Über das Spiel" Style="{StaticResource Heading}"/>
+        </DockPanel>
+        <Grid Grid.Row="1" Margin="0,4">
+         <TextBlock Name="Description" Foreground="#E1E0F6" TextWrapping="Wrap" TextTrimming="WordEllipsis" FontSize="15" LineHeight="22"/>
+         <!-- Measure the untrimmed text at the same width so only overflowing descriptions offer “Mehr”. -->
+         <ScrollViewer Name="Synopsis" Visibility="Hidden" VerticalScrollBarVisibility="Hidden" ScrollChanged="DescriptionChanged">
+          <TextBlock Text="{Binding Text, ElementName=Description}" TextWrapping="Wrap"
+                     FontSize="{Binding FontSize, ElementName=Description}" LineHeight="{Binding LineHeight, ElementName=Description}"/>
+         </ScrollViewer>
+        </Grid>
+        <DockPanel Grid.Row="2" Margin="0,0,0,5">
+         <Button Name="Gameplay" Click="OpenVideo" DockPanel.Dock="Right" Style="{StaticResource DetailLink}">
+          <StackPanel Orientation="Horizontal">
+           <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,6,0"/>
+           <TextBlock Text="Gameplay"/>
+          </StackPanel>
+         </Button>
+         <TextBlock Name="MediaHeading" Text="Medien" Style="{StaticResource Heading}"/>
+        </DockPanel>
+        <UniformGrid Name="Thumbnails" Grid.Row="3" Rows="1" Columns="5" Margin="-3,0"/>
+        <TextBlock Grid.Row="3" Name="GalleryStatus" Foreground="{StaticResource Muted}" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center"/>
+       </Grid>
+       <Border Name="ModePanel" Grid.Column="1" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Padding="24,0,0,0">
+        <DockPanel>
+         <TextBlock Name="ModesHeading" DockPanel.Dock="Top" Text="Spielmodi &amp; Ausstattung" Style="{StaticResource Heading}" Margin="0,0,0,6"/>
+         <UniformGrid Columns="1" Name="Modes"/>
+        </DockPanel>
+       </Border>
+      </Grid>
+      <Border Name="GameFooter" Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="{StaticResource Line}" Padding="0,12,0,0" Margin="0,14,0,0">
+       <DockPanel LastChildFill="False">
+        <Button Name="WebsiteButton" Click="OpenWebsite" Content="↗  Offizielle Website" Style="{StaticResource DetailLink}"/>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+         <StackPanel.Resources>
+          <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+           <Setter Property="Padding" Value="9,7"/>
+           <Setter Property="FontSize" Value="13"/>
+           <Setter Property="Margin" Value="6,0,0,0"/>
+          </Style>
+         </StackPanel.Resources>
+         <Button Name="Repair" Click="RepairClick" Content="Reparieren"/>
+         <Button Name="Reset" Click="RepairClick" Content="Setup zurücksetzen" Foreground="#FFACB3"/>
+         <Button Name="GameStorage" Click="ManageGame">
+          <StackPanel Orientation="Horizontal">
+           <TextBlock Name="StorageIcon" FontFamily="Segoe MDL2 Assets" Text="&#xEDA2;" VerticalAlignment="Center" Margin="2,0,8,0"/>
+           <TextBlock Text="Speicher verwalten"/>
+          </StackPanel>
+         </Button>
+         <Button Click="OpenChecks">
+          <StackPanel Orientation="Horizontal">
+           <TextBlock Name="CheckIcon" FontFamily="Segoe MDL2 Assets" Text="&#xE7F8;" VerticalAlignment="Center" Margin="2,0,8,0"/>
+           <TextBlock Text="Systemcheck"/>
+          </StackPanel>
+         </Button>
+        </StackPanel>
+       </DockPanel>
+      </Border>
+     </Grid>
     </ScrollViewer>
-   </DockPanel>
+    <DockPanel Name="GalleryFrame" Visibility="Collapsed" Background="#09091A">
+     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+      <Button Name="CloseMedia" Content="Schließen" DockPanel.Dock="Right" Click="CloseGallery" Padding="14,7" ToolTip="Zurück zum Spiel (Esc)"/>
+      <TextBlock Name="MediaCaption" Style="{StaticResource Heading}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+     </DockPanel>
+     <Grid>
+      <DockPanel Name="GalleryImageStage">
+       <Button Name="PreviousImage" DockPanel.Dock="Left" VerticalAlignment="Center" Content="&#xE76B;" FontFamily="Segoe MDL2 Assets" Click="StepImage" ToolTip="Vorheriges Bild"/>
+       <Button Name="NextImage" DockPanel.Dock="Right" VerticalAlignment="Center" Content="&#xE76C;" FontFamily="Segoe MDL2 Assets" Click="StepImage" ToolTip="Nächstes Bild"/>
+       <Image Name="GameArt" Source="Assets/Room.png" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" Margin="10,0"/>
+      </DockPanel>
+      <DockPanel Name="GameplayPlayer" Visibility="Collapsed" Background="#0B0B1C">
+       <TextBlock DockPanel.Dock="Bottom" Name="GameplayStatus" Visibility="Collapsed" Foreground="{StaticResource Muted}" TextWrapping="Wrap" FontSize="13" Margin="12,7"/>
+       <Grid Name="GameplayViewport"/>
+      </DockPanel>
+     </Grid>
+    </DockPanel>
+   </Grid>
   </Grid>
   <Grid Grid.Row="1" Grid.Column="1" x:Name="Config" Background="#E809091A" Visibility="Collapsed">
    <Border Background="#16152E" Padding="24" Margin="14" CornerRadius="15" VerticalAlignment="Center" MaxWidth="620" MaxHeight="740">

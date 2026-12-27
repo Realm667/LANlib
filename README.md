@@ -39,7 +39,9 @@ Falls beide Wege ausfallen, öffne die Datei auf dem Server-PC mit Administrator
 
 Auf den Spielkarten steht unten rechts die maximale Spielerzahl, sofern sie hinterlegt ist. Nicht installierte Titel erscheinen leicht transparent und entsättigt. Beim Überfahren mit der Maus blenden sie auf volle Deckkraft und Farbe und danach wieder zurück.
 
-Ein Klick auf eine Spielkarte öffnet die Spieleansicht. Die Seitenleiste bleibt dabei sichtbar. In der Medienleiste wechselst du zwischen Titelgrafik, Screenshots und YouTube-Player. Rechts stehen die Beschreibung, die Spieldaten und Spielmodi sowie die Paketaktionen. Der Client speichert geladene Galeriebilder lokal. Für Gameplay-Videos benötigt er eine Internetverbindung und die Microsoft Edge WebView2 Runtime. Mit **Bibliothek** oder **Esc** kehrst du zur Übersicht zurück. Die zuletzt gewählte Karte bleibt türkis umrandet.
+Ein Klick auf eine Spielkarte öffnet die kompakte Spieleansicht. Neben dem Titel kannst du das Spiel installieren, aktualisieren oder starten. Darunter siehst du Spielerzahl, Archivgröße, entpackte Größe und Paketdatum in einer Zeile. Links stehen Beschreibung und Medien, rechts die Spielmodi und die Ausstattung. **Mehr …** öffnet längere Beschreibungen vollständig.
+
+Klicke auf die Titelgrafik oder einen Screenshot, um das Bild zu vergrößern. Mit den Pfeiltasten wechselst du zwischen den Bildern. Der Client speichert geladene Galeriebilder lokal. **Gameplay** öffnet den YouTube-Player, der eine Internetverbindung und die Microsoft Edge WebView2 Runtime benötigt. **Esc** schließt die Medienansicht. Aus der Spieleansicht kehrst du mit **Bibliothek** oder **Esc** zur Übersicht zurück. Die zuletzt gewählte Karte bleibt türkis umrandet.
 
 Über **Einstellungen → Standard** wählst du wieder den Ordner **games**. Bei einem abweichenden Speicherort verwendet der Client wie bisher den Unterordner **LANlib**. Vorhandene Bibliotheken bleiben an ihrem bisherigen Ort.
 

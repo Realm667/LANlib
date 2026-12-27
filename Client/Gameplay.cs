@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Windows;
-using System.Windows.Media;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 
@@ -38,9 +37,6 @@ public partial class MainWindow
 
         Gameplay.Visibility = source != null ? Visibility.Visible : Visibility.Collapsed;
         Gameplay.ToolTip = string.IsNullOrWhiteSpace(game.Details?.VideoTitle) ? "YouTube-Gameplay" : game.Details.VideoTitle;
-        GameplayUnavailable.Visibility = source == null ? Visibility.Visible : Visibility.Collapsed;
-        GameplayUnavailable.Text = string.IsNullOrWhiteSpace(game.Details?.Video) ? "Kein Gameplay-Video hinterlegt." :
-            "Der YouTube-Link führt zu keinem einzelnen Video.";
     }
 
     void SetGameplayStatus(string message)
@@ -58,12 +54,11 @@ public partial class MainWindow
         };
         gameplayView = player;
         GalleryImageStage.Visibility = Visibility.Collapsed;
-        if (currentThumb != null) currentThumb.BorderBrush = null;
-        GameplaySelection.BorderBrush = (Brush)FindResource("Mint");
+        MediaCaption.Text = "Gameplay · YouTube";
         GameplayPlayer.Visibility = Visibility.Visible;
         GameplayViewport.Children.Add(player);
         SetGameplayStatus("YouTube-Player wird geladen …");
-        GalleryFrame.BringIntoView();
+        ShowMedia();
 
         try
         {
@@ -175,7 +170,6 @@ public partial class MainWindow
         gameplaySource = null;
         GameplayPlayer.Visibility = Visibility.Collapsed;
         GalleryImageStage.Visibility = Visibility.Visible;
-        GameplaySelection.BorderBrush = null;
         SetGameplayStatus("");
     }
 
