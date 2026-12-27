@@ -76,7 +76,7 @@ public partial class MainWindow
         };
     }
 
-    void OpenOverlay(string title, double maxHeight = 590)
+    void OpenOverlay(string title, double maxHeight = 590, double maxWidth = 730)
     {
         Config.Visibility = Visibility.Collapsed;
         loginCancel?.Cancel();
@@ -87,6 +87,7 @@ public partial class MainWindow
         OverlayScroll.ScrollToTop();
         ContentList.Children.Clear();
         DialogTitle.Text = title;
+        OverlayCard.MaxWidth = maxWidth;
         OverlayCard.MaxHeight = maxHeight;
         Overlay.Visibility = Visibility.Visible;
     }

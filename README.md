@@ -173,7 +173,11 @@ Für ein Gameplay-Video trägst du eine HTTPS-Adresse von YouTube ein. Die Favor
 - **Aktualisieren** übernimmt **saves** und **settings** aus der bisherigen Installation. Pflege diese Pfade vor der ersten Veröffentlichung sorgfältig. Sonstige Dateien im alten Installationsordner werden beim Versionswechsel entfernt. Spielstände außerhalb der Installation verwaltet weiterhin das Spiel.
 - Für eine Neuinstallation brauchst du Platz für Archiv und entpacktes Spiel. Bei Updates bleibt die alte Installation samt Archiv bis zum erfolgreichen Wechsel erhalten. Bei einem Downloadabbruch setzt derselbe Installationsbefehl den Transfer fort.
 
-Unter **Speicher** kannst du ein Archiv entfernen und weiterspielen oder das Spiel deinstallieren und das Archiv behalten. Die Anzeige nennt Archivgrößen und meldet weitere vollständige P2P-Quellen laut letzter Rückmeldung. Nach dem Entfernen des Archivs braucht die Reparatur eine Verbindung zum Server mit genau dieser Version. Deinstallation und vollständiges Entfernen sichern die in **saves** und **settings** erfassten Pfade. Nur mit dem zusätzlichen Haken beim vollständigen Entfernen wird diese Sicherung gelöscht. Nicht deklarierte Dateien im Installationsordner gehen verloren. Installiere dasselbe Spiel erneut, um die weiterhin deklarierten Pfade zu übernehmen.
+Unter **Speicher** siehst du Spiele und Windows-Komponenten in getrennten Tabellen. Jede Zeile zeigt Titel, Version, lokalen Status, geschätzte entpackte Größe und Archivgröße. **Details** zeigt einzelne Archivversionen, unvollständige Downloads, weitere vollständige P2P-Quellen laut letzter Rückmeldung und die verfügbaren Aktionen. Über **Speicher verwalten** in der Spieleansicht öffnest du die Details direkt für dieses Spiel.
+
+Bei Windows-Komponenten entfernt LANlib nur lokale Setup-Dateien, Archive und zugehörige Daten. Bereits installierte Windows-Komponenten bleiben erhalten.
+
+Du kannst ein Archiv entfernen und weiterspielen oder das Spiel deinstallieren und das Archiv behalten. Nach dem Entfernen des Archivs braucht die Reparatur eine Verbindung zum Server mit genau dieser Version. Deinstallation und vollständiges Entfernen sichern die in **saves** und **settings** erfassten Pfade. Nur mit dem zusätzlichen Haken beim vollständigen Entfernen wird diese Sicherung gelöscht. Nicht deklarierte Dateien im Installationsordner gehen verloren. Installiere dasselbe Spiel erneut, um die weiterhin deklarierten Pfade zu übernehmen.
 
 ## Spielername für die Spiele
 
