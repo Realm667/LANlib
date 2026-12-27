@@ -146,6 +146,8 @@ Ein Klick auf einen Spielnamen öffnet den Editor. Ein Rechtsklick oder **⋯** 
 
 Markiere ein Spiel im Serverfenster und wähle **Metadaten bearbeiten**. Im Dialog kannst du Titel, Beschreibung, Genre, Jahr, Spielerzahl, Paketdatum, Favorit und YouTube-Link bearbeiten. Bei Spielmodi und Voraussetzungen wechselt ein Klick zwischen **Offen**, **Ja** und **Nein**.
 
+Ab 0.4.19 kannst du im Feld **Wichtige Information** eine kurze LAN-Anleitung hinterlegen. Der Client zeigt dafür in der Detailansicht direkt unter **Spielen** einen Button an. Ein Klick öffnet den Hinweis mit den eingegebenen Zeilenumbrüchen. Bei leerem Feld bleibt der Button ausgeblendet. Der Server speichert den Text in `metadata.xml` unter `ImportantInfo`. Du kannst ihn ändern, ohne das Spiel neu zu packen.
+
 Unter **Status** wählst du **Offen** (grau), **Funktioniert** (grün) oder **Defekt** (rot). Neue Spiele und ältere Pakete ohne Status beginnen mit **Offen**. Die Auswahl bleibt bei Paketupdates erhalten und erscheint nach dem nächsten Katalogabruf im Client. Auch als **Defekt** markierte Spiele lassen sich starten.
 
 Unter **Spielkachel** ziehst du je ein Bild auf **Title Art** und **Logo** oder wählst die Dateien über die beiden Schaltflächen aus. Die Vorschau zeigt sofort, wie die Kachel im Client aussieht. Als Hintergrund eignet sich ein Querformat ohne Schrift. Verwende für das Logo am besten ein transparentes PNG. LANlib passt das Logo ohne Verzerrung ein und lässt oben Platz für den Spielstatus.

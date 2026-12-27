@@ -92,6 +92,8 @@ partial class Catalog
             throw new InvalidDataException("Bitte einen YouTube-Link mit https:// eingeben.");
         if (Field("Year") != "" && (!int.TryParse(Field("Year"), out int year) || year is < 1000 or > 9999))
             throw new InvalidDataException("Erscheinungsjahr prüfen.");
+        // Older admin pages omit this field. Only an explicitly empty value clears it.
+        if (form.ContainsKey("ImportantInfo")) xml.SetElementValue("ImportantInfo", Field("ImportantInfo"));
         foreach (var name in new[] { "Title", "Description", "Status", "Genre", "PackageDate", "YouTube",
                      "PlayersMin", "PlayersMax", "Year", "Favorite", "Coop", "Pvp", "Team", "FreeForAll",
                      "GameServer", "Controller", "Internet" })

@@ -106,8 +106,28 @@ public partial class MainWindow
         AddParagraph(Description.Text);
     }
 
+    void ReadImportantInfo(object sender, RoutedEventArgs e)
+    {
+        if (selected is not { } game) return;
+        var text = game.Details?.ImportantInfo;
+        if (string.IsNullOrWhiteSpace(text)) return;
+        OpenOverlay("Wichtige Information", maxHeight: 490, maxWidth: 570);
+        OverlayHeader.Children.Add(new TextBlock
+        {
+            Text = game.Game.Title, Foreground = (Brush)FindResource("Gold"), FontWeight = FontWeights.Bold,
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12)
+        });
+        ContentList.Children.Add(new TextBlock
+        {
+            Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 15, LineHeight = 21,
+            Margin = new Thickness(0, 0, 10, 0)
+        });
+    }
+
     void GameMetadata(GameDetails? meta)
     {
+        ImportantButton.Visibility = string.IsNullOrWhiteSpace(meta?.ImportantInfo)
+            ? Visibility.Collapsed : Visibility.Visible;
         GameFacts.Text = string.Join(" · ", new[] { meta?.Year?.ToString(), meta?.Genre?.Replace(", ", " · ") }
             .Where(s => !string.IsNullOrWhiteSpace(s)));
         Players.Text = (meta?.PlayersMin, meta?.PlayersMax) switch
@@ -173,7 +193,7 @@ public partial class MainWindow
 
         var key = ArtKey(game, "0");
         var tile = images.ContainsKey(key) || images.ContainsKey(ArtKey(game, "logo")) ? Picture(game) : room;
-        Cover.Background = new ImageBrush(tile) { Stretch = Stretch.UniformToFill };
+        Cover.Background = new ImageBrush(tile) { Stretch = Stretch.Uniform };
         if (galleryKey == key && (galleryOnline || !online))
         {
             gallery[0] = (tile, "Titelgrafik");

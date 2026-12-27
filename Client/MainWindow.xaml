@@ -120,7 +120,7 @@
     <ScrollViewer Name="GameScroll" ScrollChanged="ContentScrollChanged" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
      <Grid Name="GameContent" Height="{Binding ActualHeight, ElementName=GameView}" MinHeight="385" MaxHeight="780" MaxWidth="1400" VerticalAlignment="Top" SizeChanged="ResizeDetails">
       <Grid.RowDefinitions>
-       <RowDefinition Height="26*" MinHeight="94" MaxHeight="200"/>
+       <RowDefinition Height="26*" MinHeight="{Binding ActualHeight, ElementName=ActionStack}" MaxHeight="200"/>
        <RowDefinition Height="18*" MinHeight="72" MaxHeight="126"/>
        <RowDefinition Height="56*"/>
        <RowDefinition Height="Auto"/>
@@ -138,12 +138,22 @@
          <TextBlock Name="InstallationBadge" FontSize="13" ToolTip="Auf diesem PC"/>
         </WrapPanel>
        </StackPanel>
-       <StackPanel Grid.Column="2" VerticalAlignment="Center">
+       <StackPanel Name="ActionStack" Grid.Column="2" VerticalAlignment="Center" MinHeight="94">
         <Button Style="{StaticResource Primary}" Name="MainAction" Click="Act" Padding="5,10">
          <StackPanel Orientation="Horizontal">
           <TextBlock Name="ActionIcon" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,8,0"/>
           <TextBlock Name="ActionLabel"/>
          </StackPanel>
+        </Button>
+        <Button Name="ImportantButton" Click="ReadImportantInfo" Visibility="Collapsed"
+                Foreground="{StaticResource Gold}" FontSize="13" Padding="4,7" Margin="0,7,0,0"
+                AutomationProperties.Name="Wichtige Information">
+         <Viewbox StretchDirection="DownOnly">
+          <StackPanel Orientation="Horizontal">
+           <TextBlock Text="&#xE946;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,6,0"/>
+           <TextBlock Text="Wichtige Information"/>
+          </StackPanel>
+         </Viewbox>
         </Button>
         <Button Name="LoadArchive" Click="PreloadGame" Margin="0,8,0,0" FontSize="14" Padding="4,9">
          <StackPanel Orientation="Horizontal">

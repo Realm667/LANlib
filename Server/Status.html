@@ -153,6 +153,7 @@ th{font-size:14px}
    <label>Spieler min.<input name="PlayersMin" type="number" min="1"></label><label>Spieler max.<input name="PlayersMax" type="number" min="1"></label>
    <label>Paketdatum<input name="PackageDate" type="date" required></label><label class="video">Gameplay auf YouTube<input name="YouTube" type="url"></label>
    <label class="wide">Kurzbeschreibung<textarea name="Description" rows="3"></textarea></label>
+   <label class="wide">Wichtige Information<textarea name="ImportantInfo" rows="5" placeholder="Optional, z. B. wie ihr einen LAN-Raum erstellt. Leer lassen, um den Info-Button auszublenden."></textarea></label>
   </div>
   <div class="flags" id="flags"></div>
   <div class="media">
@@ -460,7 +461,7 @@ async function openItem(hash,action){
    if(!d)throw Error('Metadaten im Side-Ordner prüfen.');
    $('details').textContent=item.title+'  ·  '+item.version+'  ·  '+size(item.bytes)+' Archiv  ·  '+size(item.expanded)+' entpackt';
    form.reset();
-   const values={Title:item.title,Description:d.description,PackageDate:d.date,Genre:d.genre,Favorite:d.favorite,Status:d.status,
+   const values={Title:item.title,Description:d.description,ImportantInfo:d.importantInfo,PackageDate:d.date,Genre:d.genre,Favorite:d.favorite,Status:d.status,
     YouTube:d.video,Year:d.year,PlayersMin:d.playersMin,PlayersMax:d.playersMax};
    for(const name in flags)values[name]=d[name[0].toLowerCase()+name.slice(1)];
    for(const [name,value] of Object.entries(values))form.elements.namedItem(name).value=String(value??'');

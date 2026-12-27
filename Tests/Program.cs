@@ -112,6 +112,15 @@ Directory.CreateDirectory(Sidecar.Folder(legacyPath));
 File.Copy("Client/Assets/Room.png", Path.Combine(Sidecar.Folder(legacyPath), "titel.png"));
 Check(Sidecar.Parse(legacyPath, legacyArt).TitleArt == "", "Veraltetes Cover wird nicht als Titelgrafik gelesen");
 legacyArt.SetElementValue("Website", "https://example.com/");
+legacyArt.Element("ImportantInfo")?.Remove();
+var noInfo = Sidecar.Parse(probePath, legacyArt);
+Check(noInfo.ImportantInfo == null, "Alte Pakete ohne wichtigen Hinweis");
+legacyArt.SetElementValue("ImportantInfo", "  F10\nRaum öffnen & beitreten  ");
+var withInfo = Sidecar.Parse(probePath, legacyArt);
+Check(withInfo.ImportantInfo == "F10\nRaum öffnen & beitreten" && withInfo.Revision != noInfo.Revision,
+    "Mehrzeilige Information und geänderte Katalogrevision");
+legacyArt.SetElementValue("ImportantInfo", " \n  ");
+Check(Sidecar.Parse(probePath, legacyArt).ImportantInfo == null, "Leere Hinweise ausblenden");
 Check(Sidecar.Parse(probePath, legacyArt).Website == "https://example.com/", "Offizielle Website in den Spieldetails");
 xml.Element("Logo")!.Remove();
 Check(Sidecar.Parse(probePath, xml).Logo == null, "Alte Pakete ohne Logo bleiben lesbar");
@@ -131,6 +140,7 @@ xml.SetElementValue("Status", "Defekt");
 Check(Sidecar.ReadStatus(xml) == GameStatus.Defekt, "Status Defekt wird gelesen");
 xml.SetElementValue("Status", "Funktioniert");
 xml.SetElementValue("Genre", "Demo");
+xml.SetElementValue("ImportantInfo", "F10\nRaum öffnen & beitreten");
 xml.SetElementValue("PlayersMin", 2);
 xml.SetElementValue("PlayersMax", 8);
 xml.SetElementValue("Team", true);
@@ -164,6 +174,8 @@ try
     Check(baseline.Unread.Count == 0 && baseline.Changed.Count == 0, "Erstverbindung ohne falsche Neu-Markierungen");
     var initial = releases.Single(r => r.Game.Id == "signal");
     var probe = releases.Single(r => r.Game.Id == "probe");
+    Check(probe.Details?.ImportantInfo == "F10\nRaum öffnen & beitreten" && initial.Details?.ImportantInfo == null,
+        "Katalog liefert den optionalen Hinweis nach einem Paketupdate");
     using (var artClient = connection.Open())
     {
         Check(probe.Details?.Logo == "logo.png" && (await artClient.GetByteArrayAsync($"art/{probe.Hash}/logo"))

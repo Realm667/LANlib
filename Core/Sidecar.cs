@@ -20,7 +20,8 @@ public record GameDetails(string Description, int? PlayersMin, int? PlayersMax, 
     string TitleArt, string[] Screenshots, string Video, int? Year, string Genre, string Revision,
     bool? Coop = null, bool? Pvp = null, bool? Team = null, bool? FreeForAll = null,
     bool? GameServer = null, bool? Controller = null, bool? Internet = null, string? Title = null,
-    GameStatus Status = GameStatus.Offen, string? Logo = null, string? Website = null, string? VideoTitle = null);
+    GameStatus Status = GameStatus.Offen, string? Logo = null, string? Website = null, string? VideoTitle = null,
+    string? ImportantInfo = null);
 
 public static class Sidecar
 {
@@ -111,7 +112,7 @@ public static class Sidecar
         var xml = new XElement("LANlib", new XElement("Title", item.Game.Title),
             new XElement("Version", item.Game.Version), new XElement("ArchiveBytes", item.Bytes),
             new XElement("ExpandedBytes", item.Expanded), new XElement("Description", item.Game.Notes),
-            new XElement("PlayersMin"), new XElement("PlayersMax"),
+            new XElement("ImportantInfo"), new XElement("PlayersMin"), new XElement("PlayersMax"),
             new XElement("PackageDate", (File.Exists(file) ? File.GetLastWriteTime(file) : DateTime.Now).ToString("yyyy-MM-dd")),
             new XElement("Favorite", false), new XElement("Status", GameStatus.Offen), new XElement("TitleArt", cover),
             new XElement("Logo"), new XElement("Screenshots", shots.Select(name => new XElement("Image", name))),
@@ -165,7 +166,8 @@ public static class Sidecar
             bool.TryParse(Field("Favorite"), out bool flag) && flag, title, shots, video, Number("Year"), Field("Genre"),
             revision.ToString(CultureInfo.InvariantCulture), Flag("Coop"), Flag("Pvp"), Flag("Team"),
             Flag("FreeForAll"), Flag("GameServer"), Flag("Controller"), Flag("Internet"), Field("Title"), ReadStatus(xml),
-            logo.Length > 0 ? logo : null, IsWebsite(website) ? website : null, Field("VideoTitle"));
+            logo.Length > 0 ? logo : null, IsWebsite(website) ? website : null, Field("VideoTitle"),
+            Field("ImportantInfo") is { Length: > 0 } info ? info : null);
     }
 
     public static XElement Load(string file)
