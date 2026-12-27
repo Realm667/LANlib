@@ -21,6 +21,7 @@ public sealed partial class PeerSession : IAsyncDisposable
     readonly RateGate up = new(), down = new();
     readonly HttpClient tracker;
     readonly Sharing options;
+    readonly UpdateCheck? updates;
     readonly ConcurrentDictionary<string, SharedFile> shares = new();
     readonly ConcurrentDictionary<Guid, HttpClient> clients = new();
     volatile Release[] catalog = [];
@@ -57,11 +58,12 @@ public sealed partial class PeerSession : IAsyncDisposable
         Environment.TickCount64 - Interlocked.Read(ref lastContact) < 15000;
 
     sealed record SharedFile(Release Release, string Path, Stock Availability);
-    public PeerSession(Connection server, Library library, Sharing options)
+    public PeerSession(Connection server, Library library, Sharing options, UpdateCheck? updates = null)
     {
         this.server = server;
         this.library = library;
         this.options = options;
+        this.updates = updates;
         tracker = server.Open();
         down.Limit = options.Download;
         up.Limit = options.Upload;
@@ -139,7 +141,8 @@ public sealed partial class PeerSession : IAsyncDisposable
             var presence = new Presence(id, identity?.Nickname ?? Environment.MachineName, listening, pin, available, active,
                 DownloadRate, UploadRate, FromPeers,
                 UploadError != "" ? UploadError : Message, InstalledHashes, ReadyHashes,
-                identity?.RealName, identity == null ? null : Environment.MachineName, identity?.Color, avatar);
+                identity?.RealName, identity == null ? null : Environment.MachineName, identity?.Color, avatar,
+                Updates.Current.ToString(), updates?.RequiredVersion);
             using var response = await tracker.PostAsJsonAsync("presence", presence, stop.Token);
             response.EnsureSuccessStatusCode();
             directory = await response.Content.ReadFromJsonAsync<DirectoryReply>(stop.Token);

@@ -31,7 +31,7 @@ public partial class MainWindow
             }
             if (peers == null)
             {
-                var node = new PeerSession(prefs.Server, library, prefs.Network ?? new());
+                var node = new PeerSession(prefs.Server, library, prefs.Network ?? new(), clientUpdates);
                 SetPlayer(node);
                 var games = catalog;
                 await Task.Run(() => node.Start(games));

@@ -113,8 +113,37 @@ static class WindowChecks
         throw new Exception(name);
     }
 
+    sealed class TestClock : TimeProvider
+    {
+        public DateTimeOffset Now = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    static void CheckSessions(string root)
+    {
+        var clock = new TestClock();
+        var folder = Directory.CreateDirectory(Path.Combine(root, "sessions")).FullName;
+        AdminSessions Load() => new(folder, "pin", clock);
+        var first = Load().Login(null);
+        var file = Path.Combine(folder, "admin-sessions.json");
+        if (File.ReadAllText(file).Contains(first.Token) || !Load().Valid(first.Token) ||
+            new AdminSessions(folder, "other", clock).Valid(first.Token))
+            throw new Exception("Sitzungsbindung");
+        var second = Load().Login(first.Token);
+        if (Load().Valid(first.Token) || !Load().Valid(second.Token)) throw new Exception("Sitzungswechsel");
+        var third = Load().Login(null);
+        Load().Logout(second.Token);
+        if (Load().Valid(second.Token) || !Load().Valid(third.Token)) throw new Exception("Abmeldung");
+        clock.Now = clock.Now.AddHours(4);
+        if (Load().Valid(third.Token)) throw new Exception("Sitzungsablauf");
+        File.WriteAllText(file, "{");
+        if (Load().Valid(third.Token)) throw new Exception("Beschädigte Sitzungsdatei");
+        Console.WriteLine("OK  Sitzungswechsel, Serverbindung, Abmeldung, Ablauf und beschädigte Datei");
+    }
+
     public static async Task Run(string root)
     {
+        CheckSessions(root);
         using (var response = new HttpResponseMessage())
         {
             if (ServiceStatus.ReadVersion(response) != null) throw new Exception("Fehlende Version übernommen");
@@ -220,6 +249,13 @@ static class WindowChecks
                         Task Until(string js, string name) => Wait(async () => await Js(js) == "true", name);
                         await Until("document.querySelectorAll('#games tr').length===1", "Lokale Verwaltung ohne Internet");
                         await Until($"$('version').textContent==='v{Updates.Current}'", "Laufende Serverversion im eigenständigen Betrieb");
+                        var pc = new Presence(Guid.NewGuid(), "Spieler", 0, "", [], null, 0, 0, 0, "");
+                        foreach (var client in new[] { pc, pc with { Id = Guid.NewGuid(), Name = "Alex", ClientVersion = "0.4.2" },
+                            pc with { Id = Guid.NewGuid(), Name = "Kim", ClientVersion = Updates.Current.ToString() } })
+                            (await local.PostAsJsonAsync("presence", client)).EnsureSuccessStatusCode();
+                        await Until($"document.querySelector('#clients .pending')?.textContent==='Update auf {Updates.Current} ausstehend' && " +
+                            "document.querySelector('#clients .current')?.textContent==='Aktuell' && $('clients').textContent.includes('Client-Version unbekannt')",
+                            "Clientversion, Update und Altclient in der PC-Tabelle");
                         var components = Directory.CreateDirectory(Path.Combine(folder, "components")).FullName;
                         var setup = Path.Combine(components, "runtime-test.lanlib.zip");
                         using (var zip = ZipFile.Open(setup, ZipArchiveMode.Create))
@@ -329,6 +365,28 @@ static class WindowChecks
                         await Js("document.querySelector('#confirm').click()");
                         await Wait(() => Task.FromResult(!File.Exists(path) && !Directory.Exists(Sidecar.Folder(path))),
                             "Bestätigte Löschung des isolierten Testpakets und Side-Ordners");
+                        window.Content = null;
+                        remote.Dispose();
+                        stop.Cancel();
+                        await host;
+                        using var nextStop = new CancellationTokenSource();
+                        var ready = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+                        var next = Hosting.Run([folder, "--local", root], (_, _, identity) => ready.SetResult(identity),
+                            nextStop.Token, () => throw new Exception("Unerwartete erneute LANdash-Anmeldung"));
+                        try
+                        {
+                            if (await ready.Task.WaitAsync(TimeSpan.FromSeconds(15)) != pin) throw new Exception("Identität geändert");
+                            var endpoint = new Uri(Package.Read<string>(Path.Combine(root, "endpoint.json")));
+                            using var reopened = new ServerView();
+                            window.Content = reopened;
+                            await reopened.Connect(endpoint, pin, null, Path.Combine(root, "web"));
+                            page = reopened.CoreWebView2;
+                            await Until("typeof data==='object' && !!data?.version && !data.desktop",
+                                "Admin bleibt nach Server- und Fensterneustart angemeldet");
+                            await Js("$('logout').click()");
+                            await Until("!!document.querySelector('#login')", "Abmelden nach Neustart");
+                        }
+                        finally { nextStop.Cancel(); await next; }
                         done.SetResult();
                     }
                     catch (Exception ex) { done.TrySetException(ex); }

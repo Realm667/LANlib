@@ -44,6 +44,10 @@ sealed class NetworkHub
         }
     }
 
+    static Version? ClientVersion(string? text) =>
+        text is { Length: >= 5 and <= 32 } && Version.TryParse(text, out var version) &&
+        version.Build >= 0 && version.Revision < 0 && version.ToString() == text ? version : null;
+
     public IResult Register(Presence info, IPAddress? remote)
     {
         if (!Lan.Private(remote) || info.Port is < 0 or > 65535 ||
@@ -55,6 +59,11 @@ sealed class NetworkHub
             !string.IsNullOrWhiteSpace(value) && value.Length <= 128 && !value.Any(char.IsControl) ? value.Trim() : null;
         var color = info.PlayerColor is { Length: 7 } hex && hex[0] == '#' && hex.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") < 0
             ? hex : null;
+        // Client releases and their bundled LAN server have the same version.
+        // A PC can also have learned about a newer release directly from GitHub.
+        var running = ClientVersion(info.ClientVersion);
+        var pending = ClientVersion(info.UpdateVersion);
+        var target = pending > Updates.Current ? pending : Updates.Current;
         lock (sync)
         {
             Expire();
@@ -67,7 +76,8 @@ sealed class NetworkHub
                 else if (incoming.Pixels?.Length == PlayerAvatar.ByteCount) avatar = incoming;
             }
             info = info with { RealName = DisplayName(info.RealName), Computer = DisplayName(info.Computer),
-                PlayerColor = color, Avatar = avatar };
+                PlayerColor = color, Avatar = avatar, ClientVersion = running?.ToString(),
+                UpdateVersion = running != null && target > running ? target.ToString() : null };
             var offers = info.Offers.Where(x => catalog.Files.ContainsKey(x.Hash)).ToArray();
             saved += Math.Max(0, info.Received - (previous?.Info.Received ?? info.Received));
             members[info.Id] = new(info with { Offers = offers }, address, DateTime.UtcNow);
@@ -91,7 +101,8 @@ sealed class NetworkHub
                     (offer.Map == null ? "" : " (teilweise)")).ToArray();
                 return new ClientInfo(info.Id, info.Name, m.Address, games, info.Active, info.Down, info.Up,
                     info.Status,
-                    info.Installed, info.Ready, info.Offers.Where(o => o.Map == null).Select(o => o.Hash).ToArray())
+                    info.Installed, info.Ready, info.Offers.Where(o => o.Map == null).Select(o => o.Hash).ToArray(),
+                    info.ClientVersion, info.UpdateVersion)
                     { RealName = info.RealName, Computer = info.Computer, PlayerColor = info.PlayerColor, Avatar = info.Avatar };
             }).ToArray());
         }

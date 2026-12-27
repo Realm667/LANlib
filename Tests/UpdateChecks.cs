@@ -249,6 +249,7 @@ static class UpdateChecks
                     item == c ? TimeSpan.FromMilliseconds(10) : TimeSpan.FromMinutes(10), button);
                 if (item == s && !button.Request()) throw new Exception("Manuelle Serversuche");
                 await watch;
+                Check(button.RequiredVersion == item.Version, "Zielversion für die Statusmeldung · " + item.Name);
                 Check(restarted && idleChecks == 3, "Pflichtupdate im Betrieb wartet auf Leerlauf · " + item.Name);
             }
             if (online)

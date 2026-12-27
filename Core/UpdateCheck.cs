@@ -10,6 +10,8 @@ public sealed class UpdateCheck
     readonly object gate = new();
     TaskCompletionSource wake = new(TaskCreationOptions.RunContinuationsAsynchronously);
     volatile UpdateStatus state = new(false, "");
+    // A verified update remains mandatory through failed downloads and idle waits.
+    internal volatile string? RequiredVersion;
     public UpdateStatus Status => state;
     public event Action? Changed;
 

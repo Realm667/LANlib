@@ -363,6 +363,8 @@ static async Task TestNetwork(Connection connection, Release item, string root, 
     Check(a.UploadError == "" && b.UploadError == "", "HTTPS-Listener " + a.UploadError + b.UploadError);
     var status = await http.GetFromJsonAsync<ServerInfo>("status");
     var publicStatus = await http.GetStringAsync("status");
+    Check(status!.Network.Clients.Single(c => c.Name == "TestNick") is { UpdateVersion: null } pc &&
+        pc.ClientVersion == Updates.Current.ToString(), "Heartbeat meldet die laufende Clientversion");
     Check(status!.Network.Clients.Any(c => c.Name == "TestNick") && !publicStatus.Contains("Testperson LANlib") &&
         !publicStatus.Contains("#78ffd1") && !publicStatus.Contains(avatar.Id.ToString()),
         "Nickname im Status, Name, Farbe und Avatar bleiben in der lokalen Serveransicht");
@@ -428,6 +430,20 @@ static async Task TestNetwork(Connection connection, Release item, string root, 
     Check(await AnnounceAvatar(user) == avatar.Id &&
         await AnnounceAvatar(user with { Avatar = avatar with { Pixels = null } }) == avatar.Id,
         "Avatar wird übertragen und beim nächsten Kontakt anhand der Kennung erkannt");
+    async Task<ClientInfo> VersionStatus(string? running, string? pending)
+    {
+        await AnnounceAvatar(user with { ClientVersion = running, UpdateVersion = pending });
+        return (await http.GetFromJsonAsync<ServerInfo>("status"))!.Network.Clients.Single(c => c.Id == user.Id);
+    }
+    Check(await VersionStatus(null, null) is { ClientVersion: null, UpdateVersion: null } &&
+        await VersionStatus("<b>test</b>", "1.0.0") is { ClientVersion: null, UpdateVersion: null },
+        "Alte oder ungültige Versionsmeldungen bleiben unbekannt");
+    Check((await VersionStatus("0.4.2", null)).UpdateVersion == Updates.Current.ToString() &&
+        (await VersionStatus("0.4.2", "0.4.3")).UpdateVersion == Updates.Current.ToString(),
+        "Ältere Clients erkennen die höhere LAN-Version numerisch");
+    Check((await VersionStatus(Updates.Current.ToString(), "99.1.0")).UpdateVersion == "99.1.0" &&
+        (await VersionStatus("99.1.0", "99.0.0")).UpdateVersion == null,
+        "Bekanntes GitHub-Update und keine Rückstufung nach Aktualisierung");
     Check(await AnnounceAvatar(user with { Avatar = null }) == null &&
         await AnnounceAvatar(user with { Avatar = avatar with { Pixels = null } }) == null &&
         await AnnounceAvatar(user with { Avatar = new(Guid.NewGuid(), new byte[5]) }) == null,

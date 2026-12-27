@@ -35,6 +35,9 @@ td button{padding:2px 7px;font-size:17px}
 td b{font-weight:600}td small{font-size:12px;margin-top:3px}
 #search{width:clamp(110px,16vw,245px);padding:6px 10px}
 .profile canvas{border-radius:50%;width:35px;height:35px}
+.clientVersion{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;margin-top:5px;font-size:13px;font-weight:600}
+.clientVersion .current{color:var(--green)}
+.clientVersion .pending{color:#ffda80}
 .empty{padding:30px 12px;color:var(--muted);text-align:center}
 
 footer{padding:0 2px}#notice,#errors,#formError,#deleteError{color:#ffda80;overflow-wrap:anywhere}
@@ -258,7 +261,19 @@ function clients(){
   }
   if(p?.realName)text.append(node('small',p.realName));
   text.append(node('small',[p?.computer,c.address].filter(Boolean).join(' · ')));
-  who.append(text);tr.insertCell().append(who);
+  who.append(text);
+  const identity=tr.insertCell(),version=node('div');
+  version.className='clientVersion';
+  if(c.clientVersion){
+   version.append(node('span','Client '+c.clientVersion));
+   const state=node('span',c.updateVersion?'Update auf '+c.updateVersion+' ausstehend':'Aktuell');
+   state.className=c.updateVersion?'pending':'current';
+   version.append(state)
+  }else{
+   version.append(node('small','Client-Version unbekannt'));
+   version.title='Dieser Client meldet keine Version. Der Update-Status ist unbekannt.'
+  }
+  identity.append(who,version);
   const rate=n=>(n/1048576).toLocaleString('de',{maximumFractionDigits:1});
   tr.insertCell().append(node('div',c.activity||c.status||'Verbunden'),node('small','↓ '+rate(c.down)+' ↑ '+rate(c.up)+' MB/s'));
   tr.title=c.games.join('\n');return tr

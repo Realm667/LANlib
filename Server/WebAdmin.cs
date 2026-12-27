@@ -1,11 +1,9 @@
-using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 
-sealed class WebAdmin(Func<HttpMessageHandler>? handler = null, string? windowKey = null)
+sealed class WebAdmin(AdminSessions sessions, Func<HttpMessageHandler>? handler = null, string? windowKey = null)
 {
     public const string WindowHeader = "X-LANlib-Window";
     public bool IsWindow(HttpContext ctx) => windowKey != null &&
@@ -14,7 +12,6 @@ sealed class WebAdmin(Func<HttpMessageHandler>? handler = null, string? windowKe
 
     const string Cookie = "__Host-LANlib";
     const string Dashboard = "https://landash.dg-media.com/?api&admin";
-    readonly ConcurrentDictionary<string, DateTimeOffset> sessions = new();
 
     public static void Configure(IServiceCollection services) => services.AddRateLimiter(options =>
     {
@@ -45,7 +42,7 @@ sealed class WebAdmin(Func<HttpMessageHandler>? handler = null, string? windowKe
         {
             var request = context.HttpContext.Request;
             var id = request.Cookies[Cookie];
-            if (!IsWindow(context.HttpContext) && (id == null || !sessions.TryGetValue(id, out var end) || end <= DateTimeOffset.UtcNow))
+            if (!IsWindow(context.HttpContext) && !sessions.Valid(id))
                 return ValueTask.FromResult<object?>(request.Path == "/" ? Results.Redirect("/login") : Results.Unauthorized());
             if (!HttpMethods.IsGet(request.Method) && request.Headers["X-LANlib"] != "1")
                 return ValueTask.FromResult<object?>(Results.StatusCode(403));
@@ -53,7 +50,7 @@ sealed class WebAdmin(Func<HttpMessageHandler>? handler = null, string? windowKe
         });
         admin.MapPost("/logout", (HttpContext ctx) =>
         {
-            sessions.TryRemove(ctx.Request.Cookies[Cookie]!, out _);
+            if (ctx.Request.Cookies[Cookie] is { } token) sessions.Logout(token);
             ctx.Response.Cookies.Delete(Cookie, Options());
             return Results.NoContent();
         });
@@ -78,13 +75,10 @@ sealed class WebAdmin(Func<HttpMessageHandler>? handler = null, string? windowKe
         {
             return Results.StatusCode(503);
         }
-        var now = DateTimeOffset.UtcNow;
-        foreach (var pair in sessions)
-            if (pair.Value <= now) sessions.TryRemove(pair.Key, out _);
-        if (ctx.Request.Cookies[Cookie] is { } previous) sessions.TryRemove(previous, out _);
-        var id = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        sessions[id] = now.AddHours(4);
-        ctx.Response.Cookies.Append(Cookie, id, Options());
+        var session = sessions.Login(ctx.Request.Cookies[Cookie]);
+        var options = Options();
+        options.Expires = session.Expires;
+        ctx.Response.Cookies.Append(Cookie, session.Token, options);
         return Results.NoContent();
     }
 

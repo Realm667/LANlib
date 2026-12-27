@@ -132,7 +132,7 @@ static class Hosting
         });
         if (args.Contains("--service-child"))
             _ = Task.Run(async () => { await Console.In.ReadLineAsync(); app.Lifetime.StopApplication(); });
-        var access = new WebAdmin(dashboard, service ? null : windowKey);
+        var access = new WebAdmin(new AdminSessions(data, pin), dashboard, service ? null : windowKey);
         var admin = access.Map(app);
         bool watchUpdates = ready == null && !testRun && (!service || args.Contains("--restartable"));
         if (watchUpdates) updateCheck = new UpdateCheck();

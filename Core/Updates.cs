@@ -179,6 +179,7 @@ public sealed class Updates
                     var next = await Task.Run(() => updates.Prepare(progress, info =>
                     {
                         required = true;
+                        check.RequiredVersion = info.Version;
                         progress.Report($"Pflichtupdate auf {info.Version} …");
                     }), stop);
                     stop.ThrowIfCancellationRequested();
