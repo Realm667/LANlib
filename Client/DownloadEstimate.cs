@@ -36,7 +36,8 @@ sealed class DownloadEstimate
     {
         if (bytes <= 0) return "Übertragung abgeschlossen";
         if (recentMs < 500 || now - lastProgress > 30000) return "Restzeit wird berechnet …";
-        double seconds = Math.Ceiling(bytes * recentMs / (1000d * recentBytes));
+        // Round to milliseconds before rounding up, so e.g. 6.000000000000001 stays six seconds.
+        double seconds = Math.Max(1, Math.Ceiling(Math.Round(bytes * recentMs / (1000d * recentBytes), 3)));
         if (seconds >= long.MaxValue) return "Restzeit unbekannt";
         long left = (long)seconds;
         return $"Noch ca. {left / 3600:00}:{left / 60 % 60:00}:{left % 60:00}";
