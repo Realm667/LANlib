@@ -8,7 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Core/LANlib.Core.csproj"/>
-    <PackageReference Include="QRCoder" Version="1.7.0"/>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50"/>
     <Resource Include="Assets/*.ttf;Assets/*.png"/>
     <Resource Include="Client.ico"/>

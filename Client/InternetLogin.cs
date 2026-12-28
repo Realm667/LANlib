@@ -11,7 +11,7 @@ namespace LANlib;
 public partial class MainWindow
 {
     record ExternalLogin(Guid Id, string Fingerprint, string Profile, string Token);
-    record PairResult(Guid Id, string Token, PlayerProfile Profile, string ProfileToken);
+    record AccessResult(Guid Id, string Token, string ProfileId);
 
     static T? LocalSecret<T>(string file) where T : class
     {
@@ -54,45 +54,46 @@ public partial class MainWindow
     async Task<Connection?> ConnectExternal(Connection server)
     {
         var saved = SavedLogin(data, server);
-        string code = PairCode.Password.Trim();
-        if (code.Length > 0)
+        if (saved == null)
         {
-            PairCode.Clear();
-            if (code.Length != 6 || !code.All(char.IsAsciiDigit))
-                throw new IOException("Bitte den sechsstelligen LANdash-Kopplungscode eingeben.");
-            if (MessageBox.Show(this, "Nur bei einem vertrauenswürdigen Server fortfahren. Der Server löst den Code bei LANdash ein " +
-                "und leitet das Profil an diesen PC weiter. Die bisherige LANlib-Kopplung wird ersetzt. LANcade bleibt verbunden.",
-                "LANdash über LANlib koppeln", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            var account = ReadProfile();
+            if (account is not { Independent: true }) account = await SignIn(default);
+            if (account == null) return null;
+            if (MessageBox.Show(this, $"Zugriff als {account.Profile.Nickname} bei {server.Address} anfragen?\n\n" +
+                "Der Server erhält deinen Nickname und deine LANlib-Profil-ID. Ein Admin muss diesen PC freigeben.",
+                "LANlib · Internetzugriff", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return null;
-            using var client = server.Open();
-            using var reply = await client.PostAsJsonAsync("pair", new { code });
-            if (!reply.IsSuccessStatusCode) throw new IOException("Kopplung fehlgeschlagen. Code prüfen und später erneut versuchen.");
-            var result = await reply.Content.ReadFromJsonAsync<PairResult>();
-            if (result == null || result.Profile?.ProfileId is not { Length: 32 } profileId ||
-                !profileId.All(char.IsAsciiHexDigit) || result.Token is not { Length: 64 } || !result.Token.All(char.IsAsciiHexDigit) ||
-                result.ProfileToken is not { Length: 64 } || !result.ProfileToken.All(char.IsAsciiHexDigit))
-                throw new IOException("Ungültige Kopplungsantwort.");
-            saved = new ExternalLogin(result.Id, server.Fingerprint, profileId, result.Token);
             using var dashboard = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
-                { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 2 * 1024 * 1024 };
-            var verified = await new DashboardApi(dashboard).Refresh(
-                new Account(result.Profile, result.ProfileToken, true), CancellationToken.None);
-            if (verified.Profile.ProfileId != profileId) throw new IOException("LANdash-Profil stimmt nicht überein.");
+                { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 32768 };
+            string ticket;
+            try { ticket = await new DashboardApi(dashboard).Ticket(account, server.Fingerprint, default); }
+            catch (ProfileDisconnectedException)
+            {
+                ForgetProfile();
+                throw new IOException("LANdash-Anmeldung wurde aufgehoben. Bitte erneut anmelden.");
+            }
+            using var client = server.Open();
+            using var reply = await client.PostAsJsonAsync("account-login", new { ticket });
+            if (!reply.IsSuccessStatusCode)
+                throw new IOException("Anmeldung fehlgeschlagen. Serverversion ab 0.4.26 und Internetzugang prüfen.");
+            var result = await reply.Content.ReadFromJsonAsync<AccessResult>();
+            if (result == null || result.Id == Guid.Empty || result.ProfileId != account.Profile.ProfileId ||
+                result.Token is not { Length: 64 } || !result.Token.All(char.IsAsciiHexDigit))
+                throw new IOException("Ungültige Anmeldeantwort.");
+            saved = new ExternalLogin(result.Id, server.Fingerprint, result.ProfileId, result.Token);
             if (prefs.Server is { InternetToken: not null } previous) DisconnectExternal(previous);
-            StoreSecret(ProfilePath, verified);
             StoreSecret(Path.Combine(data, "internet.bin"), saved);
-            LoadProfile();
-            try { await UpdateAvatar(dashboard, verified.Profile, CancellationToken.None); LoadProfile(); }
-            catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex.Message); }
         }
-        if (saved == null) throw new IOException("Bitte neben dem LANdash-Code auf „Code abrufen“ klicken oder den sechsstelligen Code eingeben.");
         var external = server with { InternetToken = saved.Token };
         using var check = external.Open();
         using var response = await check.GetAsync("access");
         if (response.StatusCode == HttpStatusCode.Forbidden)
-            throw new IOException($"Freigabe ausstehend · Kennung {saved.Id.ToString("N")[..8]}. Nach Freigabe ohne Code erneut verbinden.");
+            throw new IOException($"Freigabe ausstehend · Kennung {saved.Id.ToString("N")[..8]}. Nach Freigabe erneut verbinden.");
         if (response.StatusCode == HttpStatusCode.Unauthorized)
-            throw new IOException("Freigabe wurde entzogen. Einen neuen Kopplungscode anfordern.");
+        {
+            File.Delete(Path.Combine(data, "internet.bin"));
+            throw new IOException("Freigabe entzogen. Über „Verbinden“ kannst du erneut Zugriff anfragen.");
+        }
         response.EnsureSuccessStatusCode();
         return external;
     }

@@ -14,8 +14,8 @@ sealed class DashboardApi(HttpClient http)
 {
     const string Endpoint = "https://landash.dg-media.com/?api&lanlib=1";
     const string LegacyProfileEndpoint = "https://landash.dg-media.com/?api&lancade=1";
-    record Challenge(string VerificationUrl, string UserCode, string DeviceToken, int ExpiresIn, int Interval);
-    record Reply(string? Status, PlayerProfile? Profile, string? ProfileToken);
+    record Reply(PlayerProfile? Profile, string? ProfileToken);
+    record Grant(string Ticket);
     record ApiError(string? Error);
 
     async Task<T> Post<T>(object body, string? token, CancellationToken cancel, string? profileEndpoint = null)
@@ -46,47 +46,25 @@ sealed class DashboardApi(HttpClient http)
         return new(player with { RealName = fullName }, token!, true);
     }
 
-    public async Task<Account> Pair(string code, CancellationToken cancel)
+    public async Task<string> Ticket(Account account, string fingerprint, CancellationToken cancel)
     {
-        if (!Regex.IsMatch(code, @"\A[0-9]{6}\z")) throw new IOException("Bitte sechs Ziffern eingeben.");
-        return ReadAccount(await Post<Reply>(new { action = "pair", code }, null, cancel));
+        if (!account.Independent || !ValidToken(account.ProfileToken) ||
+            !Regex.IsMatch(fingerprint, @"\A[A-F0-9]{64}\z")) throw Invalid();
+        var result = await Post<Grant>(new { action = "serverTicket", fingerprint }, account.ProfileToken, cancel, Endpoint);
+        return ValidToken(result.Ticket) ? result.Ticket : throw Invalid();
     }
 
     public async Task<Account> Refresh(Account account, CancellationToken cancel)
     {
-        var token = account.ProfileToken;
-        if (!ValidToken(token)) throw Invalid();
-        // Old LANlib versions used the LANcade slot. Only read an existing profile there.
-        var endpoint = account.Independent ? Endpoint : LegacyProfileEndpoint;
-        var reply = await Post<Reply>(new { action = "profile" }, token, cancel, endpoint);
-        return ReadAccount(reply, token) with { Independent = account.Independent };
+        return await Profile(account.ProfileToken, account.Independent, cancel);
     }
 
-    public async Task<Account> Login(Action<string, string> showChallenge, CancellationToken cancel)
+    public async Task<Account> Profile(string token, bool independent, CancellationToken cancel)
     {
-        var login = await Post<Challenge>(new { action = "loginStart" }, null, cancel);
-        if (!Regex.IsMatch(login.VerificationUrl ?? "", @"\Ahttps://landash\.dg-media\.com/\?login#lanlib=[a-f0-9]{32}\z") ||
-            !Regex.IsMatch(login.UserCode ?? "", @"\A[A-F0-9]{8}\z") || !ValidToken(login.DeviceToken) ||
-            login.ExpiresIn != 300 || login.Interval != 3) throw Invalid();
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        deadline.CancelAfter(TimeSpan.FromSeconds(login.ExpiresIn));
-        cancel.ThrowIfCancellationRequested();
-        showChallenge(login.VerificationUrl!, login.UserCode!);
-        try
-        {
-            while (true)
-            {
-                await Task.Delay(TimeSpan.FromSeconds(login.Interval), deadline.Token);
-                var answer = await Post<Reply>(new { action = "loginPoll" }, login.DeviceToken, deadline.Token);
-                deadline.Token.ThrowIfCancellationRequested();
-                if (answer.Status == "pending") continue;
-                if (answer.Status != "approved") throw Invalid();
-                return ReadAccount(answer);
-            }
-        }
-        catch (OperationCanceledException) when (!cancel.IsCancellationRequested && deadline.IsCancellationRequested)
-        {
-            throw new IOException("Anmeldung abgelaufen. Bitte erneut starten.");
-        }
+        if (!ValidToken(token)) throw Invalid();
+        // Old LANlib versions used the LANcade slot. Only read an existing profile there.
+        var endpoint = independent ? Endpoint : LegacyProfileEndpoint;
+        var reply = await Post<Reply>(new { action = "profile" }, token, cancel, endpoint);
+        return ReadAccount(reply, token) with { Independent = independent };
     }
 }

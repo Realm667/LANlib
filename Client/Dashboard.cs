@@ -1,7 +1,6 @@
 using System.IO;
 using System.Net;
 using System.Net.Http;
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -9,7 +8,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using QRCoder;
 
 namespace LANlib;
 
@@ -40,6 +38,9 @@ public partial class MainWindow
         profile = account?.Profile;
         legacyProfile = account is { Independent: false };
         if (profile != null) guest = null;
+        var signedIn = profile != null && !legacyProfile;
+        AccountState.Text = signedIn ? "LANdash · " + profile!.Nickname : "Für den Internetzugriff anmelden";
+        AccountLogin.Content = signedIn ? "Konto wechseln" : "Mit LANdash anmelden";
         ConfigurePlayer();
         playerBrush = profile?.Color is string color && Regex.IsMatch(color, @"\A#[0-9A-Fa-f]{6}\z")
             ? (Brush?)new BrushConverter().ConvertFromString(color) : null;
@@ -101,10 +102,10 @@ public partial class MainWindow
             if (legacyProfile)
             {
                 AddParagraph("Dieses Profil nutzt noch die frühere LANcade-Kopplung. Verbinde LANlib einmal separat, bevor du dich neu bei LANcade anmeldest. Deine bisherige Kopplung bleibt erhalten.");
-                ContentList.Children.Add(ActionButton("LANlib separat verbinden", () => ConnectProfile(null, true), true));
+                ContentList.Children.Add(ActionButton("LANlib separat verbinden", () => ConnectProfile(true), true));
             }
             AddParagraph("Dauerhaft verbunden. Mit „Profil aktualisieren“ übernimmst du Änderungen aus LANdash.");
-            ContentList.Children.Add(ActionButton("Profil aktualisieren", () => ConnectProfile(null), !legacyProfile));
+            ContentList.Children.Add(ActionButton("Profil aktualisieren", () => ConnectProfile(), !legacyProfile));
             ContentList.Children.Add(ActionButton("Auf diesem PC abmelden", () =>
             {
                 try { ForgetProfile(); OpenProfile(sender, args); }
@@ -114,16 +115,8 @@ public partial class MainWindow
         }
         DialogTitle.Text = "Anmelden";
         AddParagraph("Dein Nickname ist im LAN sichtbar. Wenn du deinen vollen Namen in LANdash freigibst, erscheint er zusätzlich am Server-PC.");
-        ContentList.Children.Add(ActionButton("Mit LANdash anmelden", () => ConnectProfile(null), true));
-        AddParagraph("Im Browser bestätigen oder den QR-Code mit dem Smartphone scannen.");
-        AddParagraph("Deine LANcade-Anmeldung bleibt erhalten. Nur eine frühere LANlib-Kopplung wird ersetzt.");
-        var input = new PasswordBox { MaxLength = 6, FontSize = 18, Padding = new Thickness(12, 6, 12, 6),
-            Width = 145, Background = (Brush)FindResource("Panel"), Foreground = Brushes.White,
-            CaretBrush = Brushes.White, BorderBrush = (Brush)FindResource("Muted") };
-        void Pair() => ConnectProfile(input.Password);
-        input.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) { e.Handled = true; Pair(); } };
-        AddParagraph("Kopplungscode aus LANdash → Profil → LANlib verbinden (6 Ziffern)");
-        AddLoginRow(input, ActionButton("Mit Code koppeln", Pair));
+        ContentList.Children.Add(ActionButton("Mit LANdash anmelden", () => ConnectProfile(), true));
+        AddParagraph("Mit Nickname oder E-Mail und Passwort bei LANdash anmelden. Deine LANcade-Anmeldung bleibt erhalten.");
         ContentList.Children.Add(new Border { Background = (Brush)FindResource("Panel"), Height = 1, Margin = new Thickness(0, 10, 0, 16) });
         AddParagraph("Ohne Konto spielen · Gastname für diese Sitzung");
         var nickname = new TextBox { MaxLength = 14, Text = guest ?? "", Width = 210 };
@@ -169,48 +162,40 @@ public partial class MainWindow
         LoadProfile();
     }
 
-    void ShowChallenge(string url, string code)
+    async Task<Account?> SignIn(CancellationToken cancel)
     {
-        ContentList.Children.Clear();
-        AddParagraph("Bestätige die Anmeldung im Browser oder scanne den QR-Code mit dem Smartphone. Gib den Zugriff nur frei, wenn beide Vergleichscodes übereinstimmen.");
-        var bytes = PngByteQRCodeHelper.GetQRCode(url, QRCodeGenerator.ECCLevel.M, 6);
-        using var stream = new MemoryStream(bytes);
-        var image = new BitmapImage();
-        image.BeginInit();
-        image.CacheOption = BitmapCacheOption.OnLoad;
-        image.StreamSource = stream;
-        image.EndInit();
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 5, 0, 20) };
-        var qr = new Image { Source = image, Width = 210, Height = 210 };
-        RenderOptions.SetBitmapScalingMode(qr, BitmapScalingMode.NearestNeighbor);
-        panel.Children.Add(qr);
-        var details = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(28, 0, 0, 0) };
-        details.Children.Add(new TextBlock { Text = "Vergleichscode", Foreground = (Brush)FindResource("Muted") });
-        details.Children.Add(new TextBlock { Text = code, FontFamily = new FontFamily("Consolas"),
-            FontWeight = FontWeights.Bold, FontSize = 36, Margin = new Thickness(0, 3, 0, 10) });
-        var hint = new TextBlock { Text = "Warte auf Freigabe · 5 Minuten gültig", TextWrapping = TextWrapping.Wrap, MaxWidth = 350 };
-        void LaunchBrowser()
+        var dialog = new PairingWindow(data) { Owner = this };
+        if (dialog.ShowDialog() != true) return null;
+        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+            { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 2 * 1024 * 1024 };
+        var account = await new DashboardApi(http).Profile(dialog.ProfileToken, true, cancel);
+        cancel.ThrowIfCancellationRequested();
+        if (account.Profile.ProfileId != profile?.ProfileId)
         {
-            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
-            catch (Exception) { hint.Text = "Browser nicht verfügbar. Bitte den QR-Code scannen."; }
+            if (prefs.Server is { InternetToken: not null } previous) DisconnectExternal(previous);
+            File.Delete(Path.Combine(data, "internet.bin"));
         }
-        details.Children.Add(ActionButton("LANdash öffnen", LaunchBrowser, true));
-        details.Children.Add(hint);
-        panel.Children.Add(details);
-        ContentList.Children.Add(panel);
-        AddParagraph("Bestätige die Freigabe für LANlib. Dein Profil wird für dieses Windows-Konto gespeichert.");
-        ContentList.Children.Add(ActionButton("Abbrechen", () => OpenProfile(this, new())));
-        LaunchBrowser();
+        StoreSecret(ProfilePath, account);
+        LoadProfile();
+        try { await UpdateAvatar(http, account.Profile, cancel); LoadProfile(); }
+        catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException) { }
+        return account;
     }
 
-    async void ConnectProfile(string? code, bool separate = false)
+    async void LoginFromSettings(object sender, RoutedEventArgs args)
+    {
+        Config.IsEnabled = Sidebar.IsEnabled = false;
+        try
+        {
+            Feedback.Text = await SignIn(default) == null ? "" : "Angemeldet. Mit „Verbinden“ die gewählte Verbindung prüfen.";
+        }
+        catch (Exception) { Feedback.Text = "LANdash-Anmeldung fehlgeschlagen. Bitte erneut versuchen."; }
+        finally { Config.IsEnabled = Sidebar.IsEnabled = true; }
+    }
+
+    async void ConnectProfile(bool separate = false)
     {
         bool refresh = profile != null && !separate;
-        if (code != null && !Regex.IsMatch(code, @"\A[0-9]{6}\z"))
-        {
-            MessageBox.Show(this, "Bitte den sechsstelligen Einmalcode eingeben.");
-            return;
-        }
         OpenOverlay(refresh ? "Profil aktualisieren" : "Mit LANdash anmelden");
         AddParagraph("Verbindung zu LANdash wird hergestellt …");
         using var request = new CancellationTokenSource();
@@ -219,23 +204,18 @@ public partial class MainWindow
         string? error = null;
         try
         {
-            using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
-                { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 2 * 1024 * 1024 };
-            var api = new DashboardApi(http);
-            var account = refresh ? await api.Refresh(ReadProfile() ?? throw new IOException("Profil fehlt."), cancel)
-                : code != null ? await api.Pair(code, cancel) : await api.Login(ShowChallenge, cancel);
-            cancel.ThrowIfCancellationRequested();
-            if (account.Profile.ProfileId != profile?.ProfileId && prefs.Server is { InternetToken: not null } previous)
-                DisconnectExternal(previous);
-            var encrypted = ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(account, Package.Json),
-                null, DataProtectionScope.CurrentUser);
-            File.WriteAllBytes(ProfilePath + ".tmp", encrypted);
-            File.Move(ProfilePath + ".tmp", ProfilePath, true);
-            LoadProfile();
-            ContentList.Children.Clear();
-            AddParagraph("Profil gespeichert. Avatar wird geladen …");
-            await UpdateAvatar(http, account.Profile, cancel);
-            if (!cancel.IsCancellationRequested) LoadProfile();
+            if (!refresh) await SignIn(cancel);
+            else
+            {
+                using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+                    { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 2 * 1024 * 1024 };
+                var account = await new DashboardApi(http).Refresh(ReadProfile() ?? throw new IOException("Profil fehlt."), cancel);
+                cancel.ThrowIfCancellationRequested();
+                StoreSecret(ProfilePath, account);
+                LoadProfile();
+                await UpdateAvatar(http, account.Profile, cancel);
+                if (!cancel.IsCancellationRequested) LoadProfile();
+            }
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { return; }
         catch (ProfileDisconnectedException) when (refresh)
@@ -247,8 +227,7 @@ public partial class MainWindow
         }
         catch (HttpRequestException ex) when (!refresh && ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.Gone)
         {
-            error = code != null ? "Kopplungscode ungültig oder abgelaufen." :
-                ex.StatusCode == HttpStatusCode.Forbidden ? "Anmeldung abgelehnt." : "Anmeldung abgelaufen. Bitte erneut starten.";
+            error = ex.StatusCode == HttpStatusCode.Forbidden ? "Anmeldung abgelehnt." : "Anmeldung abgelaufen. Bitte erneut starten.";
         }
         catch (Exception ex)
         {

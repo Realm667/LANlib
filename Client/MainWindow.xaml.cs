@@ -187,7 +187,6 @@ public partial class MainWindow : Window
         AutomaticMode.IsChecked = addresses.Mode == ConnectionMode.Automatic;
         LanMode.IsChecked = addresses.Mode == ConnectionMode.Lan;
         InternetMode.IsChecked = addresses.Mode == ConnectionMode.Internet;
-        PairCode.Clear();
         Location.Text = library.Location;
         var options = prefs.Network ?? new();
         UsePeers.IsChecked = options.Enabled;

@@ -7,24 +7,12 @@ using Microsoft.Web.WebView2.Wpf;
 
 namespace LANlib;
 
-public partial class MainWindow
-{
-    void RequestPairCode(object sender, RoutedEventArgs e)
-    {
-        var dialog = new PairingWindow(data) { Owner = this };
-        if (dialog.ShowDialog() != true) return;
-        PairCode.Password = dialog.Code;
-        Feedback.Text = "LANdash-Code übernommen. Innerhalb von fünf Minuten auf „Verbinden“ klicken.";
-        PairCode.Focus();
-    }
-}
-
-// Use the dashboard's signed-in browser action. Only the single-use LANlib code leaves this session.
+// Credentials stay in the private LANdash browser. Only the profile grant is returned to the client.
 sealed class PairingWindow : Window
 {
     const string Login = "https://landash.dg-media.com/?login";
     const string Request = """
-        (async()=>{
+        (async shareName=>{
           if(location.origin!=='https://landash.dg-media.com')return;
           let result='error';
           try {
@@ -34,27 +22,29 @@ sealed class PairingWindow : Window
             else {
               const reply=await fetch('/?api&lc=1',{signal,method:'POST',redirect:'error',
                 headers:{'X-CSRF':state.csrf,'Content-Type':'application/json'},
-                body:JSON.stringify({action:'lcCode',client:'lanlib'})});
+                body:JSON.stringify({action:'lcLanlibSignIn',client:'lanlib',shareName})});
               if(reply.ok) {
-                const {code}=await reply.json();
-                if(typeof code==='string' && /^[0-9]{6}$/.test(code))result=code;
+                const {profileToken}=await reply.json();
+                if(typeof profileToken==='string' && /^[a-f0-9]{64}$/.test(profileToken))result=profileToken;
               }
             }
           }catch{}
           window.chrome.webview.postMessage(result);
-        })()
+        })
         """;
 
+    readonly CheckBox share = new() { Content = "Vollständigen Namen auch am LANlib-Server anzeigen",
+        Foreground = Brushes.White, Margin = new Thickness(0,8,0,0) };
     readonly WebView2 browser = new();
-    readonly Button getCode = new() { Content = "Code übernehmen", IsEnabled = false };
+    readonly Button authorize = new() { Content = "LANlib verbinden", IsEnabled = false };
     readonly TextBlock hint = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
         Margin = new Thickness(0,0,12,0), Text = "LANdash wird geöffnet …" };
-    public string Code { get; private set; } = "";
+    public string ProfileToken { get; private set; } = "";
     bool pending;
 
     public PairingWindow(string data)
     {
-        Title = "LANlib · LANdash-Code abrufen";
+        Title = "LANlib · Mit LANdash anmelden";
         Width = 860; Height = 680; MinWidth = 580; MinHeight = 420;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = (Brush)FindResource("Panel");
@@ -63,16 +53,19 @@ sealed class PairingWindow : Window
         var panel = new DockPanel();
         var actions = new DockPanel { Margin = new Thickness(16) };
         DockPanel.SetDock(actions, Dock.Bottom);
-        DockPanel.SetDock(getCode, Dock.Right);
-        getCode.Style = (Style)FindResource("Primary");
-        actions.Children.Add(getCode);
-        actions.Children.Add(hint);
+        DockPanel.SetDock(authorize, Dock.Right);
+        authorize.Style = (Style)FindResource("Primary");
+        actions.Children.Add(authorize);
+        var text = new StackPanel();
+        text.Children.Add(hint);
+        text.Children.Add(share);
+        actions.Children.Add(text);
         panel.Children.Add(actions);
         panel.Children.Add(browser);
         Content = panel;
         Loaded += async (_, _) => await LoadDashboard(data);
         Closed += (_, _) => browser.Dispose();
-        getCode.Click += async (_, _) => await Fetch();
+        authorize.Click += async (_, _) => await Fetch();
     }
 
     static bool Dashboard(string address) => Uri.TryCreate(address, UriKind.Absolute, out var url) &&
@@ -98,14 +91,14 @@ sealed class PairingWindow : Window
             web.NavigationStarting += (_, e) =>
             {
                 if (!Dashboard(e.Uri)) { e.Cancel = true; return; }
-                getCode.IsEnabled = pending = false;
+                authorize.IsEnabled = pending = false;
             };
             web.NavigationCompleted += (_, e) =>
             {
-                getCode.IsEnabled = e.IsSuccess && Dashboard(web.Source);
-                hint.Text = getCode.IsEnabled
-                    ? "Bei LANdash anmelden und „Code übernehmen“ wählen. Der Code gilt fünf Minuten."
-                    : "LANdash nicht erreichbar. Du kannst einen Code aus deinem Profil manuell eingeben.";
+                authorize.IsEnabled = e.IsSuccess && Dashboard(web.Source);
+                hint.Text = authorize.IsEnabled
+                    ? "Mit Nickname oder E-Mail und Passwort anmelden. „LANlib verbinden“ ersetzt die vorherige LANlib-Anmeldung."
+                    : "LANdash ist nicht erreichbar. Bitte Verbindung prüfen.";
             };
             web.WebMessageReceived += (_, e) =>
             {
@@ -114,19 +107,19 @@ sealed class PairingWindow : Window
                 try { result = e.TryGetWebMessageAsString(); }
                 catch (ArgumentException) { return; }
                 catch (InvalidOperationException) { return; }
-                if (result.Length == 6 && result.All(char.IsAsciiDigit))
+                if (result.Length == 64 && result.All(char.IsAsciiHexDigitLower))
                 {
                     pending = false;
-                    Code = result;
+                    ProfileToken = result;
                     DialogResult = true;
                 }
-                else Retry(result == "login" ? "Bitte zuerst bei LANdash anmelden." : "Code nicht verfügbar. Bitte erneut versuchen.");
+                else Retry(result == "login" ? "Bitte zuerst bei LANdash anmelden." : "Anmeldung fehlgeschlagen. Bitte erneut versuchen.");
             };
             web.Navigate(Login);
         }
         catch (Exception)
         {
-            hint.Text = "LANdash konnte nicht geöffnet werden. Im Browser unter Profil → LANlib verbinden einen Code erzeugen.";
+            hint.Text = "LANdash konnte nicht geöffnet werden. Bitte WebView2 und Internetverbindung prüfen.";
         }
     }
 
@@ -134,11 +127,11 @@ sealed class PairingWindow : Window
     {
         if (pending || !Dashboard(browser.CoreWebView2.Source)) return;
         pending = true;
-        getCode.IsEnabled = false;
-        hint.Text = "Einmaligen LANlib-Code abrufen …";
+        authorize.IsEnabled = false;
+        hint.Text = "LANdash-Anmeldung wird bestätigt …";
         try
         {
-            await browser.CoreWebView2.ExecuteScriptAsync(Request);
+            await browser.CoreWebView2.ExecuteScriptAsync(Request + (share.IsChecked == true ? "(true)" : "(false)"));
         }
         catch (Exception)
         {
@@ -149,7 +142,7 @@ sealed class PairingWindow : Window
     void Retry(string reason)
     {
         pending = false;
-        getCode.IsEnabled = true;
+        authorize.IsEnabled = true;
         hint.Text = reason;
     }
 }

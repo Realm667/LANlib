@@ -60,7 +60,7 @@ public partial class MainWindow
     async Task<Connection> ChooseEndpoint(ServerAddresses addresses)
     {
         if (addresses.Mode != ConnectionMode.Lan && addresses.Internet != null &&
-            (addresses.Mode == ConnectionMode.Internet || addresses.Lan == null || PairCode.Password.Length > 0))
+            (addresses.Mode == ConnectionMode.Internet || addresses.Lan == null))
             return await Connection.Discover(addresses.Internet);
 
         if (addresses.Mode == ConnectionMode.Lan || addresses.Internet == null)

@@ -8,16 +8,19 @@ using System.Windows.Controls;
 
 static class InternetChecks
 {
+    static string? Pin;
     sealed class Dashboard : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken token)
         {
             if (req.RequestUri!.AbsoluteUri != "https://landash.dg-media.com/?api&lanlib=1") throw new Exception();
-            var code = (await req.Content!.ReadFromJsonAsync<JsonElement>(token)).GetProperty("code").GetString()!;
-            if (code == "000000") return new(HttpStatusCode.Unauthorized);
+            var body=await req.Content!.ReadFromJsonAsync<JsonElement>(token);
+            var ticket=req.Headers.Authorization?.Parameter;
+            if(req.Headers.Authorization?.Scheme!="Bearer" || body.GetProperty("action").GetString()!="redeemTicket" ||
+                body.GetProperty("fingerprint").GetString()!=Pin || body.EnumerateObject().Count()!=2 ||
+                ticket is not {Length:64} || ticket[0]=='0') return new(HttpStatusCode.Unauthorized);
             return new(HttpStatusCode.OK) { Content = JsonContent.Create(new {
-                profile = new { nickname = "Test" + code, profileId = new string(code[0],32) },
-                profileToken = new string('b',64) }) };
+                profile = new { nickname = "Test"+ticket[0], profileId = new string(ticket[0],32) } }) };
         }
     }
 
@@ -80,12 +83,17 @@ static class InternetChecks
             var remote=lan with {Address=$"https://127.0.0.1:{port}/"};
             using var anonymous=remote.Open();
             Check((await anonymous.GetAsync("games")).StatusCode==HttpStatusCode.Unauthorized,"Anonymer Katalogzugriff gesperrt");
-            Check((await anonymous.PostAsJsonAsync("pair",new {code="000000"})).StatusCode==HttpStatusCode.Unauthorized,"Falscher Code abgewiesen");
-            async Task<(Connection,Guid)> Pair(string code)
+            Check((await anonymous.PostAsJsonAsync("pair",new {code="000000"})).StatusCode==HttpStatusCode.Unauthorized,"Alte Codeanmeldung deaktiviert");
+            Pin=lan.Fingerprint;
+            Check((await anonymous.PostAsJsonAsync("account-login",new {ticket=new string('0',64)})).StatusCode==HttpStatusCode.Unauthorized,"Anmeldung ohne LANdash-Freigabe abgewiesen");
+            Check((await anonymous.PostAsJsonAsync("account-login",new {ticket="123456"})).StatusCode==HttpStatusCode.BadRequest,"Keine Anmeldung mit Einmalcode");
+            async Task<(Connection,Guid)> Login(char accountId)
             {
-                using var pair=await anonymous.PostAsJsonAsync("pair",new {code});
+                using var pair=await anonymous.PostAsJsonAsync("account-login",new {ticket=new string(accountId,64)});
                 pair.EnsureSuccessStatusCode();
                 var result=await pair.Content.ReadFromJsonAsync<JsonElement>();
+                Check(result.GetProperty("profileId").GetString()==new string(accountId,32)&&!result.TryGetProperty("profileToken",out _),
+                    "Server bestätigt Identität ohne LANdash-Profilzugang");
                 var account=remote with {InternetToken=result.GetProperty("token").GetString()};
                 var id=result.GetProperty("id").GetGuid();
                 using var check=account.Open();
@@ -93,8 +101,8 @@ static class InternetChecks
                 (await admin.PostAsJsonAsync("internet/decision",new {id,approve=true})).EnsureSuccessStatusCode();
                 return (account,id);
             }
-            var (one,id)=await Pair("111111");
-            var (two,secondId)=await Pair("222222");
+            var (one,id)=await Login('1');
+            var (two,secondId)=await Login('2');
             var routes = ServerAddresses.Parse(lan.Address,"127.0.0.1",port.ToString(),ConnectionMode.Automatic);
             Check(routes.Lan == lan.Address && routes.Internet == remote.Address, "Zwei getrennte Adressen einschließlich externem Port");
             Check(ServerAddresses.FromLegacy(new Connection("https://old:8745/",lan.Fingerprint)).Lan == null &&

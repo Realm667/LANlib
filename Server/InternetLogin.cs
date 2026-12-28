@@ -7,28 +7,28 @@ using System.Text.RegularExpressions;
 sealed partial class ExternalGateway
 {
     const string Landash = "https://landash.dg-media.com/?api&lanlib=1";
-    record PairCode(string Code);
+    record AccountLogin(string Ticket);
 
-    void MapPairing(WebApplication app)
+    void MapLogin(WebApplication app)
     {
-        app.MapPost("/pair", async Task<IResult> (PairCode input, HttpContext ctx) =>
+        app.MapPost("/account-login", async Task<IResult> (AccountLogin input, HttpContext ctx) =>
         {
-            if (input.Code is not { Length: 6 } || !input.Code.All(char.IsAsciiDigit)) return Results.BadRequest();
+            if (input.Ticket is not { Length: 64 } || !input.Ticket.All(char.IsAsciiHexDigitLower)) return Results.BadRequest();
             try
             {
                 using var http = new HttpClient(dashboard?.Invoke() ?? new HttpClientHandler
                     { AllowAutoRedirect = false, UseCookies = false })
                     { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 32768 };
-                using var response = await http.PostAsJsonAsync(Landash, new { action = "pair", code = input.Code }, ctx.RequestAborted);
+                http.DefaultRequestHeaders.Authorization = new("Bearer", input.Ticket);
+                string fingerprint = certificate.GetCertHashString(HashAlgorithmName.SHA256);
+                using var response = await http.PostAsJsonAsync(Landash, new { action = "redeemTicket", fingerprint }, ctx.RequestAborted);
                 if (!response.IsSuccessStatusCode) return Results.Unauthorized();
                 var result = await response.Content.ReadFromJsonAsync<JsonElement>(ctx.RequestAborted);
                 var profile = result.GetProperty("profile");
                 var name = profile.GetProperty("nickname").GetString();
                 var account = profile.GetProperty("profileId").GetString();
-                var profileToken = result.GetProperty("profileToken").GetString();
                 if (string.IsNullOrWhiteSpace(name) || name.Length > 64 || name.Any(char.IsControl) ||
-                    !Regex.IsMatch(account ?? "", @"\A[a-f0-9]{32}\z") ||
-                    !Regex.IsMatch(profileToken ?? "", @"\A[a-f0-9]{64}\z")) return Results.Unauthorized();
+                    !Regex.IsMatch(account ?? "", @"\A[a-f0-9]{32}\z")) return Results.Unauthorized();
                 string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
                 var device = new Access(Guid.NewGuid(), account!, name, Digest(token), false, DateTimeOffset.UtcNow);
                 lock (gate)
@@ -40,8 +40,7 @@ sealed partial class ExternalGateway
                     Save(current.ToArray());
                     catalog.Log("Internetzugriff", "Neue LANdash-Anfrage · " + name);
                 }
-                // The LANdash credential only travels back to the pairing client. It is not stored here.
-                return Results.Json(new { profile, profileToken, token, device.Id });
+                return Results.Json(new { profileId = account, token, device.Id });
             }
             catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException or KeyNotFoundException or InvalidOperationException)
             { return Results.StatusCode(503); }

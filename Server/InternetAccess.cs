@@ -81,7 +81,7 @@ sealed partial class ExternalGateway
     {
         ctx.Response.Headers.CacheControl = "no-store";
         if (!enabled) { ctx.Response.StatusCode = 403; return; }
-        if (ctx.Request.Path == "/pair" && HttpMethods.IsPost(ctx.Request.Method))
+        if (ctx.Request.Path == "/account-login" && HttpMethods.IsPost(ctx.Request.Method))
         {
             using var lease = logins.AttemptAcquire();
             if (!lease.IsAcquired) { ctx.Response.StatusCode = 429; return; }
@@ -111,7 +111,7 @@ sealed partial class ExternalGateway
 
     void MapClients(WebApplication app)
     {
-        MapPairing(app);
+        MapLogin(app);
         app.MapGet("/access", () => Results.Ok());
         app.MapPost("/presence", IResult (HttpContext ctx, Presence info) =>
         {
