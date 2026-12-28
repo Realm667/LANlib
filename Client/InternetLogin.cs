@@ -85,7 +85,7 @@ public partial class MainWindow
             try { await UpdateAvatar(dashboard, verified.Profile, CancellationToken.None); LoadProfile(); }
             catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex.Message); }
         }
-        if (saved == null) throw new IOException("LANdash → Profil → LANlib verbinden öffnen und den sechsstelligen Code eingeben.");
+        if (saved == null) throw new IOException("Bitte neben dem LANdash-Code auf „Code abrufen“ klicken oder den sechsstelligen Code eingeben.");
         var external = server with { InternetToken = saved.Token };
         using var check = external.Open();
         using var response = await check.GetAsync("access");

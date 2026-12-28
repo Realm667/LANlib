@@ -116,6 +116,7 @@ th{font-size:14px}
 #tools #settings{background:#242341;color:white}
 #tools #settings[aria-pressed=true]{background:#103033;color:var(--mint)}
 #linkDialog{width:min(540px,95vw)}
+#linkDialog .autoIp{display:flex;align-items:center;gap:8px;cursor:pointer}
 #linkDialog label{display:grid;gap:6px;min-width:0}
 #linkDialog .addressFields{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:12px}
 #linkDialog footer{flex-wrap:wrap}
@@ -222,7 +223,8 @@ th{font-size:14px}
  <form id="linkForm">
   <div class="body">
    <h2 id="linkTitle">Externer Link für den Client</h2>
-   <p>Trage den öffentlichen Hostnamen der FRITZ!Box und den externen Port der LANlib-Freigabe ein. Der Link enthält keine Zugangsdaten.</p>
+   <label class="autoIp"><input type="checkbox" id="autoIp">Öffentliche IPv4 automatisch ermitteln</label>
+   <small>Der Server fragt die IP beim Kopieren über ipify ab. Für MyFRITZ! die Automatik ausschalten. Den externen Port der Freigabe eintragen.</small>
    <div class="addressFields">
     <label>Hostname oder IP-Adresse<input id="linkHost" required maxlength="300" autocomplete="off" spellcheck="false" placeholder="beispiel.myfritz.net"></label>
     <label>Port<input id="linkPort" required type="number" min="1" max="65535" value="8745"></label>
@@ -436,51 +438,87 @@ $('clientLink').onclick=async()=>{
  try{await navigator.clipboard.writeText('https://'+data.host+':'+location.port+'/updates/LANlib.exe');tell('Client-Link kopiert.')}
  catch{tell('https://'+data.host+':'+location.port+'/updates/LANlib.exe')}
 };
+let savingLink=false,copyingLink=false,lookupId=0;
 function showExternalLink(){
- const url=data.externalLink;
- $('externalLink').disabled=false;
- $('externalLink').title=url?(url+(data.external?'':' · Nur LAN aktiv')):'Externe Adresse einmalig einrichten';
- $('editLink').textContent=url?'Externen Link ändern':'Externen Link einrichten';
- $('linkPreview').textContent=url||'';
+ const port=data.automaticPort;
+ const label=port?'Automatische IPv4 · Port '+port:data.externalLink;
+ $('externalLink').disabled=$('editLink').disabled=copyingLink;
+ $('externalLink').title=label?(label+(data.external?'':' · Nur LAN aktiv')):'Externe Adresse einmalig einrichten';
+ $('editLink').textContent=label?'Externen Link ändern':'Externen Link einrichten';
+ $('linkPreview').textContent=label||'';
 }
-function editExternalLink(){
- const url=data.externalLink?new URL(data.externalLink):null;
- $('linkHost').value=url?.hostname||'';
- $('linkPort').value=url?(url.port||443):8745;
+async function publicIp(){
+ return (await(await request('/internet/ip',{})).json()).host
+}
+async function setLinkMode(resolved=''){
+ const id=++lookupId,auto=$('autoIp').checked,field=$('linkHost');
  $('linkError').hidden=$('linkFallback').hidden=true;
+ field.readOnly=auto;field.placeholder=auto?'Ermittle IPv4 …':'beispiel.myfritz.net';
+ field.value=auto?'':field.dataset.manual;
+ $('linkSave').disabled=auto;
+ if(!auto){field.focus();return}
+ try{
+  const host=resolved||await publicIp();
+  if(id!==lookupId)return;
+  field.value=host;$('linkSave').disabled=false
+ }catch(error){
+  if(id!==lookupId)return;
+  $('autoIp').checked=false;setLinkMode();
+  $('linkError').textContent=error.message;$('linkError').hidden=false
+ }
+}
+function editExternalLink(resolved=''){
+ const url=data.externalLink?new URL(data.externalLink):null;
+ $('autoIp').checked=!url;
+ $('linkHost').dataset.manual=url?.hostname||'';
+ $('linkPort').value=data.automaticPort||(url?(url.port||443):8745);
  $('linkHint').textContent=data.external?'In LANlib Client unter „Externe Adresse“ einfügen.':'Nur LAN ist aktiv. Speichern schaltet den Internetzugang nicht ein.';
  $('linkCancel').textContent='Abbrechen';
- $('linkDialog').showModal();$('linkHost').focus();message('editing')
+ $('linkDialog').showModal();message('editing');
+ setLinkMode(resolved?new URL(resolved).hostname:'')
 }
-let savingLink=false;
+$('autoIp').onchange=()=>setLinkMode();
+$('linkHost').oninput=()=>{$('linkHost').dataset.manual=$('linkHost').value};
 async function copyExternalLink(url){
  try{
   await navigator.clipboard.writeText(url);
   if($('linkDialog').open)$('linkDialog').close();
   tell(data.external?'Externer Link kopiert.':'Externer Link kopiert. Internetzugriff ist ausgeschaltet.')
  }catch{
-  if(!$('linkDialog').open)editExternalLink();
+  if(!$('linkDialog').open)editExternalLink(url);
   $('linkHint').textContent='Automatisches Kopieren nicht verfügbar. Mit Strg+C kopieren.';
   $('linkCancel').textContent='Schließen';
   const field=$('linkFallback');field.value=url;field.hidden=false;field.focus();field.select()
  }
 }
-$('externalLink').onclick=()=>data.externalLink?copyExternalLink(data.externalLink):editExternalLink();
-$('editLink').onclick=editExternalLink;
+$('externalLink').onclick=async()=>{
+ if(copyingLink)return;
+ const port=data.automaticPort;
+ if(!port)return data.externalLink?copyExternalLink(data.externalLink):editExternalLink();
+ copyingLink=true;showExternalLink();tell('Öffentliche IPv4 wird ermittelt …');
+ try{
+  const host=await publicIp();
+  if(data.automaticPort===port)await copyExternalLink('https://'+host+':'+port);
+  else tell('Adresse wurde geändert. Bitte erneut kopieren.')
+ }catch(error){tell(error.message)}
+ finally{copyingLink=false;showExternalLink()}
+};
+$('editLink').onclick=()=>editExternalLink();
 $('linkCancel').onclick=()=>$('linkDialog').close();
 $('linkDialog').oncancel=e=>{if(savingLink)e.preventDefault()};
-$('linkDialog').onclose=()=>message('idle');
+$('linkDialog').onclose=()=>{++lookupId;message('idle')};
 $('linkForm').oninput=()=>{$('linkFallback').hidden=$('linkError').hidden=true};
 $('linkForm').onsubmit=async e=>{
  e.preventDefault();
- if(savingLink)return;
- const setting={host:$('linkHost').value.trim(),port:$('linkPort').valueAsNumber};
- savingLink=true;$('linkSave').disabled=$('linkCancel').disabled=true;
+ if(savingLink||$('linkSave').disabled)return;
+ const setting={automatic:$('autoIp').checked,host:$('linkHost').value.trim(),port:$('linkPort').valueAsNumber};
+ savingLink=true;$('autoIp').disabled=$('linkSave').disabled=$('linkCancel').disabled=true;
  try{
   const {url}=await(await request('/internet/link',setting)).json();
-  data.externalLink=url;showExternalLink();await copyExternalLink(url)
+  data.automaticPort=setting.automatic?setting.port:null;data.externalLink=setting.automatic?null:url;
+  showExternalLink();await copyExternalLink(url)
  }catch(error){$('linkError').textContent=error.message;$('linkError').hidden=false}
- finally{savingLink=false;$('linkSave').disabled=$('linkCancel').disabled=false}
+ finally{savingLink=false;$('autoIp').disabled=$('linkSave').disabled=$('linkCancel').disabled=false}
 };
 $('limit').oninput=$('enabled').onchange=()=>dirty=true;
 $('save').onclick=async()=>{

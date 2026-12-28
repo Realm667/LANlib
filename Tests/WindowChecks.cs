@@ -10,6 +10,16 @@ using Microsoft.Web.WebView2.Core;
 
 static class WindowChecks
 {
+    sealed class IpLookup(Func<string> reply) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            if (request.RequestUri?.AbsoluteUri != "https://api.ipify.org/" || request.Method != HttpMethod.Get ||
+                request.Headers.Authorization != null || request.Headers.Contains("Cookie")) throw new Exception("IP-Abfrage");
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(reply()) });
+        }
+    }
+
     static async Task Placement(string root)
     {
         var directory = Path.Combine(root, "window");
@@ -201,8 +211,9 @@ static class WindowChecks
         var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var started = new TaskCompletionSource<(Catalog, string)>(TaskCreationOptions.RunContinuationsAsynchronously);
         var updates = new UpdateCheck();
+        var publicAddress = "8.8.8.8";
         var host = Hosting.Run([folder, "--local", root], (catalog, _, pin) => started.SetResult((catalog, pin)),
-            stop.Token, () => new TestAdminHandler(), key, updates);
+            stop.Token, () => new TestAdminHandler(), key, updates, () => new IpLookup(() => publicAddress));
         try
         {
             var (catalog, pin) = await started.Task.WaitAsync(TimeSpan.FromSeconds(20));
@@ -253,7 +264,7 @@ static class WindowChecks
             foreach (var endpointName in new[] { "events", "backups", "internet" })
                 if ((await guest.GetAsync(endpointName)).StatusCode != System.Net.HttpStatusCode.Unauthorized)
                     throw new Exception("Unberechtigter Zugriff auf " + endpointName);
-            foreach (var endpointName in new[] { "backup", "internet/link" })
+            foreach (var endpointName in new[] { "backup", "internet/link", "internet/ip" })
                 if ((await guest.PostAsJsonAsync(endpointName, new {})).StatusCode != System.Net.HttpStatusCode.Unauthorized ||
                     (await local.PostAsJsonAsync(endpointName, new {})).StatusCode != System.Net.HttpStatusCode.Forbidden)
                     throw new Exception("Unberechtigter Aufruf von " + endpointName);
@@ -309,6 +320,17 @@ static class WindowChecks
                             "Übersicht ohne Assistent und Verteilung");
                         await Js("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async s=>window.copied=s}});$('externalLink').click()");
                         await Until("$('linkDialog').open && $('linkPort').value==='8745'", "Erste Einrichtung des externen Links");
+                        await Until("$('autoIp').checked && $('linkHost').value==='8.8.8.8' && !$('linkSave').disabled", "Öffentliche IPv4 vom Server");
+                        await Js("$('linkPort').value='18445';$('linkSave').click()");
+                        await Until("window.copied==='https://8.8.8.8:18445' && !$('linkDialog').open && !data.external", "Automatik mit externem Port");
+                        publicAddress = "1.1.1.1";
+                        await Js("$('externalLink').click()");
+                        await Until("window.copied==='https://1.1.1.1:18445' && !$('externalLink').disabled", "Neue IPv4 beim erneuten Kopieren");
+                        publicAddress = "192.168.1.1";
+                        await Js("window.copied='';$('externalLink').click()");
+                        await Until("!$('externalLink').disabled && !window.copied && $('notice').textContent.includes('nicht ermittelbar')", "Keine alte oder private IPv4 kopiert");
+                        await Js("editExternalLink()");
+                        await Until("!$('linkError').hidden && !$('autoIp').checked && !$('linkHost').readOnly", "Manuelle Eingabe bei Ausfall");
                         await Js("$('linkHost').value='games.example.org';$('linkPort').value='10443';$('linkSave').click()");
                         await Until("window.copied==='https://games.example.org:10443' && !$('linkDialog').open && !data.external", "Link gespeichert und kopiert, Server bleibt intern");
                         await Js("window.copied='';$('externalLink').click()");

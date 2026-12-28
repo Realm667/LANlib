@@ -368,7 +368,9 @@
       </Style></StackPanel.Style>
       <TextBlock Foreground="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,5" Text="Nur zur ersten Internet-Kopplung den LANdash-Code eingeben und den Fingerabdruck prüfen. Internet-P2P verwendet WebRTC und Cloudflare STUN. Andere Teilnehmer können deine öffentliche IP-Adresse sehen."/>
       <DockPanel><TextBlock VerticalAlignment="Center" Text="LANdash-Code" Margin="0,0,12,0"/>
-       <PasswordBox x:Name="PairCode" MaxLength="6" Padding="10,6" Background="{StaticResource Panel}" Foreground="White" CaretBrush="White" AutomationProperties.Name="LANdash-Kopplungscode"/></DockPanel>
+       <Button DockPanel.Dock="Right" Name="FetchPairCode" Click="RequestPairCode" Content="Code abrufen" Margin="10,0,0,0" Padding="14,8"
+               ToolTip="Bei LANdash anmelden und einen einmaligen Code übernehmen"/>
+       <PasswordBox x:Name="PairCode" VerticalContentAlignment="Center" MaxLength="6" Padding="10,6" Background="{StaticResource Panel}" Foreground="White" CaretBrush="White" AutomationProperties.Name="LANdash-Kopplungscode"/></DockPanel>
      </StackPanel>
      <TextBlock Text="Speicherort für Spiele und Archive" Margin="0,16,0,6"/>
      <DockPanel>

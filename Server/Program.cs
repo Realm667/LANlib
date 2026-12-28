@@ -103,7 +103,8 @@ static class Hosting
     }
 
     public static async Task<int> Run(string[] args, Action<Catalog, NetworkHub, string>? ready, CancellationToken token,
-        Func<HttpMessageHandler>? dashboard = null, string? windowKey = null, UpdateCheck? updateCheck = null)
+        Func<HttpMessageHandler>? dashboard = null, string? windowKey = null, UpdateCheck? updateCheck = null,
+        Func<HttpMessageHandler>? ipLookup = null)
     {
         if (args is ["metadata", var archive])
         {
@@ -146,7 +147,7 @@ static class Hosting
                 endpoint => endpoint.UseHttps(certificate)));
         var catalog = new Catalog(root, data, TimeSpan.FromSeconds(15));
         var hub = new NetworkHub(data, catalog);
-        var external = new ExternalGateway(data, catalog, hub, certificate, args.Contains("--local"), dashboard);
+        var external = new ExternalGateway(data, catalog, hub, certificate, args.Contains("--local"), dashboard, ipLookup);
         builder.Services.AddHostedService(_ => external);
         builder.Services.AddHostedService(_ => catalog);
         builder.Services.AddHostedService(_ => new Maintenance(catalog, hub));
@@ -213,7 +214,7 @@ static class Hosting
             return Results.Json(new
             {
                 host = Environment.MachineName, catalog.Message, catalog.Errors, catalog.Ready,
-                network, external = external.Enabled, externalLink = external.PublicLink, backup = catalog.BackupStatus, desktop, service, fingerprint = desktop ? pin : null, version = Updates.Current.ToString(), client = ClientDistribution.Available,
+                network, external = external.Enabled, externalLink = external.PublicLink, automaticPort = external.AutomaticPort, backup = catalog.BackupStatus, desktop, service, fingerprint = desktop ? pin : null, version = Updates.Current.ToString(), client = ClientDistribution.Available,
                 update = updateCheck?.Status,
                 profiles = desktop ? network.Clients.Select(c => new { c.Id, c.RealName, c.Computer, c.PlayerColor, c.Avatar }) : null,
                 lancade = new { message = catalog.LancadeMessage,

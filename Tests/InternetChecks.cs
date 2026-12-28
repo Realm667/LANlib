@@ -129,6 +129,8 @@ static class InternetChecks
                 == HttpStatusCode.NotFound,"Keine Änderung des externen Links über das Internet");
             foreach(var path in new[]{"","status","login","internet","backups","events"})
                 Check((await client.GetAsync(path)).StatusCode==HttpStatusCode.NotFound,"Keine Verwaltung extern · /"+path);
+            Check((await client.PostAsJsonAsync("internet/ip",new {})).StatusCode==HttpStatusCode.NotFound,
+                "Keine IP-Abfrage über das Internet");
             var catalog=await one.Catalog();
             var item=catalog.Single();
             var seed=new Library(Path.Combine(root,"seed"));
