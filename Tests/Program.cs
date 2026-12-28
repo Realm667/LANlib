@@ -442,6 +442,7 @@ static async Task TestNetwork(Connection connection, Release item, string root, 
     await using var b = new PeerSession(connection, client, new());
     var avatar = new PlayerAvatar(Guid.NewGuid(), new byte[PlayerAvatar.ByteCount]);
     a.SetPlayer("TestNick", "Testperson LANlib", "#78ffd1", avatar, landashSignedIn: true);
+    b.SetPlayer("Test-Empfänger", null);
     await a.Start([item], true);
     await b.Start([item], true);
     Check(a.UploadError == "" && b.UploadError == "", "HTTPS-Listener " + a.UploadError + b.UploadError);
@@ -475,7 +476,7 @@ static async Task TestNetwork(Connection connection, Release item, string root, 
     await client.Install(item, connection, false, _ => {}, default, b, true);
     Check(b.FromPeers == item.Bytes && b.FromServer == 0, $"P2P {b.FromPeers} / {item.Bytes}");
     var seedId = status.Network.Clients.Single(x => x.Name == "TestNick").Id;
-    var consumerId = status.Network.Clients.Single(x => x.Name != "TestNick").Id;
+    var consumerId = status.Network.Clients.Single(x => x.Name == "Test-Empfänger").Id;
     async Task<TransferSources?> Contributions(Guid receiver) =>
         (await http.GetFromJsonAsync<ServerInfo>("status"))!.Network.Clients.Single(x=>x.Id==receiver).Sources;
     Check(await Contributions(consumerId) is { ServerBytes:0, Peers:[var fromSeed] } &&
@@ -493,12 +494,13 @@ static async Task TestNetwork(Connection connection, Release item, string root, 
         File.WriteAllBytes(path, buffer);
     }
     await using var c = new PeerSession(connection, resumed, new(ServerOnly: true));
+    c.SetPlayer("Test-Fortsetzung", null);
     await c.Start([item], true);
     (await http.PostAsJsonAsync("policy", new Policy(true, 4))).EnsureSuccessStatusCode();
     var clock = Stopwatch.StartNew();
     await resumed.Install(item, connection, false, _ => {}, default, c, true);
     Check(c.FromServer == item.Bytes - Release.BlockSize && c.FromPeers == 0, "Blockfortsetzung und Nur-Server-Modus");
-    Check((await http.GetFromJsonAsync<ServerInfo>("status"))!.Network.Clients.Single(x=>x.ServerOnly).Sources
+    Check((await http.GetFromJsonAsync<ServerInfo>("status"))!.Network.Clients.Single(x=>x.Name=="Test-Fortsetzung" && x.ServerOnly).Sources
         is { Peers:[], ServerBytes:var serverPart } && serverPart==item.Bytes-Release.BlockSize,
         "Quellenanteile zählen vorhandene Blöcke bei Fortsetzung nicht mit");
     Check(clock.Elapsed.TotalSeconds > 1.8, "Globales Serverlimit");
