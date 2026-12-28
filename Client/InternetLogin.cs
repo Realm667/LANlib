@@ -4,7 +4,6 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Windows;
 
 namespace LANlib;
 
@@ -72,12 +71,8 @@ public partial class MainWindow
     async Task<Connection?> LoginExternal(Connection server)
     {
         var account = ReadProfile();
-        if (account is not { Independent: true }) account = await SignIn(default);
+        if (account is not { Independent: true }) account = SignIn(default, server);
         if (account == null) return null;
-        if (MessageBox.Show(this, $"Als {account.Profile.Nickname} mit {server.Address} verbinden?\n\n" +
-            "Der Server erhält deinen Nickname, deine LANlib-Profil-ID und deinen vollständigen Namen.",
-            "LANlib · Internetzugriff", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
-            return null;
         using var dashboard = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
             { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 32768 };
         string ticket;

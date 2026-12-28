@@ -49,7 +49,16 @@ public partial class MainWindow
         ProfileFullName.Text = profile?.RealName ?? "";
         ProfileFullName.Visibility = string.IsNullOrWhiteSpace(ProfileFullName.Text) ? Visibility.Collapsed : Visibility.Visible;
         ProfileLink.ToolTip = profile != null ? "LANdash · " + profile.Nickname :
-            guest != null ? "Gast · " + guest : "Spielerprofil koppeln";
+            guest != null ? "Gast · " + guest : "Mit LANdash anmelden · Rechtsklick für Gastname";
+        ProfileLink.ContextMenu = null;
+        if (profile == null)
+        {
+            var menu = new ContextMenu();
+            var guestName = new MenuItem { Header = guest == null ? "Als Gast spielen" : "Gastname ändern" };
+            guestName.Click += (_, _) => OpenGuest();
+            menu.Items.Add(guestName);
+            ProfileLink.ContextMenu = menu;
+        }
         LoadAvatar();
         if (peers != null) SetPlayer(peers);
     }
@@ -85,39 +94,44 @@ public partial class MainWindow
 
     void OpenProfile(object sender, RoutedEventArgs args)
     {
-        OpenOverlay("LANdash-Profil");
-        if (profile != null)
+        if (profile == null)
         {
-            var name = new TextBlock { Text = profile.Nickname + (profile.CheckedIn ? "   ·   eingecheckt" : ""),
-                FontSize = 20, Margin = new Thickness(0,0,0,18) };
-            if (playerBrush != null)
-            {
-                name.Padding = new Thickness(12, 0, 0, 0);
-                ContentList.Children.Add(new Border { BorderBrush = playerBrush,
-                    BorderThickness = new Thickness(5, 0, 0, 0), Child = name });
-            }
-            else ContentList.Children.Add(name);
-            if (profile.RealName != null) AddParagraph(profile.RealName);
-            AddParagraph("Dein Nickname erscheint in der Serverübersicht und in neu eingerichteten Spielvorlagen.");
-            if (legacyProfile)
-            {
-                AddParagraph("Dieses Profil nutzt noch die frühere LANcade-Kopplung. Verbinde LANlib einmal separat, bevor du dich neu bei LANcade anmeldest. Deine bisherige Kopplung bleibt erhalten.");
-                ContentList.Children.Add(ActionButton("LANlib separat verbinden", () => ConnectProfile(true), true));
-            }
-            AddParagraph("Dauerhaft verbunden. Mit „Profil aktualisieren“ übernimmst du Änderungen aus LANdash.");
-            ContentList.Children.Add(ActionButton("Profil aktualisieren", () => ConnectProfile(), !legacyProfile));
-            ContentList.Children.Add(ActionButton("Auf diesem PC abmelden", () =>
-            {
-                try { ForgetProfile(); OpenProfile(sender, args); }
-                catch (Exception ex) { ShowError(ex); }
-            }));
+            if (!Config.IsVisible && prefs.Server == null && prefs.Addresses?.Internet != null)
+                Configure(sender, args);
+            if (Config.IsVisible && (!string.IsNullOrWhiteSpace(Address.Text) || !string.IsNullOrWhiteSpace(ExternalAddress.Text)))
+                Connect(AccountLogin, args);
+            else ConnectProfile();
             return;
         }
-        DialogTitle.Text = "Anmelden";
-        AddParagraph("Dein Nickname ist im LAN sichtbar. Wenn du deinen vollen Namen in LANdash freigibst, erscheint er zusätzlich am Server-PC.");
-        ContentList.Children.Add(ActionButton("Mit LANdash anmelden", () => ConnectProfile(), true));
-        AddParagraph("Mit Nickname oder E-Mail und Passwort bei LANdash anmelden. Deine LANcade-Anmeldung bleibt erhalten.");
-        ContentList.Children.Add(new Border { Background = (Brush)FindResource("Panel"), Height = 1, Margin = new Thickness(0, 10, 0, 16) });
+        OpenOverlay("LANdash-Profil");
+        var name = new TextBlock { Text = profile.Nickname + (profile.CheckedIn ? "   ·   eingecheckt" : ""),
+            FontSize = 20, Margin = new Thickness(0,0,0,18) };
+        if (playerBrush != null)
+        {
+            name.Padding = new Thickness(12, 0, 0, 0);
+            ContentList.Children.Add(new Border { BorderBrush = playerBrush,
+                BorderThickness = new Thickness(5, 0, 0, 0), Child = name });
+        }
+        else ContentList.Children.Add(name);
+        if (profile.RealName != null) AddParagraph(profile.RealName);
+        AddParagraph("Dein Nickname erscheint in der Serverübersicht und in neu eingerichteten Spielvorlagen.");
+        if (legacyProfile)
+        {
+            AddParagraph("Dieses Profil nutzt noch die frühere LANcade-Kopplung. Verbinde LANlib einmal separat, bevor du dich neu bei LANcade anmeldest. Deine bisherige Kopplung bleibt erhalten.");
+            ContentList.Children.Add(ActionButton("LANlib separat verbinden", () => ConnectProfile(true), true));
+        }
+        AddParagraph("Dauerhaft verbunden. Mit „Profil aktualisieren“ übernimmst du Änderungen aus LANdash.");
+        ContentList.Children.Add(ActionButton("Profil aktualisieren", () => ConnectProfile(), !legacyProfile));
+        ContentList.Children.Add(ActionButton("Auf diesem PC abmelden", () =>
+        {
+            try { ForgetProfile(); CloseOverlay(sender, args); }
+            catch (Exception ex) { ShowError(ex); }
+        }));
+    }
+
+    void OpenGuest()
+    {
+        OpenOverlay("Gastname");
         AddParagraph("Ohne Konto spielen · Gastname für diese Sitzung");
         var nickname = new TextBox { MaxLength = 14, Text = guest ?? "", Width = 210 };
         void Guest()
@@ -162,13 +176,10 @@ public partial class MainWindow
         LoadProfile();
     }
 
-    async Task<Account?> SignIn(CancellationToken cancel)
+    Account? SignIn(CancellationToken cancel, Connection? server = null, bool firstConnection = false)
     {
-        var dialog = new PairingWindow(data) { Owner = this };
-        if (dialog.ShowDialog() != true) return null;
-        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
-            { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 2 * 1024 * 1024 };
-        var account = await new DashboardApi(http).Profile(dialog.ProfileToken, true, cancel);
+        var dialog = new PairingWindow(server ?? prefs.Server, firstConnection) { Owner = this };
+        if (dialog.ShowDialog() != true || dialog.Account is not { } account) return null;
         cancel.ThrowIfCancellationRequested();
         if (account.Profile.ProfileId != profile?.ProfileId)
         {
@@ -177,20 +188,24 @@ public partial class MainWindow
         }
         StoreSecret(ProfilePath, account);
         LoadProfile();
-        try { await UpdateAvatar(http, account.Profile, cancel); LoadProfile(); }
-        catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException) { }
+        _ = LoadSignedInAvatar(account.Profile);
         return account;
     }
 
-    async void LoginFromSettings(object sender, RoutedEventArgs args)
+    async Task LoadSignedInAvatar(PlayerProfile player)
     {
-        Config.IsEnabled = Sidebar.IsEnabled = false;
+        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+            { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 2 * 1024 * 1024 };
         try
         {
-            Feedback.Text = await SignIn(default) == null ? "" : "Angemeldet. Mit „Verbinden“ die gewählte Verbindung prüfen.";
+            await UpdateAvatar(http, player, default);
+            if (IsLoaded && profile == player)
+            {
+                LoadAvatar();
+                if (peers != null) SetPlayer(peers);
+            }
         }
-        catch (Exception) { Feedback.Text = "LANdash-Anmeldung fehlgeschlagen. Bitte erneut versuchen."; }
-        finally { Config.IsEnabled = Sidebar.IsEnabled = true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException or OperationCanceledException) { }
     }
 
     async Task CompleteProfileName()
@@ -225,7 +240,7 @@ public partial class MainWindow
         string? error = null;
         try
         {
-            if (!refresh) await SignIn(cancel);
+            if (!refresh) SignIn(cancel);
             else
             {
                 using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
@@ -260,12 +275,13 @@ public partial class MainWindow
             if (loginCancel == request) loginCancel = null;
         }
         if (cancel.IsCancellationRequested) return;
-        if (refresh && error == null)
+        if (error == null)
         {
             CloseOverlay(this, new());
             return;
         }
-        OpenProfile(this, new());
+        if (profile == null) OpenOverlay("LANdash-Anmeldung");
+        else OpenProfile(this, new());
         if (error != null) ContentList.Children.Insert(0, new TextBlock { Text = error, TextWrapping = TextWrapping.Wrap,
             Foreground = Brushes.Wheat, Margin = new Thickness(0, 0, 0, 10) });
     }

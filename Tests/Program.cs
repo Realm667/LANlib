@@ -11,6 +11,11 @@ static void Check(bool success, string label)
     Console.WriteLine("OK  " + label);
 }
 var root = Path.GetFullPath(".test/" + Guid.NewGuid().ToString("N"));
+if (args.Contains("--profiles"))
+{
+    ProfileChecks.Run(root, Check);
+    return;
+}
 if (args.Contains("--internet"))
 {
     await InternetChecks.Run(root);
@@ -104,6 +109,7 @@ var testProfile = ClientProfile.For(profileRoot, Updates.Current);
 var nextProfile = ClientProfile.For(profileRoot, nextVersion);
 Check(testProfile.Suffix != nextProfile.Suffix && testProfile.Games != nextProfile.Games &&
     testProfile == ClientProfile.For(profileRoot, Updates.Current), "Frisches Testprofil und leere Bibliothek nur bei Versionswechsel");
+ProfileChecks.Run(root, Check);
 File.WriteAllBytes(Path.Combine(content, "test.exe"), RandomNumberGenerator.GetBytes(18 * 1024 * 1024));
 Package.Write(Path.Combine(content, "lanlib.json"), new Game("probe", "Probe", "1.0.0", "test.exe"));
 Package.Pack(content, packages);

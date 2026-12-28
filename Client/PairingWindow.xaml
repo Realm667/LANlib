@@ -1,0 +1,34 @@
+<Window x:Class="LANlib.PairingWindow" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="LANlib · LANdash" Width="462" SizeToContent="Height" ResizeMode="NoResize"
+ WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{StaticResource Panel}"
+ Foreground="#F5F4FF" FontFamily="{StaticResource Strong}" FontSize="15" UseLayoutRounding="True">
+ <StackPanel Margin="26,20,26,26" KeyboardNavigation.TabNavigation="Cycle">
+  <TextBlock Style="{StaticResource Heading}" FontSize="30" Margin="0,0,0,16"><Run Foreground="{StaticResource Mint}">LAN</Run>dash</TextBlock>
+  <TextBlock Text="Benutzername oder E-Mail" Margin="0,0,0,5"/>
+  <TextBox Name="Username" AutomationProperties.Name="Benutzername oder E-Mail" MaxLength="190"/>
+  <TextBlock Text="Passwort" Margin="0,14,0,5"/>
+  <PasswordBox Name="Password" AutomationProperties.Name="Passwort" Padding="12,9" Background="#101026"
+               Foreground="#F5F4FF" CaretBrush="White">
+   <PasswordBox.Template>
+    <ControlTemplate TargetType="PasswordBox">
+     <Border Name="Outline" BorderThickness="1" CornerRadius="7" Background="{TemplateBinding Background}" BorderBrush="#524B74">
+      <ScrollViewer Name="PART_ContentHost"/>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsKeyboardFocused" Value="True">
+       <Setter TargetName="Outline" Property="BorderBrush" Value="{StaticResource Mint}"/>
+      </Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </PasswordBox.Template>
+  </PasswordBox>
+  <TextBlock Name="Target" TextWrapping="Wrap" Foreground="{StaticResource Mint}" Margin="0,12,0,0" Visibility="Collapsed"/>
+  <TextBlock Name="Pin" FontFamily="Consolas" FontSize="13" Foreground="{StaticResource Muted}" Margin="0,4,0,0" Visibility="Collapsed"/>
+  <TextBlock Text="Du ersetzt die bisherige LANlib-Anmeldung. Nickname und vollständiger Name erscheinen am Server."
+             FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,12,0,0"/>
+  <TextBlock Name="Error" AutomationProperties.LiveSetting="Assertive" TextWrapping="Wrap" Foreground="{StaticResource Gold}" Visibility="Collapsed" Margin="0,10,0,0"/>
+  <Button Name="Submit" Content="LANlib verbinden" Click="LogIn" IsDefault="True" Style="{StaticResource Primary}" Margin="0,16,0,0"/>
+ </StackPanel>
+</Window>

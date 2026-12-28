@@ -1,145 +1,66 @@
-using System.IO;
+using System.Net;
+using System.Net.Http;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-using Microsoft.Web.WebView2.Core;
-using Microsoft.Web.WebView2.Wpf;
+using System.Windows.Input;
 
 namespace LANlib;
 
-// Credentials stay in the private LANdash browser. Only the profile grant is returned to the client.
-sealed class PairingWindow : Window
+internal partial class PairingWindow : Window
 {
-    const string Login = "https://landash.dg-media.com/?login";
-    const string Request = """
-        (async ()=>{
-          if(location.origin!=='https://landash.dg-media.com')return;
-          let result='error';
-          try {
-            const signal=AbortSignal.timeout(12000);
-            const state=await (await fetch('/?api',{signal,cache:'no-store',redirect:'error'})).json();
-            if(!state.me && !state.waiting) result='login';
-            else {
-              const reply=await fetch('/?api&lc=1',{signal,method:'POST',redirect:'error',
-                headers:{'X-CSRF':state.csrf,'Content-Type':'application/json'},
-                body:JSON.stringify({action:'lcLanlibSignIn',client:'lanlib',shareName:true})});
-              if(reply.ok) {
-                const {profileToken}=await reply.json();
-                if(typeof profileToken==='string' && /^[a-f0-9]{64}$/.test(profileToken))result=profileToken;
-              }
+    readonly CancellationTokenSource closed = new();
+    public Account? Account { get; private set; }
+
+    public PairingWindow(Connection? server, bool firstConnection)
+    {
+        InitializeComponent();
+        if (server != null)
+        {
+            Target.Text = "Server · " + server.Address;
+            Target.Visibility = Visibility.Visible;
+            if (firstConnection)
+            {
+                Pin.Text = "Vor dem Verbinden SHA-256 vergleichen\n" +
+                    server.Fingerprint[..32] + "\n" + server.Fingerprint[32..];
+                Pin.Visibility = Visibility.Visible;
             }
-          }catch{}
-          window.chrome.webview.postMessage(result);
-        })()
-        """;
-
-    readonly WebView2 browser = new();
-    readonly Button authorize = new() { Content = "LANlib verbinden", IsEnabled = false };
-    readonly TextBlock hint = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
-        Margin = new Thickness(0,0,12,0), Text = "LANdash wird geöffnet …" };
-    public string ProfileToken { get; private set; } = "";
-    bool pending;
-
-    public PairingWindow(string data)
-    {
-        Title = "LANlib · Mit LANdash anmelden";
-        Width = 860; Height = 680; MinWidth = 580; MinHeight = 420;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = (Brush)FindResource("Panel");
-        Foreground = Brushes.White;
-        FontSize = 15;
-        var panel = new DockPanel();
-        var actions = new DockPanel { Margin = new Thickness(16) };
-        DockPanel.SetDock(actions, Dock.Bottom);
-        DockPanel.SetDock(authorize, Dock.Right);
-        authorize.Style = (Style)FindResource("Primary");
-        actions.Children.Add(authorize);
-        actions.Children.Add(hint);
-        panel.Children.Add(actions);
-        panel.Children.Add(browser);
-        Content = panel;
-        Loaded += async (_, _) => await LoadDashboard(data);
-        Closed += (_, _) => browser.Dispose();
-        authorize.Click += async (_, _) => await Fetch();
+        }
+        Loaded += (_, _) => Username.Focus();
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
+        Closed += (_, _) => { Password.Clear(); closed.Cancel(); closed.Dispose(); };
     }
 
-    static bool Dashboard(string address) => Uri.TryCreate(address, UriKind.Absolute, out var url) &&
-        url.Scheme == "https" && url.Host == "landash.dg-media.com" && url.IsDefaultPort && url.UserInfo == "";
-
-    async Task LoadDashboard(string data)
+    async void LogIn(object sender, RoutedEventArgs args)
     {
+        if (!Submit.IsEnabled) return;
+        var cancel = closed.Token;
+        Error.Visibility = Visibility.Collapsed;
+        Username.IsEnabled = Password.IsEnabled = Submit.IsEnabled = false;
+        Submit.Content = "Anmeldung läuft …";
         try
         {
-            var env = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(data,"PairingView"));
-            if (!IsVisible) return;
-            var options = env.CreateCoreWebView2ControllerOptions();
-            options.IsInPrivateModeEnabled = true;
-            await browser.EnsureCoreWebView2Async(env,options);
-            if (!IsVisible) return;
-            var web = browser.CoreWebView2;
-            web.Settings.AreHostObjectsAllowed = false;
-            web.Settings.IsPasswordAutosaveEnabled = false;
-            web.Settings.IsGeneralAutofillEnabled = false;
-            web.NewWindowRequested += (_, e) => e.Handled = true;
-            web.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
-            web.DownloadStarting += (_, e) => e.Cancel = true;
-            web.NavigationStarting += (_, e) =>
-            {
-                if (!Dashboard(e.Uri)) { e.Cancel = true; return; }
-                authorize.IsEnabled = pending = false;
-            };
-            web.NavigationCompleted += (_, e) =>
-            {
-                authorize.IsEnabled = e.IsSuccess && Dashboard(web.Source);
-                hint.Text = authorize.IsEnabled
-                    ? LoginHint
-                    : "LANdash ist nicht erreichbar. Bitte Verbindung prüfen.";
-            };
-            web.WebMessageReceived += (_, e) =>
-            {
-                if (!pending || !Dashboard(e.Source) || !Dashboard(web.Source)) return;
-                string result;
-                try { result = e.TryGetWebMessageAsString(); }
-                catch (ArgumentException) { return; }
-                catch (InvalidOperationException) { return; }
-                if (result.Length == 64 && result.All(char.IsAsciiHexDigitLower))
-                {
-                    pending = false;
-                    ProfileToken = result;
-                    DialogResult = true;
-                }
-                else Retry(result == "login" ? "Bitte zuerst bei LANdash anmelden." : "Anmeldung fehlgeschlagen. Bitte erneut versuchen.");
-            };
-            web.Navigate(Login);
+            using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, CookieContainer = new() })
+                { Timeout = TimeSpan.FromSeconds(12), MaxResponseContentBufferSize = 8 * 1024 * 1024 };
+            var login = new DashboardApi(http).SignIn(Username.Text, Password.Password, cancel);
+            Password.Clear();
+            Account = await login;
+            if (!cancel.IsCancellationRequested) DialogResult = true;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            hint.Text = "LANdash konnte nicht geöffnet werden. Bitte WebView2 und Internetverbindung prüfen.";
+            if (cancel.IsCancellationRequested) return;
+            Error.Text = ex switch
+            {
+                ArgumentException => "Bitte Benutzername oder E-Mail und Passwort eingeben.",
+                HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => "Benutzername oder Passwort stimmt nicht.",
+                HttpRequestException { StatusCode: HttpStatusCode.Forbidden } => "Anmeldung abgelehnt. Bitte die Kontofreigabe in LANdash prüfen.",
+                HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests } => "Zu viele Versuche. Bitte später erneut anmelden.",
+                _ => "Anmeldung bei LANdash fehlgeschlagen. Bitte erneut versuchen."
+            };
+            Error.Visibility = Visibility.Visible;
+            Username.IsEnabled = Password.IsEnabled = Submit.IsEnabled = true;
+            Submit.Content = "LANlib verbinden";
+            if (string.IsNullOrWhiteSpace(Username.Text)) Username.Focus();
+            else Password.Focus();
         }
-    }
-
-    async Task Fetch()
-    {
-        if (pending || !Dashboard(browser.CoreWebView2.Source)) return;
-        pending = true;
-        authorize.IsEnabled = false;
-        hint.Text = "LANdash-Anmeldung wird bestätigt …";
-        try
-        {
-            await browser.CoreWebView2.ExecuteScriptAsync(Request);
-        }
-        catch (Exception)
-        {
-            if (pending && IsVisible) Retry("Keine Antwort von LANdash. Bitte erneut versuchen.");
-        }
-    }
-
-    const string LoginHint = "„LANlib verbinden“ ersetzt die bisherige LANlib-Anmeldung. Dein vollständiger Name erscheint im Client und in der lokalen Serverübersicht.";
-
-    void Retry(string reason)
-    {
-        pending = false;
-        authorize.IsEnabled = true;
-        hint.Text = reason + " " + LoginHint;
     }
 }

@@ -17,6 +17,36 @@ sealed class DashboardApi(HttpClient http)
     record Reply(PlayerProfile? Profile, string? ProfileToken);
     record Grant(string Ticket);
     record ApiError(string? Error);
+    record Session(string? Csrf, bool SignedIn = false);
+
+    // This short-lived cookie session is only for the player login. LANlib servers get a ticket, never credentials.
+    public async Task<Account> SignIn(string username, string password, CancellationToken cancel)
+    {
+        const string api = "https://landash.dg-media.com/?api";
+        const string player = api + "&player";
+        if (string.IsNullOrWhiteSpace(username) || username.Trim().Length > 190 || password.Length == 0)
+            throw new ArgumentException("Bitte Benutzername oder E-Mail und Passwort eingeben.");
+        var start = await http.GetFromJsonAsync<Session>(player, cancel);
+        async Task<T> Submit<T>(string url, string? csrf, object body) where T : class
+        {
+            if (string.IsNullOrWhiteSpace(csrf) || csrf.Length > 256 || csrf.Any(char.IsControl)) throw Invalid();
+            using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(body) };
+            request.Headers.Add("X-CSRF", csrf);
+            await request.Content.LoadIntoBufferAsync(cancel);
+            using var response = await http.SendAsync(request, cancel);
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadFromJsonAsync<T>(cancel) ?? throw Invalid();
+        }
+
+        var session = await Submit<Session>(player, start?.Csrf,
+            new { action = "login", login = username.Trim(), password });
+        // External LANdash logins rotate the cookie and return only signedIn. The LAN returns the new state directly.
+        if (session.SignedIn && session.Csrf == null)
+            session = await http.GetFromJsonAsync<Session>(api, cancel) ?? throw Invalid();
+        var result = await Submit<Reply>(api + "&lc=1", session.Csrf,
+            new { action = "lcLanlibSignIn", client = "lanlib", shareName = true });
+        return ReadAccount(result);
+    }
 
     async Task<T> Post<T>(object body, string? token, CancellationToken cancel, string? profileEndpoint = null)
     {

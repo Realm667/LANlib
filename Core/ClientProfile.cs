@@ -11,8 +11,78 @@ public sealed record ClientProfile(string Suffix, string Games)
     {
         if (!File.Exists(Path.Combine(folder, "LANlib.test"))) return new("", "games");
 
-        // A fresh test library for every release, without deleting saves or touching custom paths.
+        return new($"{TestPrefix(folder)}{version}", Path.Combine("games", version.ToString()));
+    }
+
+    static string TestPrefix(string folder)
+    {
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(folder.ToUpperInvariant()));
-        return new($"-Test-{Convert.ToHexString(hash.AsSpan(0, 8))}-{version}", Path.Combine("games", version.ToString()));
+        return $"-Test-{Convert.ToHexString(hash.AsSpan(0, 8))}-";
+    }
+
+    public static void CleanPreviousTests()
+    {
+        if (Current.Suffix.Length == 0) return;
+        CleanPreviousTests(AppContext.BaseDirectory, Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LANlib"), Updates.Current);
+    }
+
+    internal static void CleanPreviousTests(string folder, string data, Version current)
+    {
+        var marker = new FileInfo(Path.Combine(folder, "LANlib.test"));
+        var profiles = new DirectoryInfo(data);
+        if (!marker.Exists || marker.Length > 64 || marker.Attributes.HasFlag(FileAttributes.ReparsePoint) ||
+            !profiles.Exists || !DirectPath(profiles) || !DirectPath(marker.Directory!) ||
+            File.ReadAllText(marker.FullName).Trim() != "cleanup-previous-versions") return;
+
+        // Only a matching profile identifies an old test library. Never read a configured install path.
+        var prefix = "Client" + TestPrefix(folder);
+        foreach (var profile in profiles.GetDirectories(prefix + "*"))
+        {
+            if (!profile.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+            var name = profile.Name[prefix.Length..];
+            if (!Version.TryParse(name, out var old) || old.Build < 0 || old.Revision >= 0 ||
+                old.ToString() != name || old >= current) continue;
+
+            var games = new DirectoryInfo(Path.Combine(folder, "games", name));
+            if (!DirectPath(profile) || (games.Parent!.Exists && !DirectPath(games.Parent))) continue;
+            if (Mutex.TryOpenExisting(@"Local\LANlib.Desktop" + profile.Name["Client".Length..], out var active))
+            {
+                active.Dispose();
+                continue;
+            }
+            // Keep the profile until its games are gone so locked files are retried on next start.
+            if (games.Exists)
+            {
+                if (!DirectPath(games) || InUse(games.FullName)) continue;
+                games.Delete(recursive: true);
+            }
+            profile.Delete(recursive: true);
+        }
+    }
+
+    static bool DirectPath(DirectoryInfo directory)
+    {
+        for (DirectoryInfo? part = directory; part != null; part = part.Parent)
+            if (part.Attributes.HasFlag(FileAttributes.ReparsePoint)) return false;
+        return true;
+    }
+
+    static bool InUse(string directory)
+    {
+        bool busy = false;
+        foreach (var process in System.Diagnostics.Process.GetProcesses())
+        {
+            using (process)
+            {
+                try
+                {
+                    if (!busy && process.MainModule?.FileName.StartsWith(directory + Path.DirectorySeparatorChar,
+                        StringComparison.OrdinalIgnoreCase) == true) busy = true;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+            }
+        }
+        return busy;
     }
 }

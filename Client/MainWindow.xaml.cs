@@ -218,6 +218,7 @@ public partial class MainWindow : Window
 
     async void Connect(object sender, RoutedEventArgs e)
     {
+        if (!Config.IsEnabled || job != null) return;
         if (clientUpdates.Status.Busy || updateRequired)
         {
             Feedback.Text = "Bitte zuerst die Updateprüfung abschließen.";
@@ -236,7 +237,15 @@ public partial class MainWindow : Window
                 LanMode.IsChecked == true ? ConnectionMode.Lan : ConnectionMode.Automatic;
             var addresses = ServerAddresses.Parse(Address.Text, ExternalAddress.Text, ExternalPort.Text, mode);
             var server = await ChooseEndpoint(addresses);
-            if (server.Fingerprint != prefs.Server?.Fingerprint)
+            bool externalRoute = server.Address == addresses.Internet;
+            bool login = sender == AccountLogin || externalRoute && (profile == null || legacyProfile);
+            // A logout clears the active session but does not revoke trust in the saved certificate.
+            string? knownPin = prefs.Server?.Fingerprint;
+            if (knownPin == null && prefs.Addresses != null && File.Exists(SettingsPath))
+                knownPin = Package.Read<Preferences>(SettingsPath).Server?.Fingerprint;
+            bool newServer = knownPin == null;
+            // The login button accepts the displayed first pin. A changed pin still needs explicit confirmation.
+            if (server.Fingerprint != knownPin && !(login && newServer))
             {
                 string message = server.Address + "\n\nSHA-256\n" + server.Fingerprint[..32] + "\n" +
                     server.Fingerprint[32..] + "\n\nStimmt der Fingerabdruck mit Fingerprint.txt auf dem Server überein?";
@@ -247,10 +256,15 @@ public partial class MainWindow : Window
                     return;
                 }
             }
-            if (server.Address == addresses.Internet)
+            if (login && SignIn(default, server, newServer) == null)
+            {
+                Feedback.Text = "";
+                return;
+            }
+            if (externalRoute)
             {
                 var external = await ConnectExternal(server);
-                if (external == null) return;
+                if (external == null) { Feedback.Text = ""; return; }
                 server = external;
             }
             if (server.Fingerprint != prefs.Server?.Fingerprint || server.InternetToken != prefs.Server?.InternetToken)

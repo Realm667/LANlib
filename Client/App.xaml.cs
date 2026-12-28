@@ -58,6 +58,12 @@ public partial class App : Application
         try { if (System.IO.File.Exists(path)) server = LANlib.MainWindow.LoadSettings(path).Server; }
         catch (Exception) { } // MainWindow reports damaged settings.
         if (!StartupUpdate.Allow(Updates.Client, e.Args, server)) { Shutdown(); return; }
+        try { ClientProfile.CleanPreviousTests(); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show("Alte Testdaten konnten nicht vollständig entfernt werden. LANlib versucht es beim nächsten Start erneut.\n" +
+                ex.Message, "LANlib · Testprofil");
+        }
         base.OnStartup(e);
         var window = new MainWindow();
         MainWindow = window;
