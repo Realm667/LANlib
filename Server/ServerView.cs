@@ -8,6 +8,7 @@ sealed class ServerView : WebView2
     internal event Action<string>? Failed;
     internal event Action<string, string>? FileAction;
     internal event Action? RepairLancade;
+    internal event Action? ConfigureFirewall;
     internal bool Editing { get; private set; }
 
     // Older services report their version only in the authenticated dashboard.
@@ -78,6 +79,7 @@ sealed class ServerView : WebView2
             if (e.Source != origin.AbsoluteUri) return;
             var text = e.TryGetWebMessageAsString();
             if (text is "editing" or "idle") Editing = text == "editing";
+            else if (windowKey == null && text == "internet-firewall") ConfigureFirewall?.Invoke();
             else if (windowKey == null && text == "repair-lancade") RepairLancade?.Invoke();
             else if (windowKey != null && text.Split(':') is [var action, var hash]) FileAction?.Invoke(action, hash);
         };

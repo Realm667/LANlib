@@ -64,9 +64,17 @@ public sealed partial class PeerSession
                         .OrderBy(_ => Random.Shared.Next()).Take(3);
                     foreach (var peer in choices)
                     {
-                        if (!IPAddress.TryParse(peer.Address, out var address) || !Lan.Local(address)) continue;
                         try
                         {
+                            if (IsExternal)
+                            {
+                                if (internet == null || !CanShare(peer.Id)) continue;
+                                await internet.Read(peer.Id, release.Hash, index, bytes, ct);
+                                await down.Wait(bytes.Length, ct);
+                                if (CanShare(peer.Id) && release.Matches(index, bytes)) { fromPeer = true; break; }
+                                throw new IOException("Ungültiger oder abgelaufener Peer-Block.");
+                            }
+                            if (!IPAddress.TryParse(peer.Address, out var address) || !Lan.Local(address)) continue;
                             var source = clients.GetOrAdd(peer.Id, _ =>
                                 new Connection($"https://{address}:{peer.Port}", peer.Pin).Open());
                             using var request = new HttpRequestMessage(HttpMethod.Get, $"piece/{release.Hash}/{index}");

@@ -23,14 +23,14 @@ public record Presence(Guid Id, string Name, int Port, string Pin, Stock[] Offer
     string[]? Installed = null, string[]? Ready = null, string? RealName = null, string? Computer = null,
     string? PlayerColor = null, PlayerAvatar? Avatar = null,
     string? ClientVersion = null, string? UpdateVersion = null, string[]? Outdated = null,
-    string? ActiveHash = null, long CompletedBytes = 0);
+    string? ActiveHash = null, long CompletedBytes = 0, bool Rtc = false);
 public record Source(Guid Id, string Address, int Port, string Pin, Stock[] Offers);
 public record DirectoryReply(bool Enabled, Source[] Peers, string Key,
     Guid? AvatarId = null, string? CatalogRevision = null);
 public record ClientInfo(Guid Id, string Name, string Address, string[] Games, string? Activity,
     long Down, long Up, string Status, string[]? Installed = null, string[]? Ready = null, string[]? Complete = null,
     string? ClientVersion = null, string? UpdateVersion = null, string[]? Outdated = null,
-    string? ActiveHash = null, long CompletedBytes = 0)
+    string? ActiveHash = null, long CompletedBytes = 0, bool External = false)
 {
     // Only the local server window needs these fields. The public status endpoint omits them.
     [System.Text.Json.Serialization.JsonIgnore] public string? RealName { get; init; }

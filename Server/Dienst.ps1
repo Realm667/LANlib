@@ -1,15 +1,40 @@
 #Requires -RunAsAdministrator
-param([string]$Paketordner, [switch]$Entfernen)
+param([string]$Paketordner, [switch]$Entfernen, [ValidateSet('An','Aus')][string]$InternetFirewall)
 $ErrorActionPreference = 'Stop'
 $service = 'LANlib'
 $rule = 'LANlib-Server-8743'
+$internetRule = 'LANlib-Internet-8745'
+if ($InternetFirewall) {
+    if ($Entfernen -or $Paketordner) { throw 'Firewall separat konfigurieren.' }
+    if ($InternetFirewall -eq 'Aus') {
+        Get-NetFirewallRule -Name $internetRule -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+        return
+    }
+    $worker = if (Get-Service $service -ErrorAction SilentlyContinue) {
+        Join-Path $env:ProgramData 'LANlib\Server\Updates\Runtime\LANlib.Server.exe'
+    } else {
+        Join-Path $PSScriptRoot 'LANlib.Server.exe'
+    }
+    if (!(Test-Path -LiteralPath $worker -PathType Leaf)) { throw "LANlib-Programm fehlt: $worker" }
+    $existing = Get-NetFirewallRule -Name $internetRule -ErrorAction SilentlyContinue
+    if ($existing) {
+        $app = $existing | Get-NetFirewallApplicationFilter
+        $ports = $existing | Get-NetFirewallPortFilter
+        if ($app.Program -eq $worker -and $ports.Protocol -eq 'TCP' -and ($ports.LocalPort -join ',') -eq '8745' -and
+            $existing.Enabled -eq 'True' -and $existing.Direction -eq 'Inbound' -and
+            $existing.Action -eq 'Allow' -and $existing.Profile -eq 'Private') { return }
+        throw 'Regel weicht ab. Bitte LANlib-Internet-8745 in der Windows-Firewall kontrollieren.'
+    }
+    New-NetFirewallRule -Name $internetRule -DisplayName 'LANlib Internet (HTTPS)' -Program $worker -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8745 -Profile Private
+    return
+}
 if ($Entfernen) {
     if (Get-Service $service -ErrorAction SilentlyContinue) {
         Stop-Service $service
         & sc.exe delete $service
         if ($LASTEXITCODE) { throw 'Dienst konnte nicht entfernt werden.' }
     }
-    Get-NetFirewallRule -Name $rule,"$rule-Discovery" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    Get-NetFirewallRule -Name $rule,"$rule-Discovery",$internetRule -ErrorAction SilentlyContinue | Remove-NetFirewallRule
     return
 }
 if (Get-Service $service -ErrorAction SilentlyContinue) { throw 'Dienst bereits vorhanden.' }

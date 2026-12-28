@@ -48,7 +48,7 @@ public partial class MainWindow
 
     async Task<bool> Reconnect(Connection previous)
     {
-        if (job != null || Config.IsVisible || updateRequired) return false;
+        if (previous.InternetToken != null || job != null || Config.IsVisible || updateRequired) return false;
         var found = await FindServers();
         var candidate = found.FirstOrDefault(item => item.Server.Fingerprint == previous.Fingerprint)?.Server;
         if (candidate == null || candidate == previous) return false;

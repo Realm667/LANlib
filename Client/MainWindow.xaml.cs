@@ -77,7 +77,7 @@ public partial class MainWindow : Window
         var fallback = new Preferences(Library.DefaultFolder, null);
         try
         {
-            prefs = File.Exists(SettingsPath) ? Package.Read<Preferences>(SettingsPath) : fallback;
+            prefs = File.Exists(SettingsPath) ? LoadSettings(SettingsPath) : fallback;
             library = new Library(prefs.Location);
             if (prefs.Server != null) cache = ReadCache(prefs.Server);
             catalog = cache?.Games ?? [];
@@ -171,6 +171,8 @@ public partial class MainWindow : Window
         if (job != null || !Config.IsEnabled || updateRequired) return;
         if (Overlay.IsVisible) CloseOverlay(this, e);
         Address.Text = prefs.Server?.Address ?? "";
+        PairCode.Clear();
+        InternetMode.IsChecked = prefs.Server?.InternetToken != null;
         Location.Text = library.Location;
         var options = prefs.Network ?? new();
         UsePeers.IsChecked = options.Enabled;
@@ -211,7 +213,10 @@ public partial class MainWindow : Window
                 throw new ArgumentException("Limits zwischen 0 und 10000 MB/s eingeben.");
             var options = new Sharing(UsePeers.IsChecked == true, OnlyServer.IsChecked == true, download, upload,
                 Reduce.IsChecked == true, BackgroundShare.IsChecked == true);
-            var server = await Connection.Discover(Address.Text);
+            var uri = Connection.Endpoint(Address.Text);
+            if (InternetMode.IsChecked == true) uri = new UriBuilder(uri) { Port = 8745 }.Uri;
+            else if (uri.Port == 8745) throw new IOException("Für Port 8745 bitte Internetzugriff auswählen.");
+            var server = await Connection.Discover(uri.AbsoluteUri);
             if (server.Fingerprint != prefs.Server?.Fingerprint)
             {
                 string message = server.Address + "\n\nSHA-256\n" + server.Fingerprint[..32] + "\n" +
@@ -222,6 +227,15 @@ public partial class MainWindow : Window
                     Feedback.Text = "Verbindung abgebrochen.";
                     return;
                 }
+            }
+            if (InternetMode.IsChecked == true)
+            {
+                var external = await ConnectExternal(server);
+                if (external == null) return;
+                server = external;
+            }
+            if (server.Fingerprint != prefs.Server?.Fingerprint || server.InternetToken != prefs.Server?.InternetToken)
+            {
                 if (!StartupUpdate.Allow(Updates.Client, [], server))
                 {
                     Application.Current.Shutdown();
@@ -289,7 +303,8 @@ public partial class MainWindow : Window
             return;
         }
         Network.Content = prefs.Server == null ? "Server verbinden" :
-            (online ? "●  " : "Offline  ·  ") + new Uri(prefs.Server.Address).Host;
+            (online ? prefs.Server.InternetToken == null ? "●  " : "● Internet  ·  " : "Offline  ·  ") + new Uri(prefs.Server.Address).Host;
+        Network.ToolTip = prefs.Server?.Address;
         Network.Foreground = (Brush)FindResource(online ? "Green" : "Muted");
         int gameCount = installed.Keys.Count(id => !id.StartsWith("runtime-", StringComparison.Ordinal));
         Storage.Text = Path.GetPathRoot(library.Root) + "   ·   " + gameCount + (gameCount == 1 ? " Spiel" : " Spiele");

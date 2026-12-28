@@ -8,4 +8,8 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App"/>
   </ItemGroup>
   <ItemGroup><Compile Include="../Client/DashboardApi.cs" Link="DashboardApi.cs"/></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Client/InternetPeers.cs" Link="InternetPeers.cs"/>
+    <EmbeddedResource Include="../Client/InternetPeers.html" LogicalName="InternetPeers.html"/>
+  </ItemGroup>
 </Project>

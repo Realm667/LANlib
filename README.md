@@ -1,6 +1,6 @@
 # LANlib für Windows 11 x64
 
-LANlib verteilt eigene Spielepakete im lokalen Netzwerk. Der Server verwaltet die Bibliothek. Der Client lädt, installiert und repariert Spiele. Weitere PCs können Downloads per P2P unterstützen.
+LANlib verteilt eigene Spielepakete im lokalen Netzwerk und optional über das Internet. Der Server verwaltet die Bibliothek. Der Client lädt, installiert und repariert Spiele. Weitere PCs können Downloads per P2P unterstützen.
 
 [Windows-Downloads](https://github.com/Realm667/LANlib/releases/latest) · [Server](https://github.com/Realm667/LANlib/releases/latest/download/LANlib.Server.exe) · [Client](https://github.com/Realm667/LANlib/releases/latest/download/LANlib.exe)
 
@@ -93,6 +93,23 @@ Für eine einmalige Einrichtung über die Kommandozeile aktiviert der folgende A
 Ab LANlib 0.4.3 und LANcade 1.28.1 übernimmt der LANlib-Server die Versionsprüfung für LANcade. Beim Start über die Spielkarte startet LANcade keinen eigenen GitHub-Updater. Bei einem neuen Paket wählst du **Herunterladen** und danach **Installieren**. Die Downloads kommen aus dem LAN, das Archiv bleibt auf dem PC. Vor dem nächsten Spielstart muss ein bekanntes Paketupdate installiert sein. Beim direkten Start von **LANcade.exe** bleibt die eigenständige Updateprüfung aktiv.
 
 Bei einem Windows-Dienst benötigt **LocalService** Änderungsrechte im Unterordner **lancade-github**. Das Dienstskript richtet sie bei der Installation ein. Meldet der Import fehlende Rechte, öffne das Serverprogramm direkt auf dem Dienst-PC, melde dich an und klicke neben dem LANcade-Import auf **Ordnerzugriff reparieren**. Bestätige die Windows-Administratorabfrage. LANlib liest den Paketordner aus der Dienstregistrierung, ergänzt die Berechtigungen nur im LANcade-Importordner und fordert bei aktiviertem Import eine neue Prüfung an. Der Dienst läuft dabei weiter. Im externen Browser ist diese lokale Reparatur nicht verfügbar.
+
+## Internetzugriff ab 0.4.22
+
+Die Standardeinstellung ist **Aus**. LANlib verwendet für externe Clients einen getrennten HTTPS-Zugang. Die Verwaltung, Serversuche und lokalen Peer-Ports bleiben im LAN. Ein freigeschalteter PC kann **alle angebotenen Pakete** herunterladen. Stelle nur Inhalte bereit, die du mit allen freigeschalteten Personen teilen darfst.
+
+1. Installiere Server und Client ab 0.4.22. Prüfe bei einem Windows-Dienst auch die laufende Dienstversion. Bereite den Client vorab lokal oder über den GitHub-Download vor.
+2. Öffne am Server **Internet → Externen Zugriff einschalten**. Vergleiche den dort angezeigten SHA-256-Fingerabdruck mit dem des Clients über einen zweiten vertrauenswürdigen Weg.
+3. Beim Einschalten im lokalen Dienstfenster bietet LANlib die Einrichtung der Windows-Firewall an. Bestätige den Dialog und die Windows-Administratorabfrage. Das Programm enthält die passende Dienst.ps1 und ruft nur die Firewall-Funktion auf. Bei aktivem Zugang lässt sich der Vorgang unter **Internet → Windows-Firewall einrichten** wiederholen. Alternativ kannst du im Ordner der aktuellen **Dienst.ps1** als Administrator **.\Dienst.ps1 -InternetFirewall An** ausführen. Die Regel erlaubt eingehend nur TCP 8745 für die Server-EXE des Dienstes bzw. ohne Dienst für die EXE neben dem Skript. **.\Dienst.ps1 -InternetFirewall Aus** entfernt die Regel. Updates und der Zugriff über den Browser ändern keine Firewall-Regeln. Beim Ausschalten stoppt der externe HTTPS-Zugang, die Regel bleibt erhalten.
+4. Am Serverstandort mit öffentlicher IPv4 in der FRITZ!Box unter **Internet → Freigaben → Portfreigaben** für den Server-PC eine IPv4-Freigabe anlegen. Extern und intern **TCP 8745** wählen. Keine Weiterleitung für 8743, 8744 oder UDP einrichten. Keinen Reverse Proxy vor den LAN-Port setzen.
+5. Von einem anderen Internetanschluss im Client unter **Einstellungen** den MyFRITZ!-Hostnamen ohne Verwaltungsport eintragen und **Über das Internet verbinden** aktivieren. Den einmaligen sechsstelligen LANdash-Code für LANlib eingeben und erst nach dem Fingerabdruckvergleich bestätigen. Der vertrauenswürdige Spieleserver löst den Code bei LANdash ein. Der Client prüft das Profil zusätzlich bei LANdash. Das ersetzt die bisherige LANlib-Kopplung. LANcade bleibt verbunden.
+6. Im Server unter **Internet** Nickname und achtstellige Kennung mit dem Spieler abgleichen und **Freigeben** wählen. Im Client ohne neuen Code erneut verbinden. Offene Anfragen verfallen nach 24 Stunden. Eine neue Kopplung benötigt eine eigene Freigabe.
+
+Die Zugangsdaten liegen auf dem Client mit Windows-Benutzerschutz. Der Server speichert die Freigabe mit Profilkennung, Nickname und einem Hash des zufälligen Zugriffsschlüssels. Freigaben bleiben beim Abschalten gespeichert. **Entziehen** widerruft den Zugang auf dem Server. Dies ist auch bei Geräteverlust, Offline-Abmeldung oder nach dem Trennen des Profils auf der LANdash-Website nötig. Der Server übernimmt Änderungen der LANdash-Kopplung nicht automatisch.
+
+**Externen Zugriff ausschalten** stoppt den HTTPS-Zugang samt laufenden Serverdownloads. Externe LANlib-Clients stellen die Direktübertragung nach Verlust der Serverfreigabe innerhalb weniger Sekunden ein. Bereits übertragene Daten bleiben auf den PCs. Der LAN-Betrieb läuft weiter.
+
+Bei aktivem P2P auf Server und Clients nutzt LANlib zwischen externen PCs WebRTC-Datenkanäle über WebView2 mit [Cloudflare STUN](https://developers.cloudflare.com/realtime/turn/). Der STUN-Dienst und die beteiligten PCs können die öffentliche IP-Adresse sehen. Das Verzeichnis der LAN-Peers bleibt getrennt. LANlib prüft jeden Block anhand des Katalogs und lädt bei Ausfall der Direktverbindung vom Server über HTTPS. Es gibt keinen TURN-Relay. Für reinen Serverbezug im Client **Downloads ausschließlich vom Server** wählen.
 
 ## Spiele über P2P verteilen
 

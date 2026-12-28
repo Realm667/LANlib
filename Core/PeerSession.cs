@@ -57,12 +57,14 @@ public sealed partial class PeerSession : IAsyncDisposable
     public volatile string[] InstalledHashes = [];
     public volatile string[] ReadyHashes = [];
     public bool Enabled => options.Enabled && directory?.Enabled == true && BackgroundAllowed &&
-        Environment.TickCount64 - Interlocked.Read(ref lastContact) < 15000;
+        (!IsExternal || internet != null) &&
+        Environment.TickCount64 - Interlocked.Read(ref lastContact) < (IsExternal ? 7000 : 15000);
 
     sealed record SharedFile(Release Release, string Path, Stock Availability);
-    public PeerSession(Connection server, Library library, Sharing options, UpdateCheck? updates = null)
+    public PeerSession(Connection server, Library library, Sharing options, UpdateCheck? updates = null, IInternetPeers? rtc = null)
     {
         this.server = server;
+        internet = IsExternal && options.Enabled && !options.ServerOnly ? rtc : null;
         this.library = library;
         this.options = options;
         this.updates = updates;
@@ -74,7 +76,8 @@ public sealed partial class PeerSession : IAsyncDisposable
     public async Task Start(Release[] games, bool test = false)
     {
         catalog = games;
-        if (options.Enabled)
+        internet?.Start(server, ReadForPeer, ThrottleUpload);
+        if (options.Enabled && !IsExternal)
         {
             try
             {
@@ -144,7 +147,8 @@ public sealed partial class PeerSession : IAsyncDisposable
                 DownloadRate, UploadRate, FromPeers,
                 UploadError != "" ? UploadError : Message, InstalledHashes, ReadyHashes,
                 identity?.RealName, identity == null ? null : Environment.MachineName, identity?.Color, avatar,
-                Updates.Current.ToString(), updates?.RequiredVersion, OutdatedHashes, activeHash, Interlocked.Read(ref completedBytes));
+                Updates.Current.ToString(), updates?.RequiredVersion, OutdatedHashes, activeHash, Interlocked.Read(ref completedBytes),
+                internet != null && BackgroundAllowed);
             using var response = await tracker.PostAsJsonAsync("presence", presence, stop.Token);
             response.EnsureSuccessStatusCode();
             directory = await response.Content.ReadFromJsonAsync<DirectoryReply>(stop.Token);
@@ -154,7 +158,11 @@ public sealed partial class PeerSession : IAsyncDisposable
         {
             directory = null;
         }
-        finally { update.Release(); }
+        finally
+        {
+            update.Release();
+            internet?.Allow(Enabled && directory is {} current ? current.Peers.Select(p => p.Id).ToArray() : []);
+        }
     }
 
     async Task Serve(HttpContext context, string hash, int block)
@@ -197,7 +205,9 @@ public sealed partial class PeerSession : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         stop.Cancel();
+        internet?.Allow([]);
         if (loop != null) await loop;
+        if (internet != null) await internet.DisposeAsync();
         if (host != null)
         {
             using var timeout = new CancellationTokenSource(2000);

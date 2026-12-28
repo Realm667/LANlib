@@ -15,6 +15,7 @@
 !/*/*.csproj
 !/*/*.xaml
 !/Client/app.manifest
+!/Client/InternetPeers.html
 !/Client/Client.ico
 !/Client/Assets/
 !/Client/Assets/*.ttf

@@ -12,6 +12,7 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50"/>
     <Resource Include="Assets/*.ttf;Assets/*.png"/>
     <Resource Include="Client.ico"/>
+    <EmbeddedResource Include="InternetPeers.html" LogicalName="InternetPeers.html"/>
     <Compile Include="../Shared/TileArtwork.cs" Link="TileArtwork.cs"/>
     <Compile Include="../Shared/StartupUpdate.cs" Link="StartupUpdate.cs"/>
     <Compile Include="../Shared/WindowPlacement.cs" Link="WindowPlacement.cs"/>

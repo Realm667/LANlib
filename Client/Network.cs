@@ -31,7 +31,10 @@ public partial class MainWindow
             }
             if (peers == null)
             {
-                var node = new PeerSession(prefs.Server, library, prefs.Network ?? new(), clientUpdates);
+                var options = prefs.Network ?? new();
+                var rtc = prefs.Server.InternetToken != null && options.Enabled && !options.ServerOnly
+                    ? new InternetPeers((Grid)Content, data) : null;
+                var node = new PeerSession(prefs.Server, library, options, clientUpdates, rtc);
                 SetPlayer(node);
                 var games = catalog;
                 await Task.Run(() => node.Start(games));
@@ -63,7 +66,7 @@ public partial class MainWindow
             peers.Playing = installed.Values.Any(library.Running);
             peers.BackgroundAllowed = options.Background || WindowState != WindowState.Minimized;
             PeerStats.Text = peers.UploadError != "" ? peers.UploadError :
-                (peers.Enabled ? $"P2P · {peers.PeerCount} Quellen" : "Serverbetrieb") +
+                (peers.Enabled ? $"{(prefs.Server?.InternetToken == null ? "P2P" : "WebRTC")} · {peers.PeerCount} Quellen" : "Serverbetrieb") +
                 $"\n↑ {Size(peers.UploadRate)}/s\n{peers.Message}";
             if (job != null)
             {

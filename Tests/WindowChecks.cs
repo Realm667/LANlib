@@ -169,6 +169,12 @@ static class WindowChecks
     public static async Task Run(string root)
     {
         CheckSessions(root);
+        var firewall = InternetFirewall.PowerShell();
+        var action = firewall.ArgumentList.Last();
+        if (firewall.UseShellExecute || !firewall.ArgumentList.Contains("-NoProfile") ||
+            !action.EndsWith("} -InternetFirewall An | Out-Null") || !action.Contains("-LocalPort 8745 -Profile Private"))
+            throw new Exception("Unerwarteter Firewall-Aufruf");
+        Console.WriteLine("OK  Fester Firewall-Aufruf aus eingebetteter Dienst.ps1");
         using (var response = new HttpResponseMessage())
         {
             if (ServiceStatus.ReadVersion(response) != null) throw new Exception("Fehlende Version übernommen");
@@ -244,7 +250,7 @@ static class WindowChecks
                 (await local.PostAsJsonAsync("server-update", new {})).StatusCode != System.Net.HttpStatusCode.Forbidden ||
                 updates.Status.Busy) throw new Exception("Unberechtigte Serveraktualisierung");
             Console.WriteLine("OK  Updateprüfung erfordert Admin-Zugriff und Aktionsheader");
-            foreach (var endpointName in new[] { "events", "backups" })
+            foreach (var endpointName in new[] { "events", "backups", "internet" })
                 if ((await guest.GetAsync(endpointName)).StatusCode != System.Net.HttpStatusCode.Unauthorized)
                     throw new Exception("Unberechtigter Zugriff auf " + endpointName);
             foreach (var endpointName in new[] { "backup", "wizard" })
@@ -290,6 +296,13 @@ static class WindowChecks
                             "document.querySelector('#clients .current')?.textContent==='Aktuell' && $('clients').textContent.includes('Client-Version unbekannt')",
                             "Clientversion, Update und Altclient in der PC-Tabelle");
                         (await local.PostAsJsonAsync("presence", pc with { Outdated = [hash], Down = 9000000 })).EnsureSuccessStatusCode();
+                        await Js("selectPanel('internet')");
+                        await Until("$('internetState').textContent==='Ausgeschaltet' && !$('internetSwitch').disabled && $('externalPin').textContent.length===64",
+                            "Internetbereich mit Schalter und Fingerabdruck");
+                        await Js("document.querySelector('[data-panel=internet]').click(); window.savedConfirm=window.confirm; window.confirm=()=>true; $('internetSwitch').click()");
+                        await Until("$('internetState').textContent.startsWith('Aktiv · TCP ') && !$('internetSwitch').disabled && $('internetFirewall').hidden", "Internet über Verwaltung einschalten");
+                        await Js("window.confirm=window.savedConfirm; delete window.savedConfirm; $('internetSwitch').click()");
+                        await Until("$('internetState').textContent==='Ausgeschaltet' && !$('internetSwitch').disabled", "Internet über Verwaltung ausschalten");
                         await Js("selectPanel('matrix')");
                         await Until("$('availability').textContent.includes('Update nötig')", "Matrix zeigt veraltete Installation");
                         (await local.PostAsJsonAsync("presence", pc with { ActiveHash = hash, Active = "Testspiel", CompletedBytes = 10, Down = 1024 })).EnsureSuccessStatusCode();
@@ -398,6 +411,10 @@ static class WindowChecks
                         await Js("refresh()");
                         await Until("$('lancadeInfo').textContent.includes('Änderungszugriff') && $('repairLancade').hidden",
                             "Zugriffsfehler sichtbar, keine Dienstreparatur im eigenständigen Betrieb");
+                        bool firewallRequested = false;
+                        remote.ConfigureFirewall += () => firewallRequested = true;
+                        await Js("message('internet-firewall')");
+                        await Wait(() => Task.FromResult(firewallRequested), "Firewall-Anforderung ohne Skriptpfad oder Parameter");
                         bool requested = false;
                         remote.RepairLancade += () => requested = true;
                         await Js("data.service=true;renderLancade();if(!$('repairLancade').hidden)$('repairLancade').click()");

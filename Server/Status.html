@@ -98,7 +98,12 @@ th{font-size:14px}
 #graph{background:#0d0e22;width:100%;height:140px;border-block:1px solid var(--line)}
 #history p,#backupFiles{padding:10px 16px}#backupFiles a{color:var(--mint);display:block;padding:12px 0;border-bottom:1px solid var(--line)}
 #wizardStatus{overflow-wrap:anywhere;color:#ffda80}#wizard select{min-width:0}#wizard .fields>*{min-width:0}
-#matrix,#transfers,#journal,#history{flex:1}
+#matrix,#transfers,#journal,#history,#internet{flex:1}
+.internetHelp{padding:0 16px 12px;color:var(--muted);max-width:980px}
+.internetHelp p{margin:8px 0}.internetHelp code{overflow-wrap:anywhere;color:var(--mint);user-select:all}
+#externalAccounts button{font-size:14px;padding:7px;margin:2px}
+#internet{overflow:auto}
+#internetLabel{pointer-events:none;color:var(--mint);font-size:13px}
 </style></head>
 <body><main>
 <header>
@@ -115,8 +120,23 @@ th{font-size:14px}
  <button data-panel="transfers">Live-Transfers</button>
  <button data-panel="journal">Ereignisse</button>
  <button data-panel="history">Sicherungen</button>
+ <button data-panel="internet">Internet <span id="internetLabel">· Aus</span></button>
  <button class="push primary" id="newPackage">+ Paket erstellen</button>
 </nav>
+<section id="internet" class="panel" hidden>
+ <div class="row"><h2>Internetzugriff</h2><small id="internetState"></small>
+  <button id="internetFirewall" hidden>Windows-Firewall einrichten</button>
+  <button class="push" id="internetSwitch" disabled>Zugriff einschalten</button></div>
+ <div class="internetHelp">
+  <p>Nur einzeln freigeschaltete LANdash-Profile dürfen den Katalog und alle Pakete abrufen. Der Schalter gilt für alle externen Clients. Die Verwaltung bleibt im LAN.</p>
+  <p>Am Router ausschließlich <b>TCP 8745</b> an diesen Server weiterleiten. Den externen Hostnamen und diesen Fingerabdruck über einen vertrauenswürdigen Weg weitergeben.</p>
+  <code id="externalPin"></code>
+  <p>Internet-P2P verwendet WebRTC zwischen freigeschalteten externen PCs. Die PCs können dabei die öffentliche IP-Adresse des Gegenübers sehen. Ohne Direktverbindung liefert der Server die Daten.</p>
+ </div>
+ <div class="row"><h2>LANdash-Konten</h2><small>Anfragen erst nach persönlichem Abgleich freigeben.</small></div>
+ <div class="scroll"><table><thead><tr><th>Profil</th><th>Angefragt am</th><th>Status</th><th>Aktionen</th></tr></thead>
+  <tbody id="externalAccounts"></tbody></table><div class="empty" id="noAccounts">Keine externen Anfragen</div></div>
+</section>
 <section id="matrix" class="panel" hidden>
  <div class="row"><h2>Verfügbarkeit</h2><small>Aktuelle Paketversion pro PC</small>
  <input type="search" class="push" id="matrixFilter" placeholder="Spiele suchen" aria-label="Spiele in der Matrix suchen"></div>
@@ -156,7 +176,7 @@ th{font-size:14px}
  <footer><button type="button" id="cancelPackage">Schließen</button><button type="submit" class="push primary" id="createButton">Paket erstellen</button></footer>
 </form></dialog>
 <section class="bar">
- <label><input id="enabled" type="checkbox">P2P im LAN</label>
+ <label><input id="enabled" type="checkbox">P2P aktivieren</label>
  <div class="row"><label>Serverlimit (MB/s) <input id="limit" type="number" min="0" max="10000" required></label>
  <button id="save">Übernehmen</button></div>
  <div class="row push">
@@ -316,7 +336,7 @@ function clients(){
    ctx.putImageData(img,0,0);who.append(canvas)
   }
   if(p?.realName)text.append(node('small',p.realName));
-  text.append(node('small',[p?.computer,c.address].filter(Boolean).join(' · ')));
+  text.append(node('small',[c.external?'Internet':p?.computer,c.address].filter(Boolean).join(' · ')));
   who.append(text);
   const identity=tr.insertCell(),version=node('div');
   version.className='clientVersion';
@@ -361,6 +381,7 @@ async function refresh(){
   const fresh=await (await request('/status')).json();
   if(ticket!==serial)return;
   const previous=data;data=fresh;
+  $('internetLabel').textContent=data.external?'· An':'· Aus';
   samples.push(data.network.clients.reduce((n,c)=>n+Math.max(0,c.down),0));if(samples.length>60)samples.shift();
   renderPanel();
   $('version').textContent=(data.service?'Dienst ':'v')+data.version;$('host').textContent='● Online  ·  '+data.host+':'+(location.port||8743);
@@ -548,7 +569,48 @@ form.onsubmit=e=>{
  shots.forEach((s,i)=>body.set('Shot'+i,s.file));commit(false,body)
 };
 let panel='overview',eventRows=[],samples=[];
-const panels=['matrix','transfers','journal','history'];
+const panels=['matrix','transfers','journal','history','internet'];
+let changingInternet=false;
+$('internetFirewall').onclick=()=>message('internet-firewall');
+$('internetSwitch').onclick=async()=>{
+ if(!data||changingInternet)return;
+ const enabled=$('internetSwitch').dataset.next==='on';
+ if(enabled&&!window.confirm('Separaten HTTPS-Zugang auf TCP 8745 starten? Freigeschaltete Profile können alle angebotenen Pakete herunterladen.'))return;
+ changingInternet=true;$('internetSwitch').disabled=true;
+ try{
+  const saved=await send('/internet',{enabled},enabled?'Externer Zugang aktiv':'Externer Zugang ausgeschaltet');
+  if(saved&&enabled&&data.service)message('internet-firewall')
+ }
+ finally{changingInternet=false;renderPanel()}
+};
+async function internetPanel(){
+ const result=await(await request('/internet')).json();
+ if(changingInternet||panel!=='internet')return;
+ $('internetFirewall').hidden=!(result.enabled&&data.service&&window.chrome?.webview);
+ const control=$('internetSwitch');control.disabled=false;
+ control.dataset.next=result.enabled?'off':'on';
+ control.textContent=result.enabled?'Externen Zugriff ausschalten':'Externen Zugriff einschalten';
+ control.className='push '+(result.enabled?'danger':'primary');
+ $('internetState').textContent=result.enabled?'Aktiv · TCP '+result.port:'Ausgeschaltet';
+ $('externalPin').textContent=result.pin;
+ $('noAccounts').hidden=result.devices.length>0;
+ $('externalAccounts').replaceChildren(...result.devices.map(a=>{
+   const tr=node('tr');
+   tr.insertCell().append(node('b',a.name),node('small','Kennung '+a.id.slice(0,8)));
+   tr.insertCell().textContent=new Date(a.created).toLocaleString('de');
+   tr.insertCell().textContent=a.approved?'Freigeschaltet':'Anfrage offen';
+   const actions=tr.insertCell();
+   function decision(approve){
+    const text=approve?'Freigeben':a.approved?'Entziehen':'Ablehnen',b=node('button',text);
+    b.className=approve?'primary':'danger';
+    b.onclick=async()=>{
+     if(!window.confirm(a.name+' ('+a.id.slice(0,8)+') · '+text+'?'))return;
+     b.disabled=true;await send('/internet/decision',{id:a.id,approve},'Zugriff aktualisiert.')
+    };actions.append(b)
+   }
+   if(!a.approved)decision(true);decision(false);return tr
+ }))
+}
 function selectPanel(value){
  panel=value;
  for(const id of panels)$(id).hidden=id!==value;
@@ -608,6 +670,7 @@ $('eventFilter').oninput=showEvents;
 async function renderPanel(){
  if(!data)return;
  try{
+  if(panel==='internet')await internetPanel();
   if(panel==='matrix')matrix();
   if(panel==='transfers')transfers();
   if(panel==='journal'){eventRows=await(await request('/events')).json();showEvents()}

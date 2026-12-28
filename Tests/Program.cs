@@ -10,6 +10,11 @@ static void Check(bool success, string label)
     Console.WriteLine("OK  " + label);
 }
 var root = Path.GetFullPath(".test/" + Guid.NewGuid().ToString("N"));
+if (args.Contains("--internet"))
+{
+    await InternetChecks.Run(root);
+    return;
+}
 if (args.Contains("--window"))
 {
     await WindowChecks.Run(root);

@@ -162,6 +162,8 @@ public partial class MainWindow
 
     void ForgetProfile()
     {
+        if (prefs.Server is { InternetToken: not null } previous) DisconnectExternal(previous);
+        File.Delete(Path.Combine(data, "internet.bin"));
         File.Delete(ProfilePath);
         if (profile != null) File.Delete(Path.Combine(data, "avatar-" + profile.ProfileId + ".img"));
         LoadProfile();
@@ -223,6 +225,8 @@ public partial class MainWindow
             var account = refresh ? await api.Refresh(ReadProfile() ?? throw new IOException("Profil fehlt."), cancel)
                 : code != null ? await api.Pair(code, cancel) : await api.Login(ShowChallenge, cancel);
             cancel.ThrowIfCancellationRequested();
+            if (account.Profile.ProfileId != profile?.ProfileId && prefs.Server is { InternetToken: not null } previous)
+                DisconnectExternal(previous);
             var encrypted = ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(account, Package.Json),
                 null, DataProtectionScope.CurrentUser);
             File.WriteAllBytes(ProfilePath + ".tmp", encrypted);

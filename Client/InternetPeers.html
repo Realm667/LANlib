@@ -1,0 +1,119 @@
+<!doctype html><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'">
+<script>
+'use strict';
+const links=new Map(), outgoing=new Map();
+let allowed=new Set(),localTest=false;
+const host=msg=>chrome.webview.postMessage(msg);
+function drop(link){
+ if(!link||!links.delete(link.key))return;
+ if(outgoing.get(link.peer)===link)outgoing.delete(link.peer);
+ link.pc.close();
+ for(const id of link.pending.keys())host({kind:'fail',peer:link.peer,id});
+ link.pending.clear();
+}
+function create(peer,key,sender){
+ if(links.size>=32||!allowed.has(peer))throw Error();
+ const pc=new RTCPeerConnection({iceServers:localTest?[]:[{urls:'stun:stun.cloudflare.com:3478'}]});
+ const link={pc,peer,key,sender,pending:new Map(),ice:[],last:Date.now()};
+ links.set(key,link);
+ function signal(data){host({kind:'signal',peer,data:JSON.stringify({key,...data})})}
+ const candidates=[];
+ let announced=false;
+ link.announce=async description=>{
+  await pc.setLocalDescription(description);
+  signal({description});
+  announced=true;
+  for(const candidate of candidates.splice(0))signal({candidate});
+ };
+ pc.onicecandidate=e=>{
+  if(!e.candidate)return;
+  const candidate=e.candidate.toJSON();
+  if(announced)signal({candidate});else candidates.push(candidate);
+ };
+ pc.onconnectionstatechange=()=>{if(['closed','failed'].includes(pc.connectionState))drop(link)};
+ function attach(dc){
+  if(link.dc||dc.label!=='packages'){dc.close();return}
+  link.dc=dc;
+  dc.onclose=()=>drop(link);
+  dc.onopen=()=>{for(const req of link.pending.values())dc.send(req)};
+  dc.onmessage=event=>{
+   if(typeof event.data!=='string'||event.data.length>15000||!allowed.has(peer))return;
+   try{
+    const msg=JSON.parse(event.data),id=msg.id;
+    if(typeof id!=='string'||!/^[a-f0-9]{32}$/.test(id))return;
+    link.last=Date.now();
+    if(sender){
+     if(!link.pending.has(id))return;
+     if(msg.end||msg.error)link.pending.delete(id);
+     host({kind:msg.error?'fail':'part',peer,id,data:msg.data,end:!!msg.end});
+    }else if(typeof msg.hash==='string'&&/^[A-F0-9]{64}$/.test(msg.hash)&&Number.isSafeInteger(msg.index)){
+     host({kind:'request',peer,id,key,hash:msg.hash,index:msg.index});
+    }
+   }catch{}
+  }
+ }
+ if(sender){
+  outgoing.set(peer,link);
+  attach(pc.createDataChannel('packages'));
+  pc.createOffer().then(link.announce).catch(()=>drop(link));
+ }else pc.ondatachannel=e=>attach(e.channel);
+ return link;
+}
+async function receive(peer,json){
+ const {key,description,candidate}=JSON.parse(json);
+ if(typeof key!=='string'||!/^[a-f0-9-]{36}$/.test(key))return;
+ let link=links.get(key);
+ if(!link&&description?.type==='offer')link=create(peer,key,false);
+ if(!link||link.peer!==peer)return;
+ const pc=link.pc;
+ if(description&&description.type===(link.sender?'answer':'offer')){
+  await pc.setRemoteDescription(description);
+  if(!link.sender){
+   const answer=await pc.createAnswer();
+   await link.announce(answer);
+  }
+  for(const entry of link.ice.splice(0))await pc.addIceCandidate(entry);
+ }else if(candidate){
+  if(pc.remoteDescription)await pc.addIceCandidate(candidate);
+  else if(link.ice.length<40)link.ice.push(candidate);
+ }
+}
+chrome.webview.addEventListener('message',async event=>{
+ const {kind,peer,id,key,hash,index,data,end,peers}=event.data;
+ if(kind==='allow'){
+  if(event.data.local)localTest=true;
+  allowed=new Set(peers);
+  for(const link of links.values())if(!allowed.has(link.peer))drop(link);
+  return;
+ }
+ if(!allowed.has(peer))return;
+ try{
+  if(kind==='signal')await receive(peer,data);
+  if(kind==='read'){
+   const link=outgoing.get(peer)||create(peer,crypto.randomUUID(),true);
+   const request=JSON.stringify({id,hash,index});
+   link.pending.set(id,request);link.last=Date.now();
+   if(link.dc.readyState==='open')link.dc.send(request);
+  }
+  if(kind==='cancel'){
+   const link=outgoing.get(peer);
+   if(link?.pending.delete(id)&&!link.pending.size&&link.dc.readyState!=='open')drop(link);
+  }
+  if(kind==='send'||kind==='error'){
+   const link=links.get(key);
+   if(!link||link.sender||link.peer!==peer||link.dc.readyState!=='open')return;
+   if(kind==='error'){link.dc.send(JSON.stringify({id,error:true}));return}
+   for(let pos=0;pos<data.length;pos+=12288){
+    while(link.dc.bufferedAmount>524288&&link.dc.readyState==='open')await new Promise(r=>setTimeout(r,15));
+    if(!allowed.has(peer))return;
+    link.dc.send(JSON.stringify({id,data:data.slice(pos,pos+12288),end:end&&pos+12288>=data.length}));
+    link.last=Date.now();
+   }
+   host({kind:'ack',id,peer});
+  }
+ }catch{if(kind==='read')host({kind:'fail',peer,id})}
+});
+setInterval(()=>{for(const link of links.values())if(Date.now()-link.last>60000)drop(link)},5000);
+host({kind:'ready'});
+</script>

@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 
 namespace LANlib;
 
-public record Connection(string Address, string Fingerprint)
+public record Connection(string Address, string Fingerprint, [property: System.Text.Json.Serialization.JsonIgnore] string? InternetToken = null)
 {
     public static Uri Endpoint(string input)
     {
@@ -31,7 +31,9 @@ public record Connection(string Address, string Fingerprint)
                 return Fingerprint == hash;
             }
         };
-        return new HttpClient(handler) { BaseAddress = Endpoint(Address), Timeout = TimeSpan.FromSeconds(12) };
+        var client = new HttpClient(handler) { BaseAddress = Endpoint(Address), Timeout = TimeSpan.FromSeconds(12) };
+        if (InternetToken != null) client.DefaultRequestHeaders.Authorization = new("Bearer", InternetToken);
+        return client;
     }
 
     public static async Task<Connection> Discover(string address)

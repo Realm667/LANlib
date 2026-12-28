@@ -222,6 +222,7 @@ public partial class ServerWindow : Window
         }
         current.Failed += message => Dispatcher.InvokeAsync(() => Failed(message));
         current.FileAction += (command, hash) => Dispatcher.InvokeAsync(() => LocalFile(command, hash));
+        current.ConfigureFirewall += () => Dispatcher.InvokeAsync(() => ConfigureFirewall(current));
         current.RepairLancade += () => Dispatcher.InvokeAsync(() => RepairLancade(current));
         Viewport.Children.Add(current);
         try
@@ -233,6 +234,38 @@ public partial class ServerWindow : Window
         {
             Debug.WriteLine(ex);
             Failed("Die Verwaltung konnte nicht geladen werden. Prüfe die Microsoft Edge WebView2 Runtime und klicke auf „Neu laden“. Alternativ im Browser öffnen: " + Url);
+        }
+    }
+
+    async void ConfigureFirewall(ServerView sender)
+    {
+        if (sender != view || !managed || run != null || maintaining || !online || updates.Status.Busy ||
+            sender.CoreWebView2.Source != Origin.AbsoluteUri) return;
+        maintaining = true;
+        try
+        {
+            if (MessageBox.Show(this, "Windows-Firewall für den LANlib-Dienst einrichten?\n\n" +
+                "Die integrierte Dienst.ps1 prüft die Regel und erlaubt bei Bedarf eingehend TCP 8745 für die Server-EXE im privaten Netzwerkprofil. " +
+                "Windows fragt nach Administratorrechten. Die Regel bleibt auch nach dem Ausschalten bestehen.",
+                "LANlib · Internetzugriff", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            Viewport.IsEnabled = false;
+            using var helper = Process.Start(new ProcessStartInfo(Environment.ProcessPath!)
+            {
+                UseShellExecute = true, Verb = "runas", Arguments = InternetFirewall.Command,
+                WorkingDirectory = Environment.SystemDirectory
+            }) ?? throw new IOException("Windows konnte die Einrichtung nicht starten.");
+            await helper.WaitForExitAsync();
+            if (helper.ExitCode == 0)
+                MessageBox.Show(this, "Die Windows-Firewallregel für TCP 8745 ist eingerichtet. Sie gilt im privaten Netzwerkprofil.",
+                    "LANlib · Internetzugriff");
+        }
+        catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) { }
+        catch (Exception e) { MessageBox.Show(this, e.Message, "LANlib · Firewall"); }
+        finally
+        {
+            maintaining = false;
+            Viewport.IsEnabled = true;
         }
     }
 

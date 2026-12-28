@@ -315,6 +315,16 @@
       <Button DockPanel.Dock="Right" x:Name="SearchButton" Click="SearchLan" Margin="8,0,0,0">Im LAN suchen</Button>
       <TextBox x:Name="Address"/>
      </DockPanel>
+     <CheckBox x:Name="InternetMode" Content="Über das Internet verbinden · HTTPS 8745" Margin="0,10,0,0"/>
+     <StackPanel>
+      <StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed"/>
+       <Style.Triggers><DataTrigger Binding="{Binding IsChecked,ElementName=InternetMode}" Value="True">
+        <Setter Property="Visibility" Value="Visible"/>
+       </DataTrigger></Style.Triggers></Style></StackPanel.Style>
+      <TextBlock Foreground="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,5" Text="Beim ersten Verbinden den LANdash-Kopplungscode eingeben. Danach genügt die Serverfreigabe. Prüfe den Fingerabdruck vor dem Koppeln. P2P verwendet WebRTC und Cloudflare STUN. Andere Teilnehmer können deine öffentliche IP-Adresse sehen."/>
+      <DockPanel><TextBlock VerticalAlignment="Center" Text="LANdash-Code" Margin="0,0,12,0"/>
+       <PasswordBox x:Name="PairCode" MaxLength="6" Padding="10,6" Background="{StaticResource Panel}" Foreground="White" CaretBrush="White" AutomationProperties.Name="LANdash-Kopplungscode"/></DockPanel>
+     </StackPanel>
      <TextBlock Text="Speicherort für Spiele und Archive" Margin="0,16,0,6"/>
      <DockPanel>
       <Button DockPanel.Dock="Right" Click="Browse" Margin="8,0,0,0">Wählen</Button>
@@ -323,7 +333,7 @@
      </DockPanel>
      <TextBlock Text="Standard ist der Ordner games neben LANlib.exe. Bei einem anderen Speicherort nutzt LANlib den Unterordner LANlib. Bestehende Spiele bleiben am bisherigen Ort." Foreground="{StaticResource Muted}" FontSize="14" TextWrapping="Wrap" Margin="0,6"/>
      <TextBlock Text="Netzwerk" Style="{StaticResource Heading}" Margin="0,8"/>
-     <CheckBox Name="UsePeers" Content="P2P im LAN aktivieren"/>
+     <CheckBox Name="UsePeers" Content="P2P aktivieren (LAN oder Internet)"/>
      <CheckBox Name="OnlyServer" Content="Downloads ausschließlich vom Server"/>
      <CheckBox Name="Reduce" Content="Beim Spielen maximal 2 MB/s hochladen"/>
      <CheckBox Name="BackgroundShare" Content="Auch bei minimiertem Fenster verteilen"/>

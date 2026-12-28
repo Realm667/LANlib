@@ -51,7 +51,7 @@ public partial class App : Application
         Connection? server = null;
         var path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "LANlib", "Client", "settings.json");
-        try { if (System.IO.File.Exists(path)) server = Package.Read<Preferences>(path).Server; }
+        try { if (System.IO.File.Exists(path)) server = LANlib.MainWindow.LoadSettings(path).Server; }
         catch (Exception) { } // MainWindow reports damaged settings.
         if (!StartupUpdate.Allow(Updates.Client, e.Args, server)) { Shutdown(); return; }
         base.OnStartup(e);

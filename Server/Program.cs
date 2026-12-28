@@ -7,6 +7,7 @@ using System.IO;
 
 if (StartupUpdate.IsHelper(args, Updates.Server)) return 0;
 if (args is [ServiceMaintenance.Command]) return await ServiceMaintenance.Run();
+if (args is [InternetFirewall.Command]) return await InternetFirewall.Run();
 if (args is [LancadeAccess.Command]) return LancadeAccess.Run();
 if (args.Contains("--service") && Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService())
 {
@@ -55,6 +56,53 @@ return await Hosting.Run(args, null, default);
 
 static class Hosting
 {
+    internal static void MapLibrary(WebApplication app, Catalog catalog, NetworkHub hub)
+    {
+        app.MapGet("/art/{hash}/{asset}", IResult (string hash, string asset) =>
+        {
+            if (!catalog.Files.TryGetValue(hash, out var item) || item.Info.Details is not {} details)
+                return Results.NotFound();
+            var name = asset switch
+            {
+                "0" => details.TitleArt,
+                "logo" => details.Logo,
+                _ when int.TryParse(asset, out var index) && index > 0 && index <= details.Screenshots.Length
+                    => details.Screenshots[index - 1],
+                _ => null
+            };
+            if (string.IsNullOrEmpty(name)) return Results.NotFound();
+            try
+            {
+                return Results.File(Sidecar.Asset(item.Path, name),
+                    name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg");
+            }
+            catch (InvalidDataException) { return Results.NotFound(); }
+        });
+        app.MapGet("/games", (HttpContext context) =>
+        {
+            if (!catalog.Ready) return Results.StatusCode(503);
+            context.Response.Headers["X-LANlib-Catalog"] = catalog.Revision;
+            return Results.Json(catalog.Current(), Package.Json);
+        });
+        app.MapGet("/packages/{hash}", IResult (string hash) =>
+        {
+            if (!catalog.Ready) return Results.StatusCode(503);
+            if (!catalog.Files.TryGetValue(hash, out var item) || !File.Exists(item.Path)) return Results.NotFound();
+            if (catalog.IsPending(item.Path)) return Results.StatusCode(409);
+            LimitedArchive stream;
+            try { stream = new LimitedArchive(item.Path, hub.Rate); }
+            catch (IOException) { return Results.StatusCode(409); }
+            if (stream.Length != item.Info.Bytes || File.GetLastWriteTimeUtc(item.Path) != item.Modified ||
+                catalog.IsPending(item.Path) || !catalog.Files.ContainsKey(hash))
+            {
+                stream.Dispose();
+                return Results.StatusCode(409);
+            }
+            return Results.Stream(stream, "application/zip", entityTag: new EntityTagHeaderValue("\"" + hash + "\""),
+                enableRangeProcessing: true);
+        });
+    }
+
     public static async Task<int> Run(string[] args, Action<Catalog, NetworkHub, string>? ready, CancellationToken token,
         Func<HttpMessageHandler>? dashboard = null, string? windowKey = null, UpdateCheck? updateCheck = null)
     {
@@ -99,6 +147,8 @@ static class Hosting
                 endpoint => endpoint.UseHttps(certificate)));
         var catalog = new Catalog(root, data, TimeSpan.FromSeconds(15));
         var hub = new NetworkHub(data, catalog);
+        var external = new ExternalGateway(data, catalog, hub, certificate, args.Contains("--local"), dashboard);
+        builder.Services.AddHostedService(_ => external);
         builder.Services.AddHostedService(_ => catalog);
         builder.Services.AddHostedService(_ => new Maintenance(catalog, hub));
         if (!testRun) builder.Services.AddHostedService(_ => new LancadeFeed(catalog));
@@ -106,6 +156,12 @@ static class Hosting
         await using var app = builder.Build();
         app.Use(async (context, next) =>
         {
+            // The management and LAN listener must never serve public addresses.
+            if (!Lan.Private(context.Connection.RemoteIpAddress))
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return;
+            }
             var path = context.Request.Path;
             if (service && path == "/login" && context.Connection.RemoteIpAddress is { } ip && IPAddress.IsLoopback(ip))
                 context.Response.Headers[ServiceStatus.VersionHeader] = Updates.Current.ToString();
@@ -145,6 +201,7 @@ static class Hosting
         });
         catalog.MapManagement(admin);
         catalog.MapTools(admin);
+        external.MapAdmin(admin);
         var page = typeof(Catalog).Assembly.GetManifestResourceStream("LANlib.Server.Status.html")!;
         using var reader = new StreamReader(page);
         string status = reader.ReadToEnd();
@@ -157,7 +214,7 @@ static class Hosting
             return Results.Json(new
             {
                 host = Environment.MachineName, catalog.Message, catalog.Errors, catalog.Ready,
-                network, backup = catalog.BackupStatus, desktop, service, fingerprint = desktop ? pin : null, version = Updates.Current.ToString(), client = ClientDistribution.Available,
+                network, external = external.Enabled, backup = catalog.BackupStatus, desktop, service, fingerprint = desktop ? pin : null, version = Updates.Current.ToString(), client = ClientDistribution.Available,
                 update = updateCheck?.Status,
                 profiles = desktop ? network.Clients.Select(c => new { c.Id, c.RealName, c.Computer, c.PlayerColor, c.Avatar }) : null,
                 lancade = new { enabled = catalog.LancadeEnabled, message = catalog.LancadeMessage,
@@ -194,49 +251,7 @@ static class Hosting
                 return Results.Text("Speichern fehlgeschlagen. Prüfe den Ordner lancade-github und die Datei github.disabled auf Sperren oder Verknüpfungen.", statusCode: 409);
             }
         });
-        app.MapGet("/art/{hash}/{asset}", IResult (string hash, string asset) =>
-        {
-            if (!catalog.Files.TryGetValue(hash, out var item) || item.Info.Details is not {} details)
-                return Results.NotFound();
-            var name = asset switch
-            {
-                "0" => details.TitleArt,
-                "logo" => details.Logo,
-                _ when int.TryParse(asset, out var index) && index > 0 && index <= details.Screenshots.Length
-                    => details.Screenshots[index - 1],
-                _ => null
-            };
-            if (string.IsNullOrEmpty(name)) return Results.NotFound();
-            try
-            {
-                return Results.File(Sidecar.Asset(item.Path, name),
-                    name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg");
-            }
-            catch (InvalidDataException) { return Results.NotFound(); }
-        });
-        app.MapGet("/games", (HttpContext context) =>
-        {
-            if (!catalog.Ready) return Results.StatusCode(503);
-            context.Response.Headers["X-LANlib-Catalog"] = catalog.Revision;
-            return Results.Json(catalog.Current(), Package.Json);
-        });
-        app.MapGet("/packages/{hash}", IResult (string hash) =>
-        {
-            if (!catalog.Ready) return Results.StatusCode(503);
-            if (!catalog.Files.TryGetValue(hash, out var item) || !File.Exists(item.Path)) return Results.NotFound();
-            if (catalog.IsPending(item.Path)) return Results.StatusCode(409);
-            LimitedArchive stream;
-            try { stream = new LimitedArchive(item.Path, hub.Rate); }
-            catch (IOException) { return Results.StatusCode(409); }
-            if (stream.Length != item.Info.Bytes || File.GetLastWriteTimeUtc(item.Path) != item.Modified ||
-                catalog.IsPending(item.Path) || !catalog.Files.ContainsKey(hash))
-            {
-                stream.Dispose();
-                return Results.StatusCode(409);
-            }
-            return Results.Stream(stream, "application/zip", entityTag: new EntityTagHeaderValue("\"" + hash + "\""),
-                enableRangeProcessing: true);
-        });
+        MapLibrary(app, catalog, hub);
         if (testRun)
         {
             app.Lifetime.ApplicationStarted.Register(() =>

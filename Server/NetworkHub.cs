@@ -5,7 +5,7 @@ using System.IO;
 
 sealed class NetworkHub
 {
-    record Member(Presence Info, string Address, DateTime Seen);
+    record Member(Presence Info, string Address, DateTime Seen, bool External);
     readonly Dictionary<Guid, Member> members = [];
     readonly string config;
     readonly string key = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
@@ -51,9 +51,9 @@ sealed class NetworkHub
         text is { Length: >= 5 and <= 32 } && Version.TryParse(text, out var version) &&
         version.Build >= 0 && version.Revision < 0 && version.ToString() == text ? version : null;
 
-    public IResult Register(Presence info, IPAddress? remote)
+    public IResult Register(Presence info, IPAddress? remote, bool external = false)
     {
-        if (!Lan.Private(remote) || info.Port is < 0 or > 65535 ||
+        if (remote == null || !external && !Lan.Private(remote) || info.Port is < 0 or > 65535 ||
             info.Name is not { Length: > 0 and <= 80 } || info.Pin is not { Length: 0 or 64 } ||
             info.Offers == null || info.Offers.Any(x => x?.Hash == null) ||
             info.Received < 0 || info.Received > 1L << 52) return Results.BadRequest();
@@ -72,6 +72,7 @@ sealed class NetworkHub
             Expire();
             if (members.Count >= 512 && !members.ContainsKey(info.Id)) return Results.StatusCode(429);
             members.TryGetValue(info.Id, out var previous);
+            if (previous != null && previous.External != external) return Results.Conflict();
             PlayerAvatar? avatar = null;
             if (info.Avatar is { } incoming && incoming.Id != Guid.Empty)
             {
@@ -91,12 +92,37 @@ sealed class NetworkHub
                     catalog.Log("Download", info.Name + " · Paket lokal verfügbar · " + catalog.Files.GetValueOrDefault(offer.Hash)?.Info.Label);
             if (info.Status != previous?.Info.Status && info.Status?.Contains("Fehler") == true)
                 catalog.Log("Fehler", info.Name + " · " + info.Status);
-            members[info.Id] = new(info with { Offers = offers }, address, DateTime.UtcNow);
+            members[info.Id] = new(info with { Offers = offers }, address, DateTime.UtcNow, external);
+            if (external)
+            {
+                var rtc = policy.Enabled && info.Rtc ? members.Values.Where(m => m.External && m.Info.Rtc &&
+                    m.Info.Id != info.Id && m.Seen > DateTime.UtcNow.AddSeconds(-8))
+                    .Select(m => new Source(m.Info.Id, "", 0, "", m.Info.Offers)).ToArray() : [];
+                return Results.Json(new DirectoryReply(policy.Enabled, rtc, "", avatar?.Id, catalog.Revision));
+            }
             Source[] peers = policy.Enabled ? members.Values
-                .Where(m => m.Info.Id != info.Id && m.Info.Port > 0 && m.Info.Offers.Length > 0 &&
+                .Where(m => !m.External && m.Info.Id != info.Id && m.Info.Port > 0 && m.Info.Offers.Length > 0 &&
                     IPAddress.IsLoopback(IPAddress.Parse(m.Address)) == IPAddress.IsLoopback(remote))
                 .Select(m => new Source(m.Info.Id, m.Address, m.Info.Port, m.Info.Pin, m.Info.Offers)).ToArray() : [];
             return Results.Json(new DirectoryReply(policy.Enabled, peers, key, avatar?.Id, catalog.Revision));
+        }
+    }
+
+    public bool CanSignal(Guid sender, Guid target)
+    {
+        lock (sync)
+        {
+            bool Active(Guid id) => members.TryGetValue(id, out var member) && member.External &&
+                member.Info.Rtc && member.Seen > DateTime.UtcNow.AddSeconds(-8);
+            return policy.Enabled && sender != target && Active(sender) && Active(target);
+        }
+    }
+
+    public void Disconnect(Guid id)
+    {
+        lock (sync)
+        {
+            if (members.TryGetValue(id, out var member) && member.External) members.Remove(id);
         }
     }
 
@@ -113,7 +139,7 @@ sealed class NetworkHub
                 return new ClientInfo(info.Id, info.Name, m.Address, games, info.Active, info.Down, info.Up,
                     info.Status,
                     info.Installed, info.Ready, info.Offers.Where(o => o.Map == null).Select(o => o.Hash).ToArray(),
-                    info.ClientVersion, info.UpdateVersion, info.Outdated, info.ActiveHash, info.CompletedBytes)
+                    info.ClientVersion, info.UpdateVersion, info.Outdated, info.ActiveHash, info.CompletedBytes, m.External)
                     { RealName = info.RealName, Computer = info.Computer, PlayerColor = info.PlayerColor, Avatar = info.Avatar };
             }).ToArray());
         }
