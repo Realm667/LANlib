@@ -9,6 +9,7 @@
   </ItemGroup>
   <ItemGroup><Compile Include="../Client/DashboardApi.cs" Link="DashboardApi.cs"/></ItemGroup>
   <ItemGroup><Compile Include="../Client/ClientCatalog.cs" Link="ClientCatalog.cs"/></ItemGroup>
+  <ItemGroup><Compile Include="../Client/DownloadEstimate.cs" Link="DownloadEstimate.cs"/></ItemGroup>
   <ItemGroup>
     <Compile Include="../Client/InternetPeers.cs" Link="InternetPeers.cs"/>
     <EmbeddedResource Include="../Client/InternetPeers.html" LogicalName="InternetPeers.html"/>

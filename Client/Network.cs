@@ -55,6 +55,7 @@ public partial class MainWindow
             }
             UpdatePlaytime();
             UpdateReadiness();
+            if (QueueProgress.IsVisible) ShowDownloadTotal();
             if (peers == null) return;
             var options = prefs.Network ?? new();
             peers.Playing = installed.Values.Any(library.Running);

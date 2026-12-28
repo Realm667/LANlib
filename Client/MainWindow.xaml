@@ -90,7 +90,11 @@
       <StackPanel Name="QueueProgress" Visibility="Collapsed">
        <ProgressBar Name="TotalProgress" Height="5" Margin="0,5,0,0" Foreground="{StaticResource Gold}" Background="#363550"
                     BorderThickness="0" AutomationProperties.Name="Gesamtfortschritt der Downloads"/>
-       <TextBlock Name="TotalLabel" Foreground="{StaticResource Gold}" FontSize="13" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+       <DockPanel Margin="0,4,0,0" TextBlock.Foreground="{StaticResource Gold}" TextBlock.FontSize="13">
+        <TextBlock Name="QueueEta" DockPanel.Dock="Right" FontWeight="Bold" Margin="8,0,0,0"
+                   ToolTip="Geschätzte Restzeit aller Downloads ohne Prüfung und Installation"/>
+        <TextBlock Name="TotalLabel" TextWrapping="Wrap"/>
+       </DockPanel>
       </StackPanel>
      </StackPanel>
     </DockPanel>

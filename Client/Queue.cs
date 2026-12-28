@@ -15,11 +15,13 @@ public partial class MainWindow
     bool activeDownload;
     int completedDownloads, totalDownloads;
     long completedBytes, activeBytes, totalBytes;
+    readonly DownloadEstimate queueEstimate = new();
 
     // Archive sizes come from the catalog. Only rebuild totals on queue changes, never on a transfer tick.
     void RefreshDownloadTotal()
     {
         if (job == null && pending.Count == 0) { completedBytes = 0; completedDownloads = 0; }
+        if (job == null && (pending.Count == 0 || queuePaused)) queueEstimate.Reset();
         totalBytes = completedBytes + (activeDownload ? active?.Bytes ?? 0 : 0);
         totalDownloads = completedDownloads + (activeDownload ? 1 : 0);
         foreach (var order in pending)
@@ -34,7 +36,8 @@ public partial class MainWindow
         if (QueueProgress.Visibility != Visibility.Visible) return;
         long done = completedBytes + (activeDownload ? activeBytes : 0);
         TotalProgress.Value = 100d * done / totalBytes;
-        TotalLabel.Text = $"Gesamt   ·   {Size(done)} / {Size(totalBytes)}   ·   {TotalProgress.Value:N1} %   ·   {totalDownloads} Downloads";
+        TotalLabel.Text = $"Gesamt · {Size(done)} / {Size(totalBytes)} · {TotalProgress.Value:N1} % · {totalDownloads}\u00a0Downloads";
+        QueueEta.Text = queueEstimate.Remaining(totalBytes - done, Environment.TickCount64);
     }
 
     bool Queued(Release r) => active?.Game.Id == r.Game.Id || pending.Any(o => o.Item.Game.Id == r.Game.Id);
@@ -191,7 +194,7 @@ public partial class MainWindow
         {
             var action = tab;
             var orders = BatchOrders(action);
-            OpenOverlay((string)AllGamesAction.Content);
+            OpenOverlay((string)AllGamesAction.Content, maxHeight: 720, maxWidth: 910);
             if (orders.Count == 0)
             {
                 AddParagraph(online ? "Keine weiteren passenden Spiele verfügbar. Laufende und vorgemerkte Spiele werden übersprungen."
@@ -201,18 +204,16 @@ public partial class MainWindow
             long download = orders.Where(o => o.Download).Sum(o => library.RequiredSpace(o.Item, true));
             long space = checked(download + orders.Where(o => !o.Download || o.InstallAfter).Sum(o => o.Item.Expanded));
             long free = library.FreeSpace;
-            AddParagraph($"{orders.Count} Spiele   ·   Download {Size(download)}   ·   Platzbedarf ca. {Size(space)}");
-            AddParagraph(action switch
+            void Note(string text, string color = "Muted") => OverlayHeader.Children.Add(new TextBlock
             {
-                LibraryTab.Downloads => "Fehlende Pakete werden nur heruntergeladen.",
-                LibraryTab.Installed => "Noch nicht installierte Spiele werden installiert. Fehlende Pakete lädt LANlib vorher herunter.",
-                _ => "Installierte Spiele werden aktualisiert. Bei reinen Archiven wird nur das neue Paket heruntergeladen."
+                Text = text, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)FindResource(color),
+                FontSize = 14, Margin = new Thickness(0, 0, 0, 8)
             });
-            if (!online) AddParagraph("Offline werden nur vorhandene Pakete berücksichtigt.");
-            AddParagraph("Die Aktion gilt für die gesamte Bibliothek, unabhängig von Suche und Filtern.");
-            if (free < space) AddParagraph($"Es fehlen ca. {Size(space-free)} freier Speicher.");
-            foreach (var order in orders)
-                AddParagraph(OrderText(order));
+            Note($"{orders.Count} {(orders.Count == 1 ? "Spiel" : "Spiele")}   ·   Download {Size(download)}   ·   Platzbedarf ca. {Size(space)}", "Mint");
+            Note("Gilt für die gesamte Bibliothek, unabhängig von Suche und Filtern." +
+                (online ? "" : " Offline werden nur vorhandene Pakete berücksichtigt."));
+            if (free < space) Note($"Es fehlen ca. {Size(space-free)} freier Speicher.", "Gold");
+            AddBatchTable(orders, action);
             var start = ActionButton("Warteschlange starten", () =>
             {
                 CloseOverlay(this, new());
@@ -223,9 +224,54 @@ public partial class MainWindow
                 RunNext(); Render();
             }, true);
             start.IsEnabled = free >= space;
+            start.Margin = new Thickness(0, 12, 0, 0);
             OverlayFooter.Children.Add(start);
         }
         catch (Exception ex) { ShowError(ex); }
+    }
+
+    void AddBatchTable(List<Order> orders, LibraryTab action)
+    {
+        bool showExpanded = action != LibraryTab.Downloads;
+        Border Row(Order? order)
+        {
+            bool header = order == null;
+            var grid = new Grid { Margin = new Thickness(10, 8, 10, 8) };
+            void Cell(string text, double width, bool right = false, string? color = null)
+            {
+                var cell = StorageLabel(text, header ? "Mint" : color, header ? 13 : 14, right);
+                cell.ToolTip = text;
+                cell.TextWrapping = TextWrapping.Wrap;
+                cell.Margin = new Thickness(0, 0, right ? 0 : 10, 0);
+                if (header) cell.FontWeight = FontWeights.Bold;
+                Grid.SetColumn(cell, grid.ColumnDefinitions.Count);
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width == 0
+                    ? new GridLength(1, GridUnitType.Star) : new GridLength(width) });
+                grid.Children.Add(cell);
+            }
+            var item = order?.Item;
+            Cell(item?.Game.Title ?? "Spiel", 0);
+            Cell(item?.Game.Version ?? "Version", 88, color: "Muted");
+            Cell(order == null ? "Schritte" : BatchSteps(order, action), showExpanded ? 180 : 115);
+            Cell(item == null ? "Paketgröße" : Size(item.Bytes), 85, right: true);
+            if (showExpanded) Cell(item == null ? "Entpackt" : order is { Download: true, InstallAfter: false }
+                ? "–" : Size(item.Expanded), 82, right: true, color: "Muted");
+            var line = (Brush)FindResource("Line");
+            return new Border { Child = grid, Background = header ? line : null, BorderBrush = line,
+                BorderThickness = new Thickness(0, 0, 0, 1), CornerRadius = new CornerRadius(header ? 6 : 0) };
+        }
+        var heading = Row(null);
+        heading.HorizontalAlignment = HorizontalAlignment.Left;
+        heading.SetBinding(WidthProperty, new System.Windows.Data.Binding(nameof(ActualWidth)) { Source = ContentList });
+        OverlayHeader.Children.Add(heading);
+        foreach (var order in orders) ContentList.Children.Add(Row(order));
+    }
+
+    static string BatchSteps(Order order, LibraryTab action)
+    {
+        if (order.Download && !order.InstallAfter) return "Download";
+        string step = action == LibraryTab.Updates ? "Aktualisieren" : "Installieren";
+        return order.Download ? "Download → " + step : step;
     }
 
     static string OrderText(Order order) => (order.InstallAfter ? "Download und Installation" :

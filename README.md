@@ -35,7 +35,8 @@ Der Windows-Dienst verwendet die Datei neben seinem laufenden Serverprogramm unt
 
 ## Persönliche Bibliothek und Downloads
 
-- **Downloads → Alle Spiele herunterladen** lädt fehlende Archive ohne Installation. Bei mehreren Downloads zeigt der gelbe Balken das übertragene Datenvolumen der gesamten Warteschlange, der türkise Balken den aktuellen Vorgang.
+- **Downloads → Alle Spiele herunterladen** lädt fehlende Archive ohne Installation. Bei mehreren Downloads zeigt der gelbe Balken das übertragene Datenvolumen und die geschätzte Restzeit der gesamten Warteschlange, der türkise Balken den aktuellen Vorgang. Die Schätzung verwendet die geglättete Übertragungsgeschwindigkeit und berücksichtigt nur die Downloadzeit. Während der ersten Messung und bei längerem Stillstand erscheint „Restzeit wird berechnet …“.
+- Vor dem gemeinsamen Herunterladen, Installieren oder Aktualisieren zeigt eine Tabelle für jedes Spiel Version, Paketgröße und geplante Schritte. Beim Installieren und Aktualisieren steht zusätzlich die entpackte Größe dabei. Bereits vorhandene Pakete können direkt installiert werden.
 - **Installiert → Alle Spiele installieren** installiert noch nicht installierte Spiele und lädt fehlende Pakete vorab.
 - **Updates → Alle Spiele aktualisieren** aktualisiert installierte Spiele und lädt bei reinen Archiven nur das neue Paket.
 - Vor dem Start zeigt LANlib die Aufträge und den geschätzten Platzbedarf. Die Sammelaktionen gelten unabhängig von Suche und Filtern. Versteckte Spiele, Komponenten und bereits vorgemerkte Spiele werden übersprungen.

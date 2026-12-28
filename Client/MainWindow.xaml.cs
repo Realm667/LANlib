@@ -718,17 +718,24 @@ public partial class MainWindow : Window
         Progress.IsIndeterminate = false;
         Progress.Value = 0;
         var interval = Stopwatch.StartNew();
-        var elapsed = Stopwatch.StartNew();
+        if (downloadOnly) queueEstimate.BeginFile();
+        bool reported = false;
+        long startedAt = 0;
         long? start = null;
-        var progress = new Progress<Transfer>(value =>
+        var progress = new Progress<(Transfer Value, long At)>(sample =>
         {
             if (active != item || cancel.IsCancellationRequested) return;
+            var (value, at) = sample;
             Phase.Text = prefix + item.Game.Title + "   ·   " + value.Stage;
             SpeedLine.Text = "";
             Progress.IsIndeterminate = value.Total == 0;
             if (downloadOnly)
             {
-                if (value.Stage == "Lädt") activeBytes = Math.Clamp(value.Done, 0, item.Bytes);
+                if (value.Stage == "Lädt")
+                {
+                    activeBytes = Math.Clamp(value.Done, 0, item.Bytes);
+                    queueEstimate.Report(activeBytes, at, activeBytes == item.Bytes);
+                }
                 else if (value.Stage == "Prüft Download") activeBytes = item.Bytes;
                 ShowDownloadTotal();
             }
@@ -737,8 +744,8 @@ public partial class MainWindow : Window
             Phase.Text += $"   ·   {Size(value.Done)} / {Size(value.Total)}";
             if (value.Stage == "Lädt")
             {
-                start ??= value.Done;
-                long speed = (long)((value.Done - start.Value) / Math.Max(.1, elapsed.Elapsed.TotalSeconds));
+                if (start == null) { start = value.Done; startedAt = at; }
+                long speed = (long)((value.Done - start.Value) / Math.Max(.1, (at - startedAt) / 1000d));
                 if (speed > 0)
                 {
                     var left = TimeSpan.FromSeconds((value.Total - value.Done) / (double)speed);
@@ -749,9 +756,10 @@ public partial class MainWindow : Window
         Render();
         await Task.Run(() => library.Install(item, online ? prefs.Server : null, reset, value =>
         {
-            if (interval.ElapsedMilliseconds < 120 && value.Done > 0 && value.Done != value.Total) return;
+            if (reported && interval.ElapsedMilliseconds < 120 && value.Done > 0 && value.Done != value.Total) return;
+            reported = true;
             interval.Restart();
-            ((IProgress<Transfer>)progress).Report(value);
+            ((IProgress<(Transfer, long)>)progress).Report((value, Environment.TickCount64));
         }, cancel.Token, online ? peers : null, prepare: downloadOnly));
     }
 
