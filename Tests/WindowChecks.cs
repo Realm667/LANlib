@@ -331,6 +331,8 @@ static class WindowChecks
                             "document.querySelector('#clients .current')?.textContent==='Aktuell' && $('clients').textContent.includes('Client-Version unbekannt')",
                             "Clientversion, Update und Altclient in der PC-Tabelle");
                         (await local.PostAsJsonAsync("presence", pc with { Outdated = [hash], Down = 9000000 })).EnsureSuccessStatusCode();
+                        await Until("!$('clientLink') && !$('tools').textContent.includes('Client-Link kopieren') && !!$('externalLink').getClientRects().length",
+                            "Nur der externe Link steht in der Navigation zum Kopieren bereit");
                         await Until("!$('externalLink').disabled && !$('newPackage') && !$('wizard') && !$('lancade') && !$('distribution').getClientRects().length",
                             "Übersicht ohne Assistent und Verteilung");
                         await Js("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async s=>window.copied=s}});$('externalLink').click()");

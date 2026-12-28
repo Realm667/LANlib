@@ -210,7 +210,6 @@ th{font-size:14px}
  <button data-panel="transfers">Live-Transfers</button>
  <button data-panel="journal">Ereignisse</button>
  <div class="toolActions">
- <button id="clientLink" hidden title="Client-Download im LAN">Client-Link kopieren</button>
  <button id="externalLink" class="push primary" disabled><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.5.5l4-4a5 5 0 0 0-7-7l-2.2 2.2M14 11a5 5 0 0 0-7.5-.5l-4 4a5 5 0 0 0 7 7l2.2-2.2"/></svg>Externen Link kopieren</button>
  <button id="logout" hidden>Abmelden</button>
  </div>
@@ -582,7 +581,7 @@ async function refresh(){
   if(!requestingUpdate)showUpdate(data.update);
   $('host').title=address+(data.fingerprint?' · SHA-256 · '+data.fingerprint:'');
   $('state').textContent=data.message;$('traffic').textContent=size(data.network.saved)+' über P2P';
-  $('logout').hidden=data.desktop;$('local').hidden=$('stop').hidden=!data.desktop;$('clientLink').hidden=!data.client;
+  $('logout').hidden=data.desktop;$('local').hidden=$('stop').hidden=!data.desktop;
   if(!dirty){$('limit').value=data.network.policy.serverLimit;$('enabled').checked=data.network.policy.enabled}
   renderLancade();
   $('errors').hidden=!data.errors.length;$('errors').textContent=data.errors.join(' · ');
@@ -595,10 +594,6 @@ async function refresh(){
 }
 $('search').oninput=games;
 $('logout').onclick=async()=>{try{await request('/logout',{});location.replace('/login')}catch(e){tell(e.message)}};
-$('clientLink').onclick=async()=>{
- try{await navigator.clipboard.writeText('https://'+data.host+':'+location.port+'/updates/LANlib.exe');tell('Client-Link kopiert.')}
- catch{tell('https://'+data.host+':'+location.port+'/updates/LANlib.exe')}
-};
 let savingLink=false,copyingLink=false,lookupId=0;
 function showExternalLink(){
  const port=data.automaticPort;
