@@ -148,6 +148,16 @@ public partial class Library
         return false;
     }
 
+    public long RequiredSpace(Release item, bool downloadOnly)
+    {
+        if (!downloadOnly) return item.Expanded;
+        string path = Archive(item);
+        if (File.Exists(path)) return 0;
+        // A sparse block file can already have its final length. Use a conservative estimate.
+        var partial = new FileInfo(path + ".part");
+        return Math.Max(0, item.Bytes - (partial.Exists ? partial.Length : 0));
+    }
+
     public async Task Install(Release item, Connection? server, bool reset,
         Action<Transfer> report, CancellationToken token, PeerSession? session = null, bool prepare = false)
     {

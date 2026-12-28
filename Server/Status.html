@@ -90,6 +90,15 @@ th{font-size:14px}
 .packageTabs button[aria-pressed=true]{background:#2c2b4a;color:white}
 .packageTabs span{margin-left:5px;color:var(--mint)}
 @media(max-width:620px){h2{font-size:23px}.fields .video{grid-column:1/-1}}
+#tools{gap:5px}#tools button:not(.primary){background:transparent;color:var(--muted);padding:8px 11px}
+#tools button[aria-pressed=true]:not(.primary),#tools button:hover:not(.primary){color:var(--mint);background:#103033}
+#availability{table-layout:auto}#availability td,#availability th{min-width:132px;text-align:center}
+#availability tr>:first-child{position:sticky;left:0;min-width:210px;text-align:left;background:#201f3a;z-index:1}
+#availability thead tr>:first-child{z-index:2}#availability td span{display:inline-block;padding:4px 8px;border-radius:6px;background:#ffffff09;font-size:13px;font-weight:bold}
+#graph{background:#0d0e22;width:100%;height:140px;border-block:1px solid var(--line)}
+#history p,#backupFiles{padding:10px 16px}#backupFiles a{color:var(--mint);display:block;padding:12px 0;border-bottom:1px solid var(--line)}
+#wizardStatus{overflow-wrap:anywhere;color:#ffda80}#wizard select{min-width:0}#wizard .fields>*{min-width:0}
+#matrix,#transfers,#journal,#history{flex:1}
 </style></head>
 <body><main>
 <header>
@@ -100,6 +109,52 @@ th{font-size:14px}
  <button id="clientLink" hidden>Client-Link kopieren</button><button id="logout" hidden>Abmelden</button>
 </header>
 <div id="updateStatus" class="accent" role="status" hidden></div>
+<nav class="row" id="tools" aria-label="Serververwaltung">
+ <button data-panel="overview" aria-pressed="true">Übersicht</button>
+ <button data-panel="matrix">Verfügbarkeit</button>
+ <button data-panel="transfers">Live-Transfers</button>
+ <button data-panel="journal">Ereignisse</button>
+ <button data-panel="history">Sicherungen</button>
+ <button class="push primary" id="newPackage">+ Paket erstellen</button>
+</nav>
+<section id="matrix" class="panel" hidden>
+ <div class="row"><h2>Verfügbarkeit</h2><small>Aktuelle Paketversion pro PC</small>
+ <input type="search" class="push" id="matrixFilter" placeholder="Spiele suchen" aria-label="Spiele in der Matrix suchen"></div>
+ <div class="scroll"><table id="availability"></table><div class="empty" id="matrixEmpty"></div></div>
+</section>
+<section id="transfers" class="panel" hidden>
+ <div class="row"><h2>Live-Transfers</h2><small id="totals"></small></div>
+ <canvas id="graph" width="1200" height="140" aria-label="Downloadrate aller Clients in den letzten zwei Minuten"></canvas>
+ <div class="scroll"><table><thead><tr><th>PC</th><th>Paket</th><th>Fortschritt</th><th>Download</th><th>P2P-Upload</th></tr></thead><tbody id="live"></tbody></table>
+ <div id="noTransfer" class="empty">Keine laufenden Übertragungen</div></div>
+</section>
+<section id="journal" class="panel" hidden>
+ <div class="row"><h2>Ereignisse</h2><small>Letzte 300 Meldungen</small>
+ <input class="push" type="search" id="eventFilter" placeholder="Meldungen filtern" aria-label="Meldungen filtern"></div>
+ <div class="scroll"><table><thead><tr><th style="width:185px">Zeit</th><th style="width:140px">Bereich</th><th>Ereignis</th></tr></thead><tbody id="events"></tbody></table></div>
+</section>
+<section id="history" class="panel" hidden>
+ <div class="row"><h2>Automatische Sicherungen</h2><small id="backupHint"></small>
+ <button id="backupNow" class="push">Jetzt sichern</button></div>
+ <p class="muted">Täglich werden Metadaten, Grafiken und Einstellungen ohne Spielearchive und Zugangsdaten gesichert. Eine manuelle Sicherung ersetzt den heutigen Stand. Die letzten sieben Tagesstände bleiben erhalten.</p>
+ <div class="scroll" id="backupFiles"></div>
+</section>
+<dialog id="wizard"><form id="createGame">
+ <div class="body">
+ <h2>Spielpaket erstellen</h2>
+ <p>Wähle einen spielfertigen Ordner ohne persönliche Daten. Alle enthaltenen Dateien außer der bisherigen lanlib.json werden an den Server übertragen und in einem neuen Paket unter imports gespeichert.</p>
+ <div class="fields">
+ <label class="wide">Spielordner<input type="file" id="gameFolder" webkitdirectory multiple required></label>
+ <label class="span2">Spielname<input id="newTitle" required maxlength="140"></label>
+ <label>Spiel-ID<input id="newId" required pattern="[a-z0-9][a-z0-9_\-]{0,59}" maxlength="60"></label>
+ <label>Version<input id="newVersion" required value="1.0.0"></label>
+ <label class="wide">Startdatei<select id="newExe" required></select></label>
+ <label class="span2">Spielstände · ein Pfad pro Zeile<textarea id="savePaths" placeholder="saves"></textarea></label>
+ <label class="span2">Einstellungen · ein Pfad pro Zeile<textarea id="settingPaths" placeholder="config/settings.ini"></textarea></label>
+ </div><small>Alle Pfade relativ zum Spielordner angeben. Bilder und Beschreibung ergänzt du nach dem Import im Metadaten-Editor.</small>
+ <div id="wizardStatus" role="status"></div><progress id="creating" hidden></progress></div>
+ <footer><button type="button" id="cancelPackage">Schließen</button><button type="submit" class="push primary" id="createButton">Paket erstellen</button></footer>
+</form></dialog>
 <section class="bar">
  <label><input id="enabled" type="checkbox">P2P im LAN</label>
  <div class="row"><label>Serverlimit (MB/s) <input id="limit" type="number" min="0" max="10000" required></label>
@@ -306,6 +361,8 @@ async function refresh(){
   const fresh=await (await request('/status')).json();
   if(ticket!==serial)return;
   const previous=data;data=fresh;
+  samples.push(data.network.clients.reduce((n,c)=>n+Math.max(0,c.down),0));if(samples.length>60)samples.shift();
+  renderPanel();
   $('version').textContent=(data.service?'Dienst ':'v')+data.version;$('host').textContent='● Online  ·  '+data.host+':'+(location.port||8743);
   if(!requestingUpdate)showUpdate(data.update);
   $('host').title=data.fingerprint?'SHA-256 · '+data.fingerprint:'';
@@ -442,7 +499,7 @@ for(const id of ['artFile','logoFile','shotFile']){
  }
 }
 function message(text){window.chrome?.webview?.postMessage(text)}
-for(const dialog of document.querySelectorAll('dialog')){
+for(const dialog of document.querySelectorAll('#editor,#deletion')){
  dialog.querySelector('[data-close]').onclick=()=>{if(!busy)dialog.close()};
  dialog.oncancel=e=>{if(busy)e.preventDefault()};
  dialog.onclose=()=>{urls.forEach(url=>URL.revokeObjectURL(url));urls=[];editing=null;message('idle')}
@@ -489,6 +546,104 @@ form.onsubmit=e=>{
  body.set('revision',editing.details.revision);
  body.set('TitleArt',art.file);body.set('Logo',logo?.file??'');body.set('Count',String(shots.length));
  shots.forEach((s,i)=>body.set('Shot'+i,s.file));commit(false,body)
+};
+let panel='overview',eventRows=[],samples=[];
+const panels=['matrix','transfers','journal','history'];
+function selectPanel(value){
+ panel=value;
+ for(const id of panels)$(id).hidden=id!==value;
+ document.querySelectorAll('main>.bar,main>.columns').forEach(el=>el.hidden=value!=='overview');
+ for(const b of document.querySelectorAll('#tools [data-panel]'))b.setAttribute('aria-pressed',String(b.dataset.panel===value));
+ renderPanel();
+}
+$('tools').onclick=e=>{if(e.target.dataset.panel)selectPanel(e.target.dataset.panel)};
+function stateFor(pc,r){
+ const has=key=>pc[key]?.includes(r.hash);
+ if(pc.activeHash===r.hash||(!pc.activeHash&&pc.activity===r.label))return ['Lädt …','#87caff'];
+ if(has('installed'))return [has('ready')?'Spielbereit':'Installiert','var(--green)'];
+ if(has('outdated'))return [has('complete')?'Update lokal':'Update nötig','var(--red)'];
+ if(has('complete'))return ['Heruntergeladen','#ffda80'];
+ return [pc.outdated==null?'Unbekannt':'Fehlt','var(--muted)'];
+}
+function matrix(){
+ const pcs=data.network.clients,table=$('availability'),head=node('thead'),body=node('tbody');
+ const tr=head.insertRow();tr.append(node('th','Spiel / Version'));
+ for(const pc of pcs){let th=node('th',pc.name);th.append(node('small',pc.address));tr.append(th)}
+ const query=$('matrixFilter').value.toLowerCase();
+ for(const r of data.releases.filter(r=>!r.component&&r.title.toLowerCase().includes(query))){
+  let row=body.insertRow();row.insertCell().append(node('b',r.title),node('small',r.version));
+  for(const pc of pcs){const [label,color]=stateFor(pc,r),badge=node('span',label);badge.style.color=color;row.insertCell().append(badge)}
+ }
+ table.replaceChildren(head,body);table.hidden=!pcs.length;
+ $('matrixEmpty').hidden=pcs.length&&body.rows.length;
+ $('matrixEmpty').textContent=pcs.length?'Keine Spiele gefunden':'Keine PCs verbunden';
+}
+$('matrixFilter').oninput=matrix;
+function mb(rate){return (Math.max(0,rate)/1048576).toLocaleString('de',{maximumFractionDigits:2})+' MB/s'}
+function transfers(){
+ const pcs=data.network.clients,peak=Math.max(1,...samples);
+ $('totals').textContent='↓ '+mb(samples.at(-1))+' gesamt   ·   ↑ '+mb(pcs.reduce((n,c)=>n+c.up,0))+' P2P   ·   Spitze '+mb(peak)+' in 2 Min.';
+ const c=$('graph').getContext('2d');c.clearRect(0,0,1200,140);
+ c.fillStyle='#242540';for(let i=1;i<5;i++)c.fillRect(0,i*28,1200,1);
+ c.fillStyle='#5bf4ea';samples.forEach((v,i)=>{let h=Math.max(2,Math.min(126,v/peak*126));c.fillRect(1200-20*(samples.length-i),134-h,17,h)});
+ const list=$('live');list.replaceChildren();
+ for(const pc of pcs.filter(p=>p.activity||p.up>0||p.down>0)){
+  const row=list.insertRow(),game=data.releases.find(r=>r.hash===pc.activeHash);
+  row.insertCell().textContent=pc.name;row.insertCell().textContent=pc.activity||'Übertragung';
+  const col=row.insertCell();
+  if(game){let p=node('progress');p.max=game.bytes;p.value=pc.completedBytes||0;col.append(p,node('small',Math.floor(100*p.position)+' % · '+size(p.value)+' / '+size(p.max)))}
+  else col.textContent='–';
+  row.insertCell().textContent=mb(pc.down);row.insertCell().textContent=mb(pc.up);
+ }
+ $('noTransfer').hidden=list.rows.length>0;
+}
+function showEvents(){
+ const q=$('eventFilter').value.toLowerCase();
+ $('events').replaceChildren(...eventRows.filter(e=>(e.kind+' '+e.text).toLowerCase().includes(q)).map(e=>{
+  const tr=node('tr');if(e.kind==='Fehler')tr.className='warn';
+  tr.append(node('td',new Date(e.time).toLocaleString('de')),node('td',e.kind),node('td',e.text));return tr
+ }));
+}
+$('eventFilter').oninput=showEvents;
+async function renderPanel(){
+ if(!data)return;
+ try{
+  if(panel==='matrix')matrix();
+  if(panel==='transfers')transfers();
+  if(panel==='journal'){eventRows=await(await request('/events')).json();showEvents()}
+  if(panel==='history'){
+   $('backupHint').textContent=data.backup;
+   const files=await(await request('/backups')).json();
+   $('backupFiles').replaceChildren(...files.map(file=>{let a=node('a','↓  '+file);a.href='/backups/'+encodeURIComponent(file);a.download=file;return a}))
+  }
+ }catch(e){tell(e.message)}
+}
+$('backupNow').onclick=async()=>{const b=$('backupNow');b.disabled=true;try{await send('/backup',{},'Sicherung erstellt.')}finally{b.disabled=false}};
+let sourceFiles=[];
+const relative=file=>file.webkitRelativePath.split('/').slice(1).join('/');
+$('newPackage').onclick=()=>{$('wizard').showModal();message('editing')};
+$('wizard').onclose=()=>message('idle');
+$('cancelPackage').onclick=()=>$('wizard').close();
+$('gameFolder').onchange=()=>{
+ const files=Array.from($('gameFolder').files),title=files[0]?.webkitRelativePath.split('/')[0]||'';
+ sourceFiles=files.filter(f=>relative(f).toLowerCase()!=='lanlib.json');
+ $('newTitle').value=title;$('newId').value=title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60);
+ $('newExe').replaceChildren(...sourceFiles.map(relative).filter(f=>/\.(exe|cmd|bat)$/i.test(f)).sort().map(f=>new Option(f,f)));
+ $('wizardStatus').textContent=sourceFiles.length+' Dateien · '+size(sourceFiles.reduce((sum,f)=>sum+f.size,0))+($('newExe').value?'':' · Keine Startdatei gefunden');
+};
+$('createGame').onsubmit=async e=>{
+ e.preventDefault();const button=$('createButton');if(button.disabled)return;
+ const paths=id=>$(id).value.split(/\r?\n/).map(s=>s.trim().replaceAll('\\','/')).filter(Boolean);
+ const game={title:$('newTitle').value.trim(),id:$('newId').value,version:$('newVersion').value.trim(),exe:$('newExe').value,
+  saves:paths('savePaths'),settings:paths('settingPaths')};
+ const form=new FormData();form.append('game',JSON.stringify(game));
+ for(const f of sourceFiles)form.append('file',f,encodeURIComponent(relative(f)));
+ button.disabled=true;$('creating').hidden=false;$('wizardStatus').textContent='Übertragung und Paketprüfung laufen …';
+ try{
+  await request('/wizard',form);$('wizardStatus').textContent='Paket erstellt. Es erscheint nach der Prüfung im Katalog.';
+  $('createGame').reset();$('newExe').replaceChildren();sourceFiles=[];selectPanel('overview');await refresh()
+ }catch(err){$('wizardStatus').textContent=err.message}
+ finally{button.disabled=false;$('creating').hidden=true}
 };
 refresh();setInterval(refresh,2000);imports();
 </script></body></html>

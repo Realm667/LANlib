@@ -1,4 +1,4 @@
-﻿#Requires -RunAsAdministrator
+#Requires -RunAsAdministrator
 param([string]$Paketordner, [switch]$Entfernen)
 $ErrorActionPreference = 'Stop'
 $service = 'LANlib'
@@ -31,6 +31,14 @@ if (!$feedInfo.PSIsContainer -or ($feedInfo.Attributes -band [IO.FileAttributes]
 }
 & icacls.exe $feed /grant '*S-1-5-19:(OI)(CI)M'
 if ($LASTEXITCODE) { throw 'LANcade-Paketordner unzugänglich.' }
+$imports = Join-Path $path 'imports'
+if (!(Test-Path -LiteralPath $imports)) { New-Item -ItemType Directory -Path $imports | Out-Null }
+$importsInfo = Get-Item -LiteralPath $imports -Force
+if (!$importsInfo.PSIsContainer -or ($importsInfo.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    throw 'imports muss ein lokaler Unterordner sein.'
+}
+& icacls.exe $imports /grant '*S-1-5-19:(OI)(CI)M'
+if ($LASTEXITCODE) { throw 'Importordner unzugänglich.' }
 # Keep the service starter separate so the desktop EXE can be replaced while the service runs.
 $starter = Join-Path $data.FullName 'LANlib.Service.exe'
 Copy-Item -LiteralPath $exe -Destination $starter -Force

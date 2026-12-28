@@ -56,6 +56,7 @@ public partial class MainWindow
                 retryAfter = Environment.TickCount64 + 3000;
                 _ = Refresh();
             }
+            UpdatePlaytime();
             UpdateReadiness();
             if (peers == null) return;
             var options = prefs.Network ?? new();
@@ -65,7 +66,11 @@ public partial class MainWindow
                 (peers.Enabled ? $"P2P · {peers.PeerCount} Quellen" : "Serverbetrieb") +
                 $"\n↑ {Size(peers.UploadRate)}/s\n{peers.Message}";
             if (job != null)
-                Sources.Text = $"Server {Size(peers.FromServer - sourceStart)}   ·   P2P {Size(peers.FromPeers - peerStart)}   ·   ↑ {Size(peers.UploadRate)}/s";
+            {
+                long server = Math.Max(0, peers.FromServer - sourceStart), p2p = Math.Max(0, peers.FromPeers - peerStart);
+                double total = Math.Max(1, server + p2p);
+                Sources.Text = $"Server {Size(server)} ({server / total:P0})   ·   P2P {Size(p2p)} ({p2p / total:P0})   ·   ↑ {Size(peers.UploadRate)}/s";
+            }
         };
         tick.Start();
         _ = LoadArtwork(catalog);
@@ -202,6 +207,8 @@ public partial class MainWindow
             var apps = installed.Values.Where(app => !catalog.Any(r => CatalogCache.Newer(r, app.Release))).ToArray();
             var folder = library;
             var busy = active?.Game.Id;
+            node.OutdatedHashes = catalog.Where(r => installed.TryGetValue(r.Game.Id, out var app) &&
+                CatalogCache.Newer(r, app.Release)).Select(r => r.Hash).ToArray();
             node.InstalledHashes = apps.Select(a => a.Release.Hash).ToArray();
             node.ReadyHashes = await Task.Run(() =>
             {

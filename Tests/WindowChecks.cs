@@ -244,6 +244,14 @@ static class WindowChecks
                 (await local.PostAsJsonAsync("server-update", new {})).StatusCode != System.Net.HttpStatusCode.Forbidden ||
                 updates.Status.Busy) throw new Exception("Unberechtigte Serveraktualisierung");
             Console.WriteLine("OK  Updateprüfung erfordert Admin-Zugriff und Aktionsheader");
+            foreach (var endpointName in new[] { "events", "backups" })
+                if ((await guest.GetAsync(endpointName)).StatusCode != System.Net.HttpStatusCode.Unauthorized)
+                    throw new Exception("Unberechtigter Zugriff auf " + endpointName);
+            foreach (var endpointName in new[] { "backup", "wizard" })
+                if ((await guest.PostAsJsonAsync(endpointName, new {})).StatusCode != System.Net.HttpStatusCode.Unauthorized ||
+                    (await local.PostAsJsonAsync(endpointName, new {})).StatusCode != System.Net.HttpStatusCode.Forbidden)
+                    throw new Exception("Unberechtigter Aufruf von " + endpointName);
+            Console.WriteLine("OK  Wartungsfunktionen nur für Administratoren");
             local.DefaultRequestHeaders.Add("X-LANlib", "1");
             foreach (var body in new[] { new Catalog.Confirmation(catalog.Revision, [hash], false),
                         new Catalog.Confirmation("stale", [hash], true), new Catalog.Confirmation(catalog.Revision, [], true) })
@@ -281,6 +289,15 @@ static class WindowChecks
                         await Until($"document.querySelector('#clients .pending')?.textContent==='Update auf {Updates.Current} ausstehend' && " +
                             "document.querySelector('#clients .current')?.textContent==='Aktuell' && $('clients').textContent.includes('Client-Version unbekannt')",
                             "Clientversion, Update und Altclient in der PC-Tabelle");
+                        (await local.PostAsJsonAsync("presence", pc with { Outdated = [hash], Down = 9000000 })).EnsureSuccessStatusCode();
+                        await Js("selectPanel('matrix')");
+                        await Until("$('availability').textContent.includes('Update nötig')", "Matrix zeigt veraltete Installation");
+                        (await local.PostAsJsonAsync("presence", pc with { ActiveHash = hash, Active = "Testspiel", CompletedBytes = 10, Down = 1024 })).EnsureSuccessStatusCode();
+                        await Js("selectPanel('transfers')");
+                        await Until("!!$('live').querySelector('progress')", "Live-Transfer mit Paketfortschritt");
+                        await Js("selectPanel('journal')");
+                        await Until("$('events').textContent.includes('Spieler')", "Verbindungsprotokoll");
+                        await Js("selectPanel('overview')");
                         var components = Directory.CreateDirectory(Path.Combine(folder, "components")).FullName;
                         var setup = Path.Combine(components, "runtime-test.lanlib.zip");
                         using (var zip = ZipFile.Open(setup, ZipArchiveMode.Create))
@@ -334,6 +351,16 @@ static class WindowChecks
                             "Speichern und Aktualisieren im Programm");
                         if (catalog.Current().Single(r => r.Hash == hash).Details is not { Status: GameStatus.Funktioniert, Logo: not null, Screenshots.Length: 1 })
                             throw new Exception("Grafiken fehlen");
+                        (await local.PostAsJsonAsync("backup", new {})).EnsureSuccessStatusCode();
+                        var backups = await local.GetFromJsonAsync<string[]>("backups");
+                        using (var zip = new ZipArchive(new MemoryStream(await local.GetByteArrayAsync("backups/" + backups!.First()))))
+                        {
+                            if (!zip.Entries.Any(e => e.FullName.EndsWith("metadata.xml")) ||
+                                !zip.Entries.Any(e => e.FullName.EndsWith(".png")) || zip.GetEntry("server.json") == null ||
+                                zip.Entries.Any(e => e.FullName.EndsWith(".zip") || e.FullName.Contains("sessions") || e.FullName.EndsWith(".pfx")))
+                                throw new Exception("Unvollständige oder ungeeignete Sicherung");
+                        }
+                        Console.WriteLine("OK  Sicherung mit Metadaten und Bildern ohne Archive und Zugangsdaten");
                         window.Content = null;
                         browser.Dispose();
                         using var remote = new ServerView();
@@ -394,6 +421,25 @@ static class WindowChecks
                         await Js("document.querySelector('#confirm').click()");
                         await Wait(() => Task.FromResult(!File.Exists(path) && !Directory.Exists(Sidecar.Folder(path))),
                             "Bestätigte Löschung des isolierten Testpakets und Side-Ordners");
+                        await Js("""
+                          $('newPackage').click();
+                          const file=new File(['sample'],'Start.exe');
+                          Object.defineProperty(file,'webkitRelativePath',{value:'Spiel/bin/Start.exe'});
+                          const dt=new DataTransfer();dt.items.add(file);$('gameFolder').files=dt.files;
+                          $('gameFolder').onchange();$('createButton').click()
+                          """);
+                        await Until("$('wizardStatus').textContent.includes('Paket erstellt')", "Ordner im Paket-Assistenten übertragen");
+                        await Wait(() => Task.FromResult(catalog.Current().Any(g => g.Game.Id == "spiel" && g.Game.Exe == "bin/Start.exe")),
+                            "Neues Spiel direkt im Katalog");
+                        using (var duplicate = new MultipartFormDataContent())
+                        {
+                            duplicate.Add(new StringContent(JsonSerializer.Serialize(new Game("spiel", "Anderes Spiel", "2.0.0", "test.exe"))), "game");
+                            duplicate.Add(new ByteArrayContent([1]), "file", "test.exe");
+                            var result = await local.PostAsync("wizard", duplicate);
+                            if (result.IsSuccessStatusCode || catalog.Current().Single(g => g.Game.Id == "spiel").Game.Version != "1.0.0")
+                                throw new Exception("Doppelte Spiel-ID angenommen");
+                            Console.WriteLine("OK  Paket-Assistent überschreibt bestehende Spiel-ID nicht");
+                        }
                         window.Content = null;
                         remote.Dispose();
                         stop.Cancel();

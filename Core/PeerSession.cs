@@ -33,7 +33,9 @@ public sealed partial class PeerSession : IAsyncDisposable
     long sent, received, peerBytes, lastContact;
     long lastTime = Environment.TickCount64, lastSent, lastDown;
     string pin = "";
-    volatile string? active;
+    volatile string? active, activeHash;
+    long completedBytes;
+    public volatile string[] OutdatedHashes = [];
     public string Message { get; set; } = "";
     public string UploadError { get; private set; } = "";
     public bool BackgroundAllowed { get; set; } = true;
@@ -142,7 +144,7 @@ public sealed partial class PeerSession : IAsyncDisposable
                 DownloadRate, UploadRate, FromPeers,
                 UploadError != "" ? UploadError : Message, InstalledHashes, ReadyHashes,
                 identity?.RealName, identity == null ? null : Environment.MachineName, identity?.Color, avatar,
-                Updates.Current.ToString(), updates?.RequiredVersion);
+                Updates.Current.ToString(), updates?.RequiredVersion, OutdatedHashes, activeHash, Interlocked.Read(ref completedBytes));
             using var response = await tracker.PostAsJsonAsync("presence", presence, stop.Token);
             response.EnsureSuccessStatusCode();
             directory = await response.Content.ReadFromJsonAsync<DirectoryReply>(stop.Token);

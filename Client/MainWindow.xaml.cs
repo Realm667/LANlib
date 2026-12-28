@@ -16,7 +16,7 @@ public record Preferences(string Location, Connection? Server, Sharing? Network 
 public partial class MainWindow : Window
 {
     readonly string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LANlib", "Client");
-    readonly string[] tabs = ["Alle Spiele", "Installiert", "Updates", "Downloads", "Favoriten"];
+    enum LibraryTab { All, Installed, Downloaded, Updates, Downloads, Favorites, Recent, Recommended }
     readonly ImageSource room;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(30) };
     Preferences prefs;
@@ -33,7 +33,7 @@ public partial class MainWindow : Window
     readonly UpdateCheck clientUpdates = new();
     string? catalogRevision;
     CatalogCache? cache;
-    int tab;
+    LibraryTab tab;
 
     string SettingsPath => Path.Combine(data, "settings.json");
     string CachePath => Path.Combine(data, "catalog.json");
@@ -88,6 +88,7 @@ public partial class MainWindow : Window
             prefs = fallback;
             library = new Library(prefs.Location);
         }
+        LoadPersonal();
         LoadProfile();
         Closed += (_, _) =>
         {
@@ -118,6 +119,7 @@ public partial class MainWindow : Window
         Closing += (_, e) =>
         {
             if (job == null) return;
+            queuePaused = true;
             job.Cancel();
             e.Cancel = true;
         };
@@ -239,6 +241,7 @@ public partial class MainWindow : Window
                 (cache, catalog, catalogRevision, online) = previous;
                 throw;
             }
+            if (server.Fingerprint != prefs.Server?.Fingerprint || next.Root != library.Root) { pending.Clear(); queuePaused = false; }
             prefs = settings;
             library = next;
             ConfigurePlayer();
@@ -299,31 +302,46 @@ public partial class MainWindow : Window
         if (upgrades > 0) notices.Add(upgrades == 1 ? "1 Update" : $"{upgrades} Updates");
         CatalogNotice.Text = string.Join("   ·   ", notices);
         CatalogNotice.Visibility = notices.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var available = catalog.Concat(installed.Values.Select(app => app.Release)).Concat(archived)
+            .Where(g => !g.Game.Id.StartsWith("runtime-", StringComparison.Ordinal))
+            .GroupBy(g => g.Game.Id).Select(g => g.MaxBy(r => Version.Parse(r.Game.Version))!)
+            .OrderBy(g => g.Game.Title).ToList();
+        var downloaded = available.Where(g => !installed.ContainsKey(g.Game.Id) && NextAction(g) == GameAction.Install)
+            .Select(g => g.Game.Id).ToHashSet();
+        (LibraryTab Id, string Title, string Icon, int Count)[] tabs =
+        [
+            (LibraryTab.All, "Alle Spiele", "\uECA5", 0),
+            (LibraryTab.Installed, "Installiert", "\uE73E", gameCount),
+            (LibraryTab.Downloaded, "Heruntergeladen", "\uE8B7", downloaded.Count),
+            (LibraryTab.Updates, "Updates", "\uE895", upgrades),
+            (LibraryTab.Downloads, "Downloads", "\uE896", pending.Count + (active == null ? 0 : 1)),
+            (LibraryTab.Favorites, "Favoriten", "\uE734", available.Count(IsFavorite)),
+            (LibraryTab.Recent, "Zuletzt gespielt", "\uE81C", 0),
+            (LibraryTab.Recommended, "Empfohlen", "\uE8E1", 0)
+        ];
         Navigation.Children.Clear();
-        for (int i = 0; i < tabs.Length; i++)
+        foreach (var (id, title, icon, count) in tabs)
         {
-            int index = i;
-            int count = i switch { 1 => gameCount, 2 => upgrades, 3 => active == null ? 0 : 1, _ => 0 };
-            string[] icons = ["\uECA5", "\uE73E", "\uE895", "\uE896", "\uE734"];
+            if (id == tab) Section.Text = title;
             var label = new StackPanel { Orientation = Orientation.Horizontal };
             label.Children.Add(new TextBlock { FontFamily = new FontFamily("Segoe MDL2 Assets"),
-                Text = icons[i], Margin = new Thickness(0, 3, 10, 0) });
-            label.Children.Add(new TextBlock { Text = tabs[i] + (count > 0 ? $"   {count}" : "") });
+                Text = icon, Margin = new Thickness(0, 3, 10, 0) });
+            label.Children.Add(new TextBlock { Text = count > 0 || id == LibraryTab.Downloaded ? $"{title}   {count}" : title });
             var button = new Button
             {
-                Content = label,
-                BorderBrush = i == tab ? new SolidColorBrush(Color.FromRgb(36, 81, 83)) : Brushes.Transparent,
-                Foreground = (Brush)FindResource(i == tab ? "Mint" : "Muted"),
-                Background = i == tab ? new SolidColorBrush(Color.FromRgb(16, 45, 50)) : Brushes.Transparent,
+                Content = new Viewbox { Child = label, StretchDirection = StretchDirection.DownOnly },
+                BorderBrush = id == tab ? new SolidColorBrush(Color.FromRgb(36, 81, 83)) : Brushes.Transparent,
+                Foreground = (Brush)FindResource(id == tab ? "Mint" : "Muted"),
+                Background = id == tab ? new SolidColorBrush(Color.FromRgb(16, 45, 50)) : Brushes.Transparent,
                 HorizontalContentAlignment = HorizontalAlignment.Left,
-                Margin = new Thickness(0, 0, 0, 4), Padding = new Thickness(13, 10, 9, 10)
+                Margin = new Thickness(0, 0, 0, 3), Padding = new Thickness(12, 7, 8, 7)
             };
             button.Click += (_, args) =>
             {
                 if (Overlay.IsVisible) CloseOverlay(this, args);
                 if (Config.IsVisible) Dismiss(this, args);
                 ShowLibrary();
-                tab = index;
+                tab = id;
                 Search.Clear();
                 Render();
             };
@@ -332,21 +350,19 @@ public partial class MainWindow : Window
         FilterButton.Content = filter == new GameFilter() ? "Filter" : "Filter aktiv";
         FilterButton.Foreground = (Brush)FindResource(filter == new GameFilter() ? "Muted" : "Mint");
         DiskLink.IsEnabled = job == null;
-        var available = catalog.Concat(installed.Values.Select(app => app.Release)).Concat(archived)
-            .Where(g => !g.Game.Id.StartsWith("runtime-", StringComparison.Ordinal))
-            .GroupBy(g => g.Game.Id).Select(g => g.MaxBy(r => Version.Parse(r.Game.Version))!)
-            .OrderBy(g => g.Game.Title).ToList();
-        var games = available.Where(g => tab switch
+        var recent = available.Where(g => Stats(g).Last != null).OrderByDescending(g => Stats(g).Last).Take(5).ToList();
+        var games = (tab == LibraryTab.Recent ? recent : available).Where(g => tab switch
             {
-                1 => installed.ContainsKey(g.Game.Id),
-                2 => Update(g),
-                3 => g.Game.Id == active?.Game.Id,
-                4 => g.Details?.Favorite == true,
+                LibraryTab.Installed => installed.ContainsKey(g.Game.Id),
+                LibraryTab.Downloaded => downloaded.Contains(g.Game.Id),
+                LibraryTab.Updates => Update(g),
+                LibraryTab.Downloads => g.Game.Id == active?.Game.Id,
+                LibraryTab.Favorites => IsFavorite(g),
+                LibraryTab.Recommended => g.Details?.Favorite == true,
                 _ => true
             }).Where(g => g.Game.Title.Contains(Search.Text, StringComparison.CurrentCultureIgnoreCase))
-            .Where(g => tab == 3 || filter.Matches(g, installed.ContainsKey(g.Game.Id),
+            .Where(g => tab == LibraryTab.Downloads || filter.Matches(g, installed.ContainsKey(g.Game.Id),
                 filter.Storage > 1 && NextAction(g) == GameAction.Install)).ToList();
-        Section.Text = tabs[tab];
         GameCount.Text = games.Count.ToString();
         // A download or installation can move the game out of the active filter.
         // Keep its detail view open so the next action is still available.
@@ -355,12 +371,18 @@ public partial class MainWindow : Window
         if (selected == null) ShowLibrary();
         selected ??= games.FirstOrDefault();
         Cards.Children.Clear();
-        foreach (var game in games) AddCard(game);
-        Hint.Visibility = games.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
-        Hint.Text = games.Count > 0 ? "" : tab != 3 && filter != new GameFilter() ?
+        RenderLibrary(games);
+        Hint.Visibility = games.Count > 0 || tab == LibraryTab.Downloads && pending.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+        Hint.Text = games.Count > 0 ? "" : tab != LibraryTab.Downloads && filter != new GameFilter() ?
             "Keine Treffer. Prüfe die Filter und die Angaben in den Spielmetadaten." : Search.Text.Length > 0 ? "Keine Treffer für diese Suche." :
-            tab switch { 1 => "Noch keine Spiele installiert.", 2 => "Keine bekannten Updates.", 4 => "Noch keine Favoriten im Katalog.",
-                3 => "Kein aktiver Download.", _ => prefs.Server == null ?
+            tab switch {
+                LibraryTab.Installed => "Noch keine Spiele installiert.",
+                LibraryTab.Downloaded => "Keine heruntergeladenen Spiele zur Installation bereit.",
+                LibraryTab.Updates => "Keine bekannten Updates.",
+                LibraryTab.Favorites => "Klicke in der Spieleansicht auf den Stern, um einen Favoriten hinzuzufügen.",
+                LibraryTab.Recent => "Starte ein Spiel über LANlib, damit es hier erscheint.",
+                LibraryTab.Recommended => "Noch keine Empfehlungen vom Server.",
+                LibraryTab.Downloads => "Kein aktiver Download.", _ => prefs.Server == null ?
                 "Wähle deinen LANlib-Server und den Speicherort für Spiele und Archive." :
                 "Der Katalog ist leer. Lege ein Paket im Serverordner ab und aktualisiere die Ansicht." };
         Details();
@@ -457,7 +479,7 @@ public partial class MainWindow : Window
         });
         layout.Children.Add(new TextBlock
         {
-            Text = (game.Details?.Favorite == true ? "★  " : "") + game.Game.Title,
+            Text = (IsFavorite(game) ? "★  " : "") + game.Game.Title,
             FontFamily = (FontFamily)FindResource("Head"), FontWeight = FontWeights.ExtraBold, FontSize = 23, TextTrimming = TextTrimming.CharacterEllipsis,
             Margin = new Thickness(14, 9, 12, 2)
         });
@@ -513,27 +535,32 @@ public partial class MainWindow : Window
             if (activeOutline != null) activeOutline.Visibility = Visibility.Hidden;
             activeOutline = outline;
             outline.Visibility = Visibility.Visible;
-            selected = game;
-            if (cache?.Open(game.Game.Id) == true && prefs.Server != null)
-            {
-                try { Package.Write(CatalogFile(prefs.Server), cache); }
-                catch (Exception ex) { ShowError(ex); }
-            }
-            LibraryView.Visibility = Visibility.Collapsed;
-            GameView.Visibility = Visibility.Visible;
-            GameScroll.ScrollToTop();
-            BackButton.Focus();
-            Details();
+            OpenGame(game);
         };
         Cards.Children.Add(button);
     }
 
+    void OpenGame(Release game)
+    {
+        selected = game;
+        if (cache?.Open(game.Game.Id) == true && prefs.Server != null)
+        {
+            try { Package.Write(CatalogFile(prefs.Server), cache); }
+            catch (Exception ex) { ShowError(ex); }
+        }
+        LibraryView.Visibility = Visibility.Collapsed;
+        GameView.Visibility = Visibility.Visible;
+        GameScroll.ScrollToTop();
+        BackButton.Focus();
+        Details();
+    }
+
     void Act(object sender, RoutedEventArgs e)
     {
-        if (selected == null || job != null || updateRequired) return;
+        if (selected == null || updateRequired) return;
         var action = NextAction(selected);
-        if (action == GameAction.Play) Launch(sender, e);
-        else StartJob(selected, false, downloadOnly: action == GameAction.Download);
+        if (action == GameAction.Play) { if (job == null) Launch(sender, e); }
+        else Enqueue([selected], action == GameAction.Download);
     }
 
     void Launch(object sender, RoutedEventArgs e)
@@ -568,29 +595,38 @@ public partial class MainWindow : Window
         using var cancel = new CancellationTokenSource();
         job = cancel;
         Activity.Visibility = Visibility.Visible;
+        PauseJob.IsEnabled = true;
+        PauseJob.Visibility = downloadOnly ? Visibility.Visible : Visibility.Collapsed;
         try
         {
             if (catalog.Any(r => CatalogCache.Newer(r, item)))
                 throw new InvalidOperationException("Es gibt ein neueres Paket. Bitte die aktuelle Version auswählen.");
             active = item;
+            if (queueRunning && !downloadOnly && !File.Exists(library.Archive(item)))
+                throw new IOException("Das lokale Paket fehlt.");
             await RunItem(item, reset, cancel, downloadOnly: downloadOnly);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
-            if (peers != null) peers.Message = "Abgebrochen";
+            if (peers != null) peers.Message = pauseCurrent ? "Pausiert" : "Abgebrochen";
         }
         catch (Exception ex)
         {
             if (peers != null) peers.Message = "Fehler beim Laden";
-            ShowError(ex);
+            if (queueRunning) failures.Add(item.Game.Title + " · " + ex.GetBaseException().Message);
+            else ShowError(ex);
         }
         finally
         {
             active = null;
             job = null;
-            Activity.Visibility = Visibility.Collapsed;
-            if (tab == 3 || tab == 2) tab = 0;
+            Activity.Visibility = PauseJob.Visibility = Visibility.Collapsed;
+            if (pauseCurrent) pending.Insert(0, new(item, true));
+            pauseCurrent = false;
+            SpeedLine.Text = "";
+            if (tab == LibraryTab.Updates) tab = LibraryTab.All;
             Render();
+            RunNext();
         }
     }
 
@@ -598,8 +634,9 @@ public partial class MainWindow : Window
     {
         sourceStart = peers?.FromServer ?? 0;
         peerStart = peers?.FromPeers ?? 0;
-        Sources.Text = "";
+        SpeedLine.Text = Sources.Text = "";
         Phase.Text = prefix + item.Label;
+        if (peers != null) peers.Message = "";
         Progress.IsIndeterminate = false;
         Progress.Value = 0;
         var interval = Stopwatch.StartNew();
@@ -609,6 +646,7 @@ public partial class MainWindow : Window
         {
             if (active != item || cancel.IsCancellationRequested) return;
             Phase.Text = prefix + item.Game.Title + "   ·   " + value.Stage;
+            SpeedLine.Text = "";
             Progress.IsIndeterminate = value.Total == 0;
             if (value.Total == 0) return;
             Progress.Value = value.Done * 100d / value.Total;
@@ -620,7 +658,7 @@ public partial class MainWindow : Window
                 if (speed > 0)
                 {
                     var left = TimeSpan.FromSeconds((value.Total - value.Done) / (double)speed);
-                    Phase.Text += $"   ·   {Size(speed)}/s   ·   {left:hh\\:mm\\:ss}";
+                    SpeedLine.Text = $"{Size(speed)}/s   ·   noch {left:hh\\:mm\\:ss}";
                 }
             }
         });
@@ -633,7 +671,7 @@ public partial class MainWindow : Window
         }, cancel.Token, online ? peers : null, prepare: downloadOnly));
     }
 
-    void Cancel(object sender, RoutedEventArgs e) => job?.Cancel();
+    void Cancel(object sender, RoutedEventArgs e) { pauseCurrent = false; job?.Cancel(); }
     void ShowError(Exception ex) => MessageBox.Show(this, ex.GetBaseException().Message,
         "LANlib", MessageBoxButton.OK, MessageBoxImage.Warning);
 }

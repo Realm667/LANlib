@@ -9,11 +9,13 @@ public sealed partial class PeerSession
     {
         Connection.Validate(release);
         active = release.Label;
+        activeHash = release.Hash;
+        void Report(long bytes) { Interlocked.Exchange(ref completedBytes, bytes); progress(bytes); }
         try
         {
             if (release.Blocks == null)
             {
-                await server.Download(release, file, progress, token);
+                await server.Download(release, file, Report, token);
                 return;
             }
 
@@ -40,7 +42,7 @@ public sealed partial class PeerSession
                 else pending.Add(i);
                 token.ThrowIfCancellationRequested();
             }
-            progress(done);
+            Report(done);
             shares[release.Hash] = new(release, file, new(release.Hash, map));
             await Announce();
             var order = pending.ToArray();
@@ -93,12 +95,12 @@ public sealed partial class PeerSession
                     if (fromPeer) Interlocked.Add(ref peerBytes, bytes.Length);
                     Interlocked.Add(ref received, bytes.Length);
                     done += bytes.Length;
-                    progress(done);
+                    Report(done);
                 }
                 if (order.Length > 1 && Interlocked.Exchange(ref announced, 1) == 0) await Announce();
             });
         }
-        finally { active = null; }
+        finally { active = activeHash = null; Interlocked.Exchange(ref completedBytes, 0); }
     }
 
     async Task ReadBlock(HttpClient source, HttpRequestMessage request, byte[] bytes, bool peer, CancellationToken token)

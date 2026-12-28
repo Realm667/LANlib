@@ -83,7 +83,7 @@ public partial class MainWindow
         void Apply(GameFilter value)
         {
             filter = value;
-            if (tab == 3) tab = 0;
+            if (tab == LibraryTab.Downloads) tab = LibraryTab.All;
             CloseOverlay(sender, e);
             Render();
         }

@@ -45,13 +45,15 @@ sealed class ServerView : WebView2
         web.Settings.AreBrowserAcceleratorKeysEnabled = false;
         web.Settings.IsBuiltInErrorPageEnabled = false;
         web.NewWindowRequested += (_, e) => e.Handled = true;
-        web.DownloadStarting += (_, e) => e.Cancel = true;
+        bool Backup(string url) => Local(url) && System.Text.RegularExpressions.Regex.IsMatch(
+            new Uri(url).AbsolutePath, @"^/backups/LANlib-\d{4}-\d{2}-\d{2}\.zip$");
+        web.DownloadStarting += (_, e) => e.Cancel = !Backup(e.DownloadOperation.Uri);
 
         bool Local(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) &&
             u.Scheme == origin.Scheme && u.Host == origin.Host && u.Port == origin.Port && u.UserInfo.Length == 0;
         web.NavigationStarting += (_, e) =>
         {
-            e.Cancel = !Local(e.Uri) || new Uri(e.Uri).AbsolutePath is not ("/" or "/login");
+            e.Cancel = !Local(e.Uri) || new Uri(e.Uri).AbsolutePath is not ("/" or "/login") && !Backup(e.Uri);
             if (!e.Cancel) Editing = false;
         };
         web.ServerCertificateErrorDetected += (_, e) =>

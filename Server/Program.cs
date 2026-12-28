@@ -100,6 +100,7 @@ static class Hosting
         var catalog = new Catalog(root, data, TimeSpan.FromSeconds(15));
         var hub = new NetworkHub(data, catalog);
         builder.Services.AddHostedService(_ => catalog);
+        builder.Services.AddHostedService(_ => new Maintenance(catalog, hub));
         if (!testRun) builder.Services.AddHostedService(_ => new LancadeFeed(catalog));
         WebAdmin.Configure(builder.Services);
         await using var app = builder.Build();
@@ -143,6 +144,7 @@ static class Hosting
             return Results.Json(updateCheck.Status);
         });
         catalog.MapManagement(admin);
+        catalog.MapTools(admin);
         var page = typeof(Catalog).Assembly.GetManifestResourceStream("LANlib.Server.Status.html")!;
         using var reader = new StreamReader(page);
         string status = reader.ReadToEnd();
@@ -155,7 +157,7 @@ static class Hosting
             return Results.Json(new
             {
                 host = Environment.MachineName, catalog.Message, catalog.Errors, catalog.Ready,
-                network, desktop, service, fingerprint = desktop ? pin : null, version = Updates.Current.ToString(), client = ClientDistribution.Available,
+                network, backup = catalog.BackupStatus, desktop, service, fingerprint = desktop ? pin : null, version = Updates.Current.ToString(), client = ClientDistribution.Available,
                 update = updateCheck?.Status,
                 profiles = desktop ? network.Clients.Select(c => new { c.Id, c.RealName, c.Computer, c.PlayerColor, c.Avatar }) : null,
                 lancade = new { enabled = catalog.LancadeEnabled, message = catalog.LancadeMessage,
@@ -293,6 +295,7 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
         string.Equals(Path.GetDirectoryName(path), ComponentsFolder, StringComparison.OrdinalIgnoreCase);
     bool AllowedPackage(string path) =>
         string.Equals(Path.GetDirectoryName(path), Path.TrimEndingDirectorySeparator(root), StringComparison.OrdinalIgnoreCase)
+        || string.Equals(Path.GetDirectoryName(path), WizardFolder, StringComparison.OrdinalIgnoreCase) && !Linked(WizardFolder)
         || ManagedPath(path) || InComponents(path) && !Linked(ComponentsFolder);
 
     void PackageChanged(object sender, FileSystemEventArgs change)
@@ -355,6 +358,7 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
             catch (Exception e)
             {
                 Console.Error.WriteLine(e.Message);
+                if (Ready) Log("Fehler", "Paketordner nicht erreichbar");
                 Ready = false;
                 Message = "Paketordner nicht erreichbar. Nächster Versuch in 15 Sekunden.";
             }
@@ -378,6 +382,15 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
         var observed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var settling = false;
         IEnumerable<FileInfo> archives = new DirectoryInfo(root).GetFiles("*.lanlib.zip").OrderBy(f => f.Name);
+        try
+        {
+            if (Directory.Exists(WizardFolder) && !Linked(WizardFolder))
+                archives = archives.Concat(new DirectoryInfo(WizardFolder).GetFiles("*.lanlib.zip").OrderBy(f => f.Name));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            errors.Add("Importordner nicht lesbar. Bitte Zugriffsrechte prüfen.");
+        }
         var components = new DirectoryInfo(ComponentsFolder);
         try
         {
@@ -491,12 +504,17 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
         if (!next.SequenceEqual(Files))
         {
             Package.Write(index, next);
+            foreach (var (hash, entry) in next)
+                if (!Files.TryGetValue(hash, out var old)) Log("Katalog", "Aufgenommen · " + entry.Info.Label);
+                else if (old.Info.Details?.Revision != entry.Info.Details?.Revision) Log("Katalog", "Metadaten · " + entry.Info.Label);
+            foreach (var hash in Files.Keys.Except(next.Keys)) Log("Katalog", "Entfernt · " + Files[hash].Info.Label);
             Files = next;
             Revision = Guid.NewGuid().ToString("N");
         }
         foreach (var path in finished) copies.TryRemove(path, out _);
         foreach (var path in dirty.Keys)
             if (!observed.Contains(path) && !File.Exists(path)) dirty.TryRemove(path, out _);
+        foreach (var error in errors.Except(Errors)) Log("Fehler", error);
         Errors = errors.ToArray();
         Message = $"Letzte Prüfung um {DateTime.Now:HH:mm:ss}";
         if (!settling || next.Count > 0) Ready = true;

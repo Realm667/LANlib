@@ -162,7 +162,7 @@ public partial class MainWindow
         var action = NextAction(game);
         bool needsUpdate = update && local != null;
         var title = needsUpdate ? new[] { game.Game.Title } : game.Game.Title.Split(" – ", 2);
-        GameTitle.Text = (meta?.Favorite == true ? "★  " : "") + title[0];
+        GameTitle.Text = title[0];
         GameTitle.ToolTip = game.Game.Title;
         ShowInstallation(InstallationBadge, action, local != null);
         InstallationBadge.Text = "●  " + InstallationBadge.Text;
@@ -184,7 +184,7 @@ public partial class MainWindow
             GameAction.Install => ("Installieren", "\uE7B8"),
             _ => ("Spielen", "\uE768")
         };
-        MainAction.IsEnabled = !updateRequired && job == null && (online || action != GameAction.Download);
+        PersonalDetails(game, action);
         Repair.Visibility = Reset.Visibility = local != null && !update ? Visibility.Visible : Visibility.Collapsed;
         Repair.IsEnabled = Reset.IsEnabled = GameStorage.IsEnabled = job == null;
 

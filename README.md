@@ -13,6 +13,23 @@ LANlib verteilt eigene Spielepakete im lokalen Netzwerk. Der Server verwaltet di
 
 Die Suche verwendet UDP 8743 im privaten IPv4-Subnetz und auf dem eigenen PC. Der Dienst legt beim Einrichten die passende Firewallregel an. Im Desktopbetrieb den Server im privaten Netzwerk zulassen. Falls Broadcasts zwischen VLANs gesperrt sind, verwende den Rechnernamen oder die IP-Adresse. Ist ein bestätigter Server nach einem IP-Wechsel nicht erreichbar, sucht LANlib erneut und übernimmt die neue Adresse erst nach Prüfung des gespeicherten TLS-Fingerabdrucks.
 
+## Persönliche Bibliothek und Downloads
+
+- **Auswahl** zeigt die sichtbaren Spiele gruppiert nach möglicher Aktion. Markiere einzelne Titel oder die ganze Gruppe. Du kannst mehrere Pakete herunterladen oder bereits heruntergeladene Spiele nacheinander installieren. Ein Download startet keine Installation.
+- Unter **Downloads** kannst du den laufenden Download pausieren, die Warteschlange fortsetzen, Titel mit **Zuerst** vorziehen und wartende Einträge entfernen. Eine Installation pausiert erst nach ihrem Abschluss. Die Reihenfolge gilt für die aktuelle Sitzung. Nach einem Neustart lassen sich bereits geprüfte Blöcke beim erneuten Herunterladen weiterverwenden.
+- Vor der Aktion zeigt LANlib den voraussichtlich verbleibenden Speicherplatz an. Für teilweise geladene P2P-Pakete rechnet die Vorschau vorsichtshalber mit der vollen Größe. Die Fortschrittsanzeige nennt Transferrate, geschätzte Restzeit und den Anteil von Server und P2P.
+- **Liste** schaltet die Bibliothek auf eine sortierbare Tabelle um. Klicke erneut auf denselben Spaltenkopf, um die Sortierung umzukehren.
+- Über **☆ ⋯** neben dem Titel verwaltest du persönliche Favoriten, siehst Spielzeit und letzten Start und kannst eine Desktop-Verknüpfung anlegen. Diese startet LANlib mit der Spiel-ID und nutzt auch bei bereits geöffnetem Client die normalen Update-, Profil- und Systemprüfungen. Serverfavoriten stehen unter **Empfohlen**.
+- **Zuletzt gespielt** zeigt die letzten fünf über LANlib gestarteten Spiele. Die Zeit zählt, solange LANlib und der Spielprozess oder ein im Paket deklarierter Folgeprozess laufen. Favoriten, Ansichtsmodus und Spielstatistik liegen im Windows-Benutzerprofil unter **%LOCALAPPDATA%\\LANlib\\Client\\library.json** und werden nicht übertragen.
+
+## Serververwaltung
+
+**Verfügbarkeit** zeigt pro Spiel und verbundenem PC den Paketstand. „Update lokal“ bedeutet, dass das Update noch installiert werden muss. Bei älteren Clients können Angaben fehlen. **Live-Transfers** zeigt den vom Client gemeldeten Fortschritt und die Netzwerkgeschwindigkeit. Der Graph summiert die Downloads der verbundenen PCs über die letzten zwei Minuten. Das Ereignisprotokoll speichert bis zu 300 Einträge lokal, einschließlich angezeigter PC- oder Spielernamen.
+
+**Paket erstellen** überträgt den ausgewählten Ordner vom Verwaltungsrechner an den Server. Prüfe den Ordner vorher auf persönliche Dateien. Die bisherige lanlib.json im Hauptverzeichnis wird durch die neuen Eingaben ersetzt. Unterordner bleiben erhalten. Wähle eine Startdatei und hinterlege bei Bedarf relative Pfade für Spielstände und Einstellungen. Das neue Paket landet unter **imports** im Paketordner. Der Windows-Dienst benötigt dort Änderungsrechte. Bestehende IDs werden nicht überschrieben. Nach dem Import kannst du Grafiken und Metadaten ergänzen.
+
+**Sicherungen** bietet tägliche ZIP-Dateien und einen manuellen Lauf. LANlib behält sieben Tagesstände unter **backups** im Server-Datenverzeichnis. Die Archive enthalten die XML-Dateien, Bilder, Netzwerk- und LANcade-Einstellungen sowie den Versionsindex. Spielearchive, Zertifikate, Anmeldesitzungen und Spielstände sind ausgeschlossen. Lade wichtige Stände zusätzlich auf einen anderen Datenträger. Zur manuellen Wiederherstellung den Server stoppen, die passenden Side-Ordner unter **games** neben die vorhandenen Pakete zurückkopieren und die Einstellungen aus **server.json** übernehmen. **network.json** und **versions.json** gehören in das Server-Datenverzeichnis.
+
 ## Programmupdates
 
 Im Client steht die laufende Version neben dem LANlib-Logo und in den Einstellungen. Im Dienstbetrieb vergleicht das Serverfenster unten die Version der Oberfläche mit der des laufenden Serverprozesses. Grün bedeutet Übereinstimmung. Bei einer Abweichung zeigt die gelbe Meldung, welche Seite älter ist. Ab Dienstversion 0.4.10 funktioniert die Anzeige schon vor der Anmeldung über die geprüfte lokale HTTPS-Verbindung. Bei älteren Diensten liest das Fenster die Version nach der Anmeldung aus der Webverwaltung. Fehlt die Angabe, bleibt der Vergleich offen. Im Browser steht die Serverversion neben dem Logo.
@@ -38,6 +55,8 @@ Beim Start schreibt der Dienst den öffentlichen SHA-256-Fingerabdruck in **%Pro
 Falls beide Wege ausfallen, öffne die Datei auf dem Server-PC mit Administratorrechten und übernimm den 64-stelligen Wert ins Fenster. Mit **Fingerabdruck prüfen** bestätigst du ihn für diese Sitzung. Die Zugriffsrechte des Dienstordners kannst du unverändert lassen.
 
 Auf den Spielkarten steht unten rechts die maximale Spielerzahl, sofern sie hinterlegt ist. Nicht installierte Titel erscheinen leicht transparent und entsättigt. Beim Überfahren mit der Maus blenden sie auf volle Deckkraft und Farbe und danach wieder zurück.
+
+Unter **Heruntergeladen** in der linken Navigation siehst du die Anzahl und die Liste der Spiele, deren aktuelles Paket lokal vorliegt und die noch nicht installiert sind. Behältst du das Paket bei der Deinstallation, erscheint das Spiel dort wieder. **Downloads** zeigt laufende Übertragungen. Neue Versionen bereits installierter Spiele findest du unter **Updates**.
 
 Ein Klick auf eine Spielkarte öffnet die kompakte Spieleansicht. Der Button neben dem Titel zeigt den nächsten Schritt an. Die Markierung **Heruntergeladen** in der Bibliothek bedeutet, dass das aktuelle Paket lokal zur Installation bereitliegt. Darunter siehst du Spielerzahl, Archivgröße, entpackte Größe und Paketdatum in einer Zeile. Links stehen Beschreibung und Medien, rechts die Spielmodi und die Ausstattung. **Mehr …** öffnet längere Beschreibungen vollständig.
 

@@ -28,7 +28,7 @@ public partial class MainWindow
         GuardLaunch(app);
         if (app.Release.Game.Launchers is not { Count: > 0 } profiles)
         {
-            library.Play(app).Dispose();
+            TrackPlay(app);
             return;
         }
         OpenOverlay("Spiel auswählen");
@@ -38,7 +38,7 @@ public partial class MainWindow
             ContentList.Children.Add(ActionButton(pair.Key, () =>
             {
                 if (job != null || library.Running(app)) return;
-                try { GuardLaunch(app); library.Play(app, pair.Key).Dispose(); CloseOverlay(this, new()); }
+                try { GuardLaunch(app); TrackPlay(app, pair.Key); CloseOverlay(this, new()); }
                 catch (Exception ex) { ShowError(ex); }
             }, pair.Key == preferred));
     }

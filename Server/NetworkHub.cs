@@ -29,7 +29,10 @@ sealed class NetworkHub
     void Expire()
     {
         foreach (var id in members.Where(p => p.Value.Seen < DateTime.UtcNow.AddSeconds(-15)).Select(p => p.Key).ToList())
+        {
+            catalog.Log("Verbindung", members[id].Info.Name + " getrennt");
             members.Remove(id);
+        }
     }
 
     public bool Change(Policy value)
@@ -80,6 +83,14 @@ sealed class NetworkHub
                 UpdateVersion = running != null && target > running ? target.ToString() : null };
             var offers = info.Offers.Where(x => catalog.Files.ContainsKey(x.Hash)).ToArray();
             saved += Math.Max(0, info.Received - (previous?.Info.Received ?? info.Received));
+            if (previous == null) catalog.Log("Verbindung", info.Name + " verbunden");
+            if (info.Active != null && previous?.Info.Active != info.Active)
+                catalog.Log("Download", info.Name + " · " + info.Active);
+            foreach (var offer in offers.Where(o => o.Map == null))
+                if (previous != null && !previous.Info.Offers.Any(o => o.Hash == offer.Hash && o.Map == null))
+                    catalog.Log("Download", info.Name + " · Paket lokal verfügbar · " + catalog.Files.GetValueOrDefault(offer.Hash)?.Info.Label);
+            if (info.Status != previous?.Info.Status && info.Status?.Contains("Fehler") == true)
+                catalog.Log("Fehler", info.Name + " · " + info.Status);
             members[info.Id] = new(info with { Offers = offers }, address, DateTime.UtcNow);
             Source[] peers = policy.Enabled ? members.Values
                 .Where(m => m.Info.Id != info.Id && m.Info.Port > 0 && m.Info.Offers.Length > 0 &&
@@ -102,7 +113,7 @@ sealed class NetworkHub
                 return new ClientInfo(info.Id, info.Name, m.Address, games, info.Active, info.Down, info.Up,
                     info.Status,
                     info.Installed, info.Ready, info.Offers.Where(o => o.Map == null).Select(o => o.Hash).ToArray(),
-                    info.ClientVersion, info.UpdateVersion)
+                    info.ClientVersion, info.UpdateVersion, info.Outdated, info.ActiveHash, info.CompletedBytes)
                     { RealName = info.RealName, Computer = info.Computer, PlayerColor = info.PlayerColor, Avatar = info.Avatar };
             }).ToArray());
         }

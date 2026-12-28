@@ -73,9 +73,10 @@
   <Grid Grid.Row="1" Grid.Column="1" Name="MainContent" Margin="26,24,26,20" MaxWidth="1800">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
    <Border x:Name="Activity" Background="{StaticResource Panel}" CornerRadius="9" Padding="16,12" Margin="0,0,0,15" Visibility="Collapsed">
-    <DockPanel><Button Content="Abbrechen" DockPanel.Dock="Right" Click="Cancel" Margin="20,0,0,0"/>
+    <DockPanel><Button Name="PauseJob" DockPanel.Dock="Right" Content="Pause" Click="PauseClick" Visibility="Collapsed" Margin="8,0,0,0"/><Button Content="Abbrechen" DockPanel.Dock="Right" Click="Cancel" Margin="20,0,0,0"/>
      <StackPanel VerticalAlignment="Center">
-      <TextBlock x:Name="Phase" TextTrimming="CharacterEllipsis"/>
+      <TextBlock x:Name="Phase" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+      <TextBlock Name="SpeedLine" Foreground="{StaticResource Mint}" FontSize="13"/>
       <TextBlock Name="Sources" Foreground="#78FFD1" FontSize="14"/>
       <ProgressBar x:Name="Progress" Height="5" Margin="0,8,0,0" Foreground="#5BF4EA" Background="#363550" BorderThickness="0"/>
      </StackPanel>
@@ -84,19 +85,22 @@
    <Grid Grid.Row="1" Name="LibraryView">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
     <DockPanel Margin="0,0,0,18">
-    <TextBox x:Name="Search" DockPanel.Dock="Right" Width="152" TextChanged="SearchChanged" ToolTip="Titel suchen" AutomationProperties.Name="Titel suchen"/>
-    <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="8,0">Suche</TextBlock>
+    <Button Name="LayoutToggle" DockPanel.Dock="Right" Content="Liste" Click="ToggleLayout" Padding="10,7" Margin="6,0,0,0"/>
+    <Button Name="BatchButton" DockPanel.Dock="Right" Content="Auswahl" Click="SelectBatch" Padding="10,7" Margin="6,0,0,0"/>
+    <TextBox x:Name="Search" Margin="6,0,0,0" DockPanel.Dock="Right" Width="124" TextChanged="SearchChanged" ToolTip="Titel suchen" AutomationProperties.Name="Titel suchen"/>
     <Button Name="FilterButton" DockPanel.Dock="Right" Content="Filter" Click="OpenFilter" Padding="12,9"/>
     <Border DockPanel.Dock="Right" Width="6"/>
-    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left"><StackPanel Orientation="Horizontal" VerticalAlignment="Center">
      <TextBlock x:Name="Section" Style="{StaticResource Heading}" FontSize="32" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
      <Border CornerRadius="14" Margin="10,3,0,0" Padding="10,3" VerticalAlignment="Center" Background="#292844">
       <TextBlock Name="GameCount" Foreground="{StaticResource Mint}" FontSize="14" FontWeight="Bold"/>
      </Border>
-    </StackPanel>
+    </StackPanel></Viewbox>
    </DockPanel>
    <ScrollViewer Grid.Row="1" ScrollChanged="ContentScrollChanged" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
     <StackPanel>
+     <StackPanel Name="TransferList"/>
+     <StackPanel Name="TableView"/>
      <TextBlock x:Name="Hint" TextWrapping="Wrap" Foreground="{StaticResource Muted}"/>
      <UniformGrid x:Name="Cards" Margin="-7,0,-7,0" UseLayoutRounding="False" SnapsToDevicePixels="True" SizeChanged="CardsSizeChanged"/>
     </StackPanel>
@@ -132,10 +136,13 @@
        <Button Name="Cover" Click="OpenCover" Style="{StaticResource ArtButton}" ToolTip="Titelgrafik vergrößern"/>
        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="16,0">
         <TextBlock Name="Tagline" Foreground="{StaticResource Mint}" FontFamily="{StaticResource Strong}" FontWeight="Bold" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-        <TextBlock Name="GameTitle" Style="{StaticResource Heading}" FontSize="38" TextTrimming="CharacterEllipsis" Margin="0,1,0,4"/>
+        <DockPanel>
+        <Button Name="PersonalMenu" DockPanel.Dock="Right" Style="{StaticResource DetailLink}" FontSize="20" Padding="7,0" Click="OpenPersonal" ToolTip="Favorit, Spielzeit und Desktop-Verknüpfung"/>
+        <TextBlock Name="GameTitle" Style="{StaticResource Heading}" FontSize="38" TextTrimming="CharacterEllipsis" Margin="0,1,0,4"/></DockPanel>
         <WrapPanel>
          <TextBlock Name="GameFacts" Foreground="#D8D6F2" FontSize="13" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
          <TextBlock Name="InstallationBadge" FontSize="13" ToolTip="Auf diesem PC"/>
+         <TextBlock Name="PersonalStats" FontSize="12" Margin="8,0,0,0" Foreground="{StaticResource Muted}"/>
         </WrapPanel>
        </StackPanel>
        <StackPanel Name="ActionStack" Grid.Column="2" VerticalAlignment="Center">
