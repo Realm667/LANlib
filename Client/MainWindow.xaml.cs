@@ -297,7 +297,7 @@ public partial class MainWindow : Window
             var releases = await server.Listing(value => revision = value);
             var next = new Library(Location.Text);
             next.List();
-            var settings = new Preferences(next.SavedLocation, server, options, prefs.GameNickname, addresses, prefs.List);
+            var settings = prefs with { Location = next.SavedLocation, Server = server, Network = options, Addresses = addresses };
             var previous = (cache, catalog, catalogRevision, online);
             AcceptCatalog(server, releases, revision);
             try { Package.Write(SettingsPath, settings); }
@@ -364,19 +364,19 @@ public partial class MainWindow : Window
             (online ? prefs.Server.InternetToken == null ? "● LAN  ·  " : "● Internet  ·  " : "Offline  ·  ") + new Uri(prefs.Server.Address).Host;
         Network.ToolTip = prefs.Server?.Address;
         Network.Foreground = (Brush)FindResource(online ? "Green" : "Muted");
-        int gameCount = installed.Keys.Count(id => !id.StartsWith("runtime-", StringComparison.Ordinal));
+        int gameCount = installed.Keys.Count(ClientCatalog.IsGame);
         Storage.Text = Path.GetPathRoot(library.Root) + "   ·   " + gameCount + (gameCount == 1 ? " Spiel" : " Spiele");
         Storage.ToolTip = library.Root;
         SettingsButton.IsEnabled = job == null;
         var notices = new List<string>();
         int fresh = cache?.Unread.Count ?? 0;
-        int upgrades = catalog.Count(r => !r.Game.Id.StartsWith("runtime-", StringComparison.Ordinal) && Update(r));
+        int upgrades = catalog.Count(r => ClientCatalog.IsGame(r.Game.Id) && Update(r));
         if (fresh > 0) notices.Add($"{fresh} neu");
         if (upgrades > 0) notices.Add(upgrades == 1 ? "1 Update" : $"{upgrades} Updates");
         CatalogNotice.Text = string.Join("   ·   ", notices);
         CatalogNotice.Visibility = notices.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         var available = catalog.Concat(installed.Values.Select(app => app.Release)).Concat(archived)
-            .Where(g => !g.Game.Id.StartsWith("runtime-", StringComparison.Ordinal))
+            .Where(g => ClientCatalog.IsGame(g.Game.Id))
             .GroupBy(g => g.Game.Id).Select(g => g.MaxBy(r => Version.Parse(r.Game.Version))!)
             .OrderBy(g => g.Game.Title).ToList();
         var downloaded = available.Where(g => !installed.ContainsKey(g.Game.Id) && NextAction(g) == GameAction.Install)

@@ -1,7 +1,16 @@
 namespace LANlib;
 
 public record Preferences(string Location, Connection? Server, Sharing? Network = null, string? GameNickname = null,
-    ServerAddresses? Addresses = null, bool List = false);
+    ServerAddresses? Addresses = null, bool List = false, bool GameNicknameDisabled = false)
+{
+    // Only a manual override belongs in settings. Resolve the profile name from the current session.
+    public string? ResolveGameNickname(string? nickname)
+    {
+        if (GameNicknameDisabled) return null;
+        var value = GameNickname ?? nickname;
+        return GameNames.Valid(value) ? value : null;
+    }
+}
 
 public static class PortableSettings
 {

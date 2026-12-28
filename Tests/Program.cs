@@ -220,6 +220,11 @@ try
     Check(baseline.Unread.Count == 0 && baseline.Changed.Count == 0, "Erstverbindung ohne falsche Neu-Markierungen");
     var initial = releases.Single(r => r.Game.Id == "signal");
     var probe = releases.Single(r => r.Game.Id == "probe");
+    Release Setup(string id) => probe with { Game = probe.Game with { Id = "runtime-" + id } };
+    var nameGames = ClientCatalog.PlayerGames([initial, Setup("openal")],
+        [initial, Setup("physx"), Setup("directx")], [probe, Setup("vc14-x64"), Setup("future")]).ToArray();
+    Check(nameGames.Length == 2 && nameGames.Contains(initial) && nameGames.Contains(probe),
+        "Spielername zeigt jedes Spiel einmal und keine Komponenten aus Installation, Katalog oder Archiv");
     var lancade = initial with { Game = initial.Game with { Id = "lancade", Title = "LANcade" } };
     var full = CatalogCache.Refresh(baseline, [.. releases, lancade]);
     var filtered = ClientCatalog.Refresh(full, await connection.Listing());

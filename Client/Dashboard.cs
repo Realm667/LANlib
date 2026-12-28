@@ -35,7 +35,8 @@ public partial class MainWindow
         var signedIn = profile != null && !legacyProfile;
         AccountState.Text = signedIn ? "LANdash · " + profile!.Nickname : "Für den Internetzugriff anmelden";
         AccountLogin.Content = signedIn ? "Konto wechseln" : "Mit LANdash anmelden";
-        ConfigurePlayer();
+        // Connect configures the selected library after validating the server and storage location.
+        ConfigurePlayer(sync: Config.IsEnabled);
         playerBrush = profile?.Color is string color && Regex.IsMatch(color, @"\A#[0-9A-Fa-f]{6}\z")
             ? (Brush?)new BrushConverter().ConvertFromString(color) : null;
         Nick.Text = PlayerName ?? "LANdash verbinden";
@@ -109,7 +110,7 @@ public partial class MainWindow
         }
         else ContentList.Children.Add(name);
         if (profile.RealName != null) AddParagraph(profile.RealName);
-        AddParagraph("Dein Nickname erscheint in der Serverübersicht und in neu eingerichteten Spielvorlagen.");
+        AddParagraph("Dein Nickname erscheint in der Serverübersicht. Unter „Spielername“ kannst du für Spiele einen anderen Namen festlegen.");
         if (legacyProfile)
         {
             AddParagraph("Dieses Profil nutzt noch die frühere LANcade-Kopplung. Verbinde LANlib einmal separat, bevor du dich neu bei LANcade anmeldest. Deine bisherige Kopplung bleibt erhalten.");

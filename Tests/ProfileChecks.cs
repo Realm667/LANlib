@@ -132,6 +132,17 @@ static class ProfileChecks
         File.WriteAllText(Path.Combine(legacy,"library.json"),"""{"list":true,"games":{"privateHistory":true}}""");
         PortableSettings.InitializeClient(file,legacy,"games");
         var prefs = Package.Read<Preferences>(file);
+        check(prefs.ResolveGameNickname("DashboardName") == "Probe", "Gespeicherter eigener Name hat vor LANdash Vorrang");
+        var defaults = System.Text.Json.JsonSerializer.Deserialize<Preferences>("""{"location":"games","server":null}""", Package.Json)!;
+        check(defaults.ResolveGameNickname(null) == null && defaults.ResolveGameNickname("First_42") == "First_42" &&
+            defaults.ResolveGameNickname("Second") == "Second" && defaults.GameNickname == null,
+            "Bestehende Standardkonfiguration folgt LANdash bei Anmeldung, Namenswechsel und Abmeldung");
+        check(defaults.ResolveGameNickname("Open") == null && defaults.ResolveGameNickname("Mit Leerzeichen") == null &&
+            defaults.ResolveGameNickname("01234567890123456") == null, "Ungeeignete LANdash-Namen gelangen nicht in die Namensautomatik");
+        var disabled = Path.Combine(first, "disabled.json");
+        Package.Write(disabled, defaults with { GameNicknameDisabled = true });
+        check(Package.Read<Preferences>(disabled).ResolveGameNickname("First_42") == null,
+            "Ausgeschaltete Automatik bleibt nach Neustart und Anmeldung aus");
         check(prefs.Location=="games" && prefs.GameNickname=="Probe" && prefs.Network?.Upload==4 && prefs.List &&
             !File.ReadAllText(file).Contains("secret-token") && !File.ReadAllText(file).Contains("privateHistory"),
             "Client übernimmt Einstellungen ohne Zugangsdaten und Spielverlauf");

@@ -314,7 +314,9 @@ Unter **Deinstallieren** wählst du, ob du das Paket der installierten Version b
 
 ## Spielername für die Spiele
 
-Im Client unter **Spielername** einen gemeinsamen Namen eingeben und **Übernehmen** wählen. Die automatische Übernahme gilt für installierte Spiele, spätere Installationen, Reparaturen, Updates und Spielstarts. Der LANdash-Name bleibt unabhängig. Die Übersicht zur Namenssetzung erklärt Profilpfade, Voraussetzungen und manuelle Ausnahmen.
+Nach der Anmeldung verwendet LANlib deinen LANdash-Nickname für unterstützte Spiele. Auch beim Aktualisieren des Profils folgt der Spielername dem Nickname. Im Client unter **Spielername** kannst du einen eigenen Namen eingeben und **Übernehmen** wählen. Diese Einstellung hat in dieser Installation Vorrang und ändert dein LANdash-Profil nicht. Mit **LANdash verwenden** wechselst du wieder zum aktuellen Profilnamen. **Automatik aus** bleibt auch nach einer erneuten Anmeldung wirksam. Bereits eingetragene Namen bleiben in den Spielen erhalten.
+
+Die Automatik gilt für installierte Spiele, spätere Installationen, Reparaturen, Updates und Spielstarts. Laufende Spiele übernehmen Änderungen beim nächsten Start. Falls dein Nickname die Namensregeln der Spiele nicht erfüllt, wähle einen eigenen Namen mit 1 bis 16 Zeichen aus A–Z, a–z, 0–9, Punkt, Bindestrich oder Unterstrich. Mindestens ein Buchstabe oder eine Zahl ist erforderlich. „Open“ und „Closed“ sind reserviert. Die Übersicht zeigt nur Spiele und erklärt manuelle Ausnahmen.
 
 ## Profil aus LANdash
 

@@ -8,16 +8,52 @@ namespace LANlib;
 
 public partial class MainWindow
 {
-    void ConfigurePlayer()
+    void ConfigurePlayer(bool sync = true)
     {
         library.Player = PlayerName ?? Environment.UserName;
-        library.GameNickname = GameNames.Valid(prefs.GameNickname) ? prefs.GameNickname : null;
+        var previous = library.GameNickname;
+        library.GameNickname = prefs.ResolveGameNickname(profile?.Nickname);
         NameLink.ToolTip = library.GameNickname is { } nick ? "Im Spiel · " + nick : "Namen für Spiele festlegen";
+        if (sync && prefs.GameNickname == null && library.GameNickname is { } current && current != previous)
+            _ = SyncProfileName();
     }
 
-    bool applyingName;
+    Task nameSync = Task.CompletedTask;
+    bool applyingName => !nameSync.IsCompleted;
 
-    void OpenGameName(object sender, RoutedEventArgs e)
+    async Task SyncProfileName()
+    {
+        try { await ApplyToInstalled(); }
+        catch (Exception ex)
+        {
+            // A busy or unavailable library must not invalidate a successful sign-in.
+            System.Diagnostics.Debug.WriteLine(ex);
+            NameLink.ToolTip = "Spielprofile konnten nicht aktualisiert werden. LANlib versucht es beim Spielstart erneut.";
+        }
+    }
+
+    Task<NameResult[]> ApplyToInstalled()
+    {
+        var target = library;
+        var snapshot = cache;
+        var name = target.GameNickname;
+        var previous = nameSync;
+        async Task<NameResult[]> Apply()
+        {
+            try { await previous; }
+            catch (Exception) { /* The preceding request reports its own failure. */ }
+            if (target != library || name == null || name != target.GameNickname) return [];
+            return await Task.Run(() => ClientCatalog.InstalledGames(target, snapshot).Values
+                .Where(a => ClientCatalog.IsGame(a.Release.Game.Id) && target.NameSupportFor(a).Mode == NameMode.File)
+                .TakeWhile(_ => target.GameNickname == name)
+                .Select(target.ApplyNickname).ToArray());
+        }
+        var task = Apply();
+        nameSync = task;
+        return task;
+    }
+
+    async void OpenGameName(object sender, RoutedEventArgs e)
     {
         OpenOverlay("Spielername");
         var page = overlayId;
@@ -30,12 +66,13 @@ public partial class MainWindow
             VerticalAlignment = VerticalAlignment.Center
         };
 
-        OverlayHeader.Children.Add(Label("Gilt für installierte und künftige Spiele auf diesem PC. Auch lokale Windows-Spielprofile werden angepasst. Dein LANdash-Profil bleibt unverändert.", muted, 15));
+        OverlayHeader.Children.Add(Label("LANlib verwendet deinen LANdash-Nickname für unterstützte Spiele und lokale Spielprofile. Ein eigener Spielername gilt nur auf diesem PC.", muted, 15));
         var input = new TextBox { Text = library.GameNickname ?? PlayerName ?? "", MinWidth = 160,
             Margin = new Thickness(0, 0, 10, 12), VerticalContentAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(input, "Name im Spiel");
         var status = Label("", mint);
-        status.Margin = new Thickness(0, 0, 0, 10);
+        var follow = new Button { Content = "LANdash verwenden", Padding = new Thickness(12, 6, 12, 6),
+            Margin = new Thickness(10, 0, 0, 0), ToolTip = "Eigenen Spielernamen entfernen und dem LANdash-Profil folgen" };
         var actions = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
         var apply = new Button { Content = "Übernehmen", Style = (Style)FindResource("Primary"), Margin = new Thickness(0, 0, 8, 12) };
         var copy = ActionButton("Kopieren", () =>
@@ -44,6 +81,7 @@ public partial class MainWindow
             catch (Exception) { Feedback("Zwischenablage ist belegt.", true); }
         });
         var disable = new Button { Content = "Automatik aus", Margin = new Thickness(0, 0, 0, 12) };
+        follow.Click += (_, _) => Save(true, followProfile: true);
         apply.Click += (_, _) => Save(true);
         disable.Click += (_, _) => Save(false);
         foreach (var b in new[] { disable, copy, apply })
@@ -53,7 +91,11 @@ public partial class MainWindow
         }
         actions.Children.Add(input);
         OverlayHeader.Children.Add(actions);
-        OverlayHeader.Children.Add(status);
+        var source = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+        DockPanel.SetDock(follow, Dock.Right);
+        source.Children.Add(follow);
+        source.Children.Add(status);
+        OverlayHeader.Children.Add(source);
 
         void Feedback(string text, bool warn = false)
         {
@@ -65,20 +107,23 @@ public partial class MainWindow
         {
             var name = input.Text.Trim();
             apply.IsEnabled = !applyingName && GameNames.Valid(name);
-            disable.IsEnabled = !applyingName && library.GameNickname != null;
+            disable.IsEnabled = !applyingName && !prefs.GameNicknameDisabled;
+            follow.Visibility = prefs.GameNicknameDisabled || prefs.GameNickname != null ? Visibility.Visible : Visibility.Collapsed;
+            follow.IsEnabled = !applyingName;
             copy.IsEnabled = name.Length != 0;
             if (!showHint) return;
             if (applyingName) Feedback("Spielprofile werden aktualisiert …");
-            else if (!apply.IsEnabled) Feedback(GameNames.Rules, name.Length != 0);
-            else if (library.GameNickname == name) Feedback("Automatisch aktiv · " + name);
+            else if (prefs.GameNicknameDisabled && name == (PlayerName ?? "")) Feedback("Automatik aus");
+            else if (prefs.GameNickname == null && profile == null && name.Length == 0) Feedback("Melde dich bei LANdash an oder gib einen eigenen Spielernamen ein.");
+            else if (!apply.IsEnabled) Feedback((name == profile?.Nickname ? "Bitte wähle für Spiele einen anderen Namen. " : "") + GameNames.Rules, name.Length != 0);
+            else if (library.GameNickname == name) Feedback((prefs.GameNickname == null ? "Von LANdash · " : "Eigener Spielername · ") + name);
             else Feedback("Mit „Übernehmen“ wird der Name gespeichert und vor jedem Spielstart geprüft.");
         }
 
         void Rows()
         {
             ContentList.Children.Clear();
-            var items = installed.Values.Select(a => a.Release).Concat(catalog).Concat(archived)
-                .DistinctBy(r => r.Game.Id).OrderBy(r => r.Game.Title)
+            var items = ClientCatalog.PlayerGames(installed.Values.Select(a => a.Release), catalog, archived)
                 .Select(r => (Game: r.Game, Info: installed.TryGetValue(r.Game.Id, out var app)
                     ? library.NameSupportFor(app) : GameNames.Describe(r.Game.Id))).ToArray();
             if (items.Length == 0) AddParagraph("Die Spiele erscheinen hier, sobald eine Bibliothek geladen ist.");
@@ -126,45 +171,40 @@ public partial class MainWindow
             }
         }
 
-        async void Save(bool enable)
+        async void Save(bool enable, bool followProfile = false)
         {
-            if (applyingName || (enable && !apply.IsEnabled)) return;
-            var target = library;
-            var newName = enable ? input.Text.Trim() : null;
+            if (applyingName || (enable && !followProfile && !apply.IsEnabled)) return;
+            var manual = enable && !followProfile && input.Text.Trim() != profile?.Nickname ? input.Text.Trim() : null;
             try
             {
-                var settings = prefs with { GameNickname = newName };
+                var settings = prefs with { GameNickname = manual, GameNicknameDisabled = !enable };
                 Package.Write(SettingsPath, settings);
                 prefs = settings;
-                ConfigurePlayer();
-                if (!enable)
+                ConfigurePlayer(sync: false);
+                input.Text = library.GameNickname ?? PlayerName ?? "";
+                if (library.GameNickname is not { } newName)
                 {
-                    input.Text = PlayerName ?? "";
                     Validate();
                     Rows();
-                    Feedback("Automatik aus. Bereits gespeicherte Spielnamen bleiben erhalten.");
+                    if (!enable) Feedback("Automatik aus. Bereits gespeicherte Spielnamen bleiben erhalten.");
                     return;
                 }
-                applyingName = true;
                 input.IsEnabled = false;
+                var update = ApplyToInstalled();
                 Validate();
-                var results = await Task.Run(() => ClientCatalog.InstalledGames(target, cache).Values
-                    .Where(a => target.NameSupportFor(a).Mode == NameMode.File)
-                    .Select(target.ApplyNickname).ToArray());
+                var results = await update;
                 if (page != overlayId) return;
                 Rows();
                 var pending = results.Count(r => !r.Success);
                 var summary = results.Length == 0 ? "Bereit für künftige Installationen" :
                     $"Lokale Profile aktualisiert · {results.Length - pending} von {results.Length}";
-                Feedback($"Aktiv · {newName}    ·    {summary}", pending > 0);
+                Feedback($"{(manual == null ? "Von LANdash" : "Eigener Spielername")} · {newName}   ·   {summary}", pending > 0);
             }
             catch (Exception ex) { Feedback("Fehler beim Speichern oder Übernehmen. " + ex.Message, true); }
             finally
             {
-                applyingName = false;
                 input.IsEnabled = true;
-                if (page != overlayId && Overlay.IsVisible && DialogTitle.Text == "Spielername") OpenGameName(this, new());
-                else Validate(false);
+                Validate(false);
             }
         }
 
@@ -174,5 +214,11 @@ public partial class MainWindow
         Rows();
         input.Focus();
         input.SelectAll();
+        if (applyingName)
+        {
+            try { await nameSync; }
+            catch (Exception) { /* The sync request reports errors. */ }
+            if (page == overlayId) { Validate(); Rows(); }
+        }
     }
 }
