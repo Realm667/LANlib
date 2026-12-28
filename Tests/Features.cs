@@ -62,6 +62,17 @@ static class Features
         bool blocked = false;
         try { lib.Remove(original, Removal.Everything, true); } catch (IOException) { blocked = true; }
         Check(blocked, "Veraltete Löschanfrage abgewiesen");
+        var archive = lib.Archive(item);
+        var other = Path.Combine(Path.GetDirectoryName(archive)!, new string('b', 64) + ".zip");
+        File.Copy(archive, other);
+        lib.Remove(Row(), Removal.InstallationAndArchive);
+        Check(lib.List().Count == 0 && !File.Exists(archive) && !File.Exists(archive + ".json") &&
+            File.Exists(other) && Row().Saved != null, "Deinstallation löscht nur das gewählte Versionspaket");
+        File.Move(other, archive);
+        await lib.Install(item, null, false, _ => {}, default);
+        app = lib.List().Single().Value;
+        Check(File.ReadAllText(Path.Combine(lib.Folder(app),"scores/best.txt")) == "230",
+            "Gesicherter Spielstand nach Deinstallation mit Paketlöschung");
         lib.Remove(Row(), Removal.Archive, hash: item.Hash);
         Check(!File.Exists(lib.Archive(item)) && File.Exists(Path.Combine(lib.Folder(app), item.Game.Exe)), "Archiv separat entfernt");
         lib.Remove(Row(), Removal.Everything);

@@ -120,7 +120,7 @@
     <ScrollViewer Name="GameScroll" ScrollChanged="ContentScrollChanged" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
      <Grid Name="GameContent" Height="{Binding ActualHeight, ElementName=GameView}" MinHeight="385" MaxHeight="780" MaxWidth="1400" VerticalAlignment="Top" SizeChanged="ResizeDetails">
       <Grid.RowDefinitions>
-       <RowDefinition Height="26*" MinHeight="{Binding ActualHeight, ElementName=ActionStack}" MaxHeight="200"/>
+       <RowDefinition Height="26*" MinHeight="94" MaxHeight="200"/>
        <RowDefinition Height="18*" MinHeight="72" MaxHeight="126"/>
        <RowDefinition Height="56*"/>
        <RowDefinition Height="Auto"/>
@@ -138,7 +138,7 @@
          <TextBlock Name="InstallationBadge" FontSize="13" ToolTip="Auf diesem PC"/>
         </WrapPanel>
        </StackPanel>
-       <StackPanel Name="ActionStack" Grid.Column="2" VerticalAlignment="Center" MinHeight="94">
+       <StackPanel Name="ActionStack" Grid.Column="2" VerticalAlignment="Center">
         <Button Style="{StaticResource Primary}" Name="MainAction" Click="Act" Padding="5,10">
          <StackPanel Orientation="Horizontal">
           <TextBlock Name="ActionIcon" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -154,12 +154,6 @@
            <TextBlock Text="Wichtige Information"/>
           </StackPanel>
          </Viewbox>
-        </Button>
-        <Button Name="LoadArchive" Click="PreloadGame" Margin="0,8,0,0" FontSize="14" Padding="4,9">
-         <StackPanel Orientation="Horizontal">
-          <TextBlock Text="&#xE7B8;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,8,0"/>
-          <TextBlock Text="Archiv vorladen"/>
-         </StackPanel>
         </Button>
        </StackPanel>
       </Grid>

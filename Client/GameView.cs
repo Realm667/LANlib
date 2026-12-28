@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -60,10 +59,6 @@ public partial class MainWindow
     }
 
     void ManageGame(object sender, RoutedEventArgs e) => ShowStorage(selected?.Game.Id);
-    void PreloadGame(object sender, RoutedEventArgs e)
-    {
-        if (selected is { } game && online) PrepareOne(game);
-    }
 
     void OpenWebsite(object sender, RoutedEventArgs e)
     {
@@ -164,15 +159,15 @@ public partial class MainWindow
         var meta = game.Details;
         installed.TryGetValue(game.Game.Id, out var local);
         bool update = Update(game);
-        bool cached = File.Exists(library.Archive(game));
+        var action = NextAction(game);
         bool needsUpdate = update && local != null;
         var title = needsUpdate ? new[] { game.Game.Title } : game.Game.Title.Split(" – ", 2);
         GameTitle.Text = (meta?.Favorite == true ? "★  " : "") + title[0];
         GameTitle.ToolTip = game.Game.Title;
-        ShowInstallation(InstallationBadge, local != null);
+        ShowInstallation(InstallationBadge, action, local != null);
         InstallationBadge.Text = "●  " + InstallationBadge.Text;
         var edition = title.Length == 2 ? title[1].ToUpperInvariant() + "  ·  " : "";
-        var prefix = local == null && cached ? "Vorgeladen   ·   " : edition == "" ? "VERSION  " : "";
+        var prefix = edition == "" ? "VERSION  " : "";
         Tagline.Text = needsUpdate ? $"Update erforderlich   {local!.Release.Game.Version}  →  {game.Game.Version}" :
             edition + prefix + game.Game.Version;
         GameMetadata(meta);
@@ -183,13 +178,15 @@ public partial class MainWindow
         PackageDate.Text = DateOnly.TryParse(meta?.Date, out var date) ? date.ToString("dd.MM.yyyy") : "Offen";
         ShowGameplay(game);
         WebsiteButton.Visibility = Sidecar.IsWebsite(meta?.Website ?? "") ? Visibility.Visible : Visibility.Collapsed;
-        (ActionLabel.Text, ActionIcon.Text) = local == null ? ("Installieren", "\uE896") :
-            update ? ("Aktualisieren", "\uE895") : ("Spielen", "\uE768");
-        MainAction.IsEnabled = !updateRequired && job == null && (online || local != null && !update || cached);
+        (ActionLabel.Text, ActionIcon.Text) = action switch
+        {
+            GameAction.Download => ("Herunterladen", "\uE896"),
+            GameAction.Install => ("Installieren", "\uE7B8"),
+            _ => ("Spielen", "\uE768")
+        };
+        MainAction.IsEnabled = !updateRequired && job == null && (online || action != GameAction.Download);
         Repair.Visibility = Reset.Visibility = local != null && !update ? Visibility.Visible : Visibility.Collapsed;
         Repair.IsEnabled = Reset.IsEnabled = GameStorage.IsEnabled = job == null;
-        LoadArchive.Visibility = online && !cached ? Visibility.Visible : Visibility.Collapsed;
-        LoadArchive.IsEnabled = job == null;
 
         var key = ArtKey(game, "0");
         var tile = images.ContainsKey(key) || images.ContainsKey(ArtKey(game, "logo")) ? Picture(game) : room;

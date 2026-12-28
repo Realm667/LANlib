@@ -9,7 +9,7 @@ LANlib verteilt eigene Spielepakete im lokalen Netzwerk. Der Server verwaltet di
 1. Speichere **LANlib.Server.exe** auf dem Server-PC in einem beschreibbaren Ordner. Wähle im Serverfenster einen separaten Paketordner und klicke auf **Server starten**. Die Downloads enthalten keine Spiele.
 2. Speichere **LANlib.exe** auf jedem Spiele-PC in einem eigenen beschreibbaren Ordner. Die Schaltfläche **Client-Link kopieren** im Serverfenster liefert auch einen direkten LAN-Download. Beim Erstbezug über das LAN den Zertifikatsfingerabdruck prüfen.
 3. Der Client sucht beim ersten Start automatisch nach LANlib-Servern. Ein Treffer wird vorausgefüllt. Bei mehreren Treffern einen Server auswählen und **Verbinden** anklicken. Über **Einstellungen → Im LAN suchen** kannst du die Suche wiederholen oder die Adresse manuell eingeben. Vergleiche den SHA-256-Fingerabdruck im Client mit dem Serverfenster. LANlib merkt sich Server und Zertifikat.
-4. Öffne eine Kachel und wähle **Installieren**. Spiele und Archive liegen standardmäßig in **games** neben der Client-EXE. Der Client reagiert auf Katalogmeldungen und prüft zusätzlich alle 30 Sekunden auf Änderungen.
+4. Öffne eine Kachel und wähle **Herunterladen**. Nach dem Download klickst du auf **Installieren** und anschließend auf **Spielen**. Spiele und Archive liegen standardmäßig in **games** neben der Client-EXE. Der Client reagiert auf Katalogmeldungen und prüft zusätzlich alle 30 Sekunden auf Änderungen.
 
 Die Suche verwendet UDP 8743 im privaten IPv4-Subnetz und auf dem eigenen PC. Der Dienst legt beim Einrichten die passende Firewallregel an. Im Desktopbetrieb den Server im privaten Netzwerk zulassen. Falls Broadcasts zwischen VLANs gesperrt sind, verwende den Rechnernamen oder die IP-Adresse. Ist ein bestätigter Server nach einem IP-Wechsel nicht erreichbar, sucht LANlib erneut und übernimmt die neue Adresse erst nach Prüfung des gespeicherten TLS-Fingerabdrucks.
 
@@ -39,7 +39,7 @@ Falls beide Wege ausfallen, öffne die Datei auf dem Server-PC mit Administrator
 
 Auf den Spielkarten steht unten rechts die maximale Spielerzahl, sofern sie hinterlegt ist. Nicht installierte Titel erscheinen leicht transparent und entsättigt. Beim Überfahren mit der Maus blenden sie auf volle Deckkraft und Farbe und danach wieder zurück.
 
-Ein Klick auf eine Spielkarte öffnet die kompakte Spieleansicht. Neben dem Titel kannst du das Spiel installieren, aktualisieren oder starten. Darunter siehst du Spielerzahl, Archivgröße, entpackte Größe und Paketdatum in einer Zeile. Links stehen Beschreibung und Medien, rechts die Spielmodi und die Ausstattung. **Mehr …** öffnet längere Beschreibungen vollständig.
+Ein Klick auf eine Spielkarte öffnet die kompakte Spieleansicht. Der Button neben dem Titel zeigt den nächsten Schritt an. Die Markierung **Heruntergeladen** in der Bibliothek bedeutet, dass das aktuelle Paket lokal zur Installation bereitliegt. Darunter siehst du Spielerzahl, Archivgröße, entpackte Größe und Paketdatum in einer Zeile. Links stehen Beschreibung und Medien, rechts die Spielmodi und die Ausstattung. **Mehr …** öffnet längere Beschreibungen vollständig.
 
 Klicke auf die Titelgrafik oder einen Screenshot, um das Bild zu vergrößern. Mit den Pfeiltasten wechselst du zwischen den Bildern. Der Client speichert geladene Galeriebilder lokal. **Gameplay** öffnet den YouTube-Player, der eine Internetverbindung und die Microsoft Edge WebView2 Runtime benötigt. **Esc** schließt die Medienansicht. Aus der Spieleansicht kehrst du mit **Bibliothek** oder **Esc** zur Übersicht zurück. Die zuletzt gewählte Karte bleibt türkis umrandet.
 
@@ -57,7 +57,7 @@ Ein unvollständiges neues Spiel bleibt für Clients unsichtbar. Überschreibst 
 
 Vergib für geänderte Inhalte eine höhere Paketversion. Sobald eine Änderung eingelesen ist, meldet der Server den neuen Katalogstand mit der nächsten Client-Rückmeldung. Die Clients aktualisieren ihren Katalog auch bei deaktiviertem P2P automatisch.
 
-Beim ersten Verbinden gilt der aktuelle Katalog als Ausgangsbestand. Später hinzugefügte Spiele tragen **Neu**, bis du die Karte auf diesem PC öffnest. Eine höhere Version erhält **Update**. Öffne das installierte Spiel und klicke auf **Aktualisieren**. Bis zum erfolgreichen Wechsel bleibt der alte Spielstart über LANlib gesperrt, auch offline. Eine laufende Partie bleibt offen.
+Beim ersten Verbinden gilt der aktuelle Katalog als Ausgangsbestand. Später hinzugefügte Spiele tragen **Neu**, bis du die Karte auf diesem PC öffnest. Eine höhere Version erhält **Update**. Öffne das Spiel, lade das neue Paket über **Herunterladen** und bestätige den Wechsel mit **Installieren**. Bis zum erfolgreichen Wechsel bleibt der alte Spielstart über LANlib gesperrt, auch offline. Eine laufende Partie bleibt offen.
 
 ## LANcade über GitHub
 
@@ -71,14 +71,14 @@ Für eine einmalige Einrichtung über die Kommandozeile aktiviert der folgende A
 .\LANlib.Server.exe lancade 'D:\LANlib\Pakete'
 ~~~
 
-Ab LANlib 0.4.3 und LANcade 1.28.1 übernimmt der LANlib-Server die Versionsprüfung für LANcade. Beim Start über die Spielkarte startet LANcade keinen eigenen GitHub-Updater. Du klickst bei einem neuen Paket auf **Aktualisieren**. Die Downloads kommen aus dem LAN, das Archiv bleibt auf dem PC. Vor dem nächsten Spielstart muss ein bekanntes Paketupdate installiert sein. Beim direkten Start von **LANcade.exe** bleibt die eigenständige Updateprüfung aktiv.
+Ab LANlib 0.4.3 und LANcade 1.28.1 übernimmt der LANlib-Server die Versionsprüfung für LANcade. Beim Start über die Spielkarte startet LANcade keinen eigenen GitHub-Updater. Bei einem neuen Paket wählst du **Herunterladen** und danach **Installieren**. Die Downloads kommen aus dem LAN, das Archiv bleibt auf dem PC. Vor dem nächsten Spielstart muss ein bekanntes Paketupdate installiert sein. Beim direkten Start von **LANcade.exe** bleibt die eigenständige Updateprüfung aktiv.
 
 Bei einem Windows-Dienst benötigt **LocalService** Änderungsrechte im Unterordner **lancade-github**. Das Dienstskript richtet sie bei der Installation ein. Meldet der Import fehlende Rechte, öffne das Serverprogramm direkt auf dem Dienst-PC, melde dich an und klicke neben dem LANcade-Import auf **Ordnerzugriff reparieren**. Bestätige die Windows-Administratorabfrage. LANlib liest den Paketordner aus der Dienstregistrierung, ergänzt die Berechtigungen nur im LANcade-Importordner und fordert bei aktiviertem Import eine neue Prüfung an. Der Dienst läuft dabei weiter. Im externen Browser ist diese lokale Reparatur nicht verfügbar.
 
 ## Spiele über P2P verteilen
 
 1. Starte die Clients auf den vorgesehenen PCs und verbinde sie mit demselben Server. Die Windows-Firewall muss im privaten LAN TCP und UDP 8743 am Server und TCP 8744 für eingehende Peer-Verbindungen am Client erlauben.
-2. Wähle im Client ein Spiel und klicke auf **Installieren** oder **Archiv vorladen**. Geprüfte Archive bleiben für Reparaturen und zur Verteilung an andere PCs erhalten.
+2. Wähle im Client ein Spiel und klicke auf **Herunterladen**. Du kannst es sofort oder später über **Installieren** einrichten. Das geprüfte Archiv bleibt für Reparaturen und zur Verteilung an andere PCs erhalten.
 3. Lass die Clients als Quellen geöffnet oder minimiert. Nachfolgende Rechner beziehen bis zu sechs Blöcke parallel. Der Server liefert die Prüfsummen und springt bei fehlenden, fehlerhaften oder unerreichbaren Quellen ein. LANlib prüft jeden 8-MiB-Block und das gesamte Archiv mit SHA-256. Abgebrochene Downloads werden anhand der bereits geprüften Blöcke fortgesetzt.
 4. Über **Einstellungen** steuerst du P2P, Upload und Download, reinen Serverbezug, die Freigabe beim Minimieren. Im Spiel kann LANlib den Upload auf 2 MiB/s begrenzen. Ein Limit von 0 bedeutet unbegrenzt. Der Server begrenzt den gesamten Paket-Upload und kann P2P zentral abschalten.
 
@@ -180,14 +180,14 @@ Für ein Gameplay-Video trägst du eine HTTPS-Adresse von YouTube ein. Die Favor
 
 - **Reparieren** baut das Spiel aus dem geprüften Archiv neu auf und übernimmt zusätzliche Dateien, deklarierte Einstellungen und Spielstände.
 - **Setup zurücksetzen** stellt die Paketvorgaben wieder her und übernimmt die unter **saves** angegebenen Daten.
-- **Aktualisieren** übernimmt **saves** und **settings** aus der bisherigen Installation. Pflege diese Pfade vor der ersten Veröffentlichung sorgfältig. Sonstige Dateien im alten Installationsordner werden beim Versionswechsel entfernt. Spielstände außerhalb der Installation verwaltet weiterhin das Spiel.
+- Die Installation eines Updates übernimmt **saves** und **settings** aus der bisherigen Installation. Pflege diese Pfade vor der ersten Veröffentlichung sorgfältig. Sonstige Dateien im alten Installationsordner werden beim Versionswechsel entfernt. Spielstände außerhalb der Installation verwaltet weiterhin das Spiel.
 - Für eine Neuinstallation brauchst du Platz für Archiv und entpacktes Spiel. Bei Updates bleibt die alte Installation samt Archiv bis zum erfolgreichen Wechsel erhalten. Bei einem Downloadabbruch setzt derselbe Installationsbefehl den Transfer fort.
 
 Unter **Speicher** siehst du Spiele und Windows-Komponenten in getrennten Tabellen. Jede Zeile zeigt Titel, Version, lokalen Status, geschätzte entpackte Größe und Archivgröße. **Details** zeigt einzelne Archivversionen, unvollständige Downloads, weitere vollständige P2P-Quellen laut letzter Rückmeldung und die verfügbaren Aktionen. Über **Speicher verwalten** in der Spieleansicht öffnest du die Details direkt für dieses Spiel.
 
 Bei Windows-Komponenten entfernt LANlib nur lokale Setup-Dateien, Archive und zugehörige Daten. Bereits installierte Windows-Komponenten bleiben erhalten.
 
-Du kannst ein Archiv entfernen und weiterspielen oder das Spiel deinstallieren und das Archiv behalten. Nach dem Entfernen des Archivs braucht die Reparatur eine Verbindung zum Server mit genau dieser Version. Deinstallation und vollständiges Entfernen sichern die in **saves** und **settings** erfassten Pfade. Nur mit dem zusätzlichen Haken beim vollständigen Entfernen wird diese Sicherung gelöscht. Nicht deklarierte Dateien im Installationsordner gehen verloren. Installiere dasselbe Spiel erneut, um die weiterhin deklarierten Pfade zu übernehmen.
+Unter **Deinstallieren** wählst du, ob du das Paket der installierten Version behalten oder löschen möchtest. **Paket behalten** ist vorausgewählt und ermöglicht eine spätere Offline-Installation. Andere Paketversionen bleiben erhalten. Du kannst auch nur ein Archiv entfernen und weiterspielen. Nach dem Entfernen des Archivs braucht die Reparatur eine Verbindung zum Server mit genau dieser Version. Deinstallation und vollständiges Entfernen sichern die in **saves** und **settings** erfassten Pfade. Nur mit dem zusätzlichen Haken beim vollständigen Entfernen wird diese Sicherung gelöscht. Nicht deklarierte Dateien im Installationsordner gehen verloren. Installiere dasselbe Spiel erneut, um die weiterhin deklarierten Pfade zu übernehmen.
 
 ## Spielername für die Spiele
 

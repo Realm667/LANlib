@@ -9,13 +9,6 @@ public partial class MainWindow
 {
     void OpenStorage(object sender, RoutedEventArgs e) => ShowStorage(null);
 
-    async void PrepareOne(Release game)
-    {
-        if (job != null) return;
-        CloseOverlay(this, new());
-        await RunJob(game, false, true);
-    }
-
     async void ShowStorage(string? focus)
     {
         if (job != null) return;
@@ -130,8 +123,8 @@ public partial class MainWindow
         var (status, color) = row switch
         {
             { App: not null } => (IsSetup(row) ? "Setup bereit" : "Installiert", "Green"),
+            _ when complete => IsSetup(row) ? ("Nur Archiv", "Muted") : ("Heruntergeladen", "Gold"),
             { Saved: not null } => ("Sicherung", "Muted"),
-            _ when complete => ("Nur Archiv", "Muted"),
             _ => ("Unvollständig", "Gold")
         };
         var details = new StackPanel { Margin = new Thickness(12, 0, 12, 8), Visibility = Visibility.Collapsed };
@@ -179,7 +172,9 @@ public partial class MainWindow
         }
         var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
         if (row.App != null)
-            actions.Children.Add(ActionButton(IsSetup(row) ? "Setup entfernen" : "Deinstallieren", () => RemoveFiles(row, Removal.Installation)));
+            actions.Children.Add(IsSetup(row)
+                ? ActionButton("Setup entfernen", () => RemoveFiles(row, Removal.Installation))
+                : ActionButton("Deinstallieren", () => ConfirmUninstall(row)));
         var full = ActionButton("Vollständig entfernen …", () => ConfirmFull(row));
         full.Foreground = new SolidColorBrush(Color.FromRgb(255, 172, 179));
         actions.Children.Add(full);
@@ -198,6 +193,35 @@ public partial class MainWindow
         int n => $"Weitere vollständige P2P-Quellen: {n}"
     };
 
+    void ConfirmUninstall(DiskGame row)
+    {
+        if (row.App == null || job != null) return;
+        var release = row.App.Release;
+        var package = row.Files.FirstOrDefault(f => f.Hash == release.Hash && f.Complete);
+        OpenOverlay("Spiel deinstallieren");
+        AddParagraph($"{row.Title}   ·   Version {release.Game.Version}");
+        AddParagraph("Die Installation wird entfernt. LANlib sichert deklarierte Spielstände und Einstellungen. Andere Dateien im Installationsordner gehen verloren.");
+        RadioButton? delete = null;
+        if (package != null)
+        {
+            RadioButton Option(string title, bool selected)
+            {
+                var button = new RadioButton { Content = title, IsChecked = selected, Foreground = Brushes.White,
+                    Margin = new Thickness(0, 0, 0, 12), VerticalContentAlignment = VerticalAlignment.Center };
+                ContentList.Children.Add(button);
+                return button;
+            }
+            Option("Paket behalten und später offline installieren", true);
+            delete = Option($"Paket löschen und {Size(package.Bytes)} zusätzlich freigeben", false);
+            AddParagraph(CopyHint(package.Hash));
+        }
+        var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+        actions.Children.Add(ActionButton("Abbrechen", () => ShowStorage(row.Id)));
+        actions.Children.Add(ActionButton("Deinstallieren", () => ApplyRemoval(row,
+            delete?.IsChecked == true ? Removal.InstallationAndArchive : Removal.Installation), true));
+        OverlayFooter.Children.Add(actions);
+    }
+
     void ConfirmFull(DiskGame row)
     {
         OpenOverlay(row.Title);
@@ -211,7 +235,7 @@ public partial class MainWindow
         ContentList.Children.Add(ActionButton("Weiter …", () => RemoveFiles(row, Removal.Everything, erase: erase.IsChecked == true)));
     }
 
-    async void RemoveFiles(DiskGame row, Removal mode, string? hash = null, bool erase = false)
+    void RemoveFiles(DiskGame row, Removal mode, string? hash = null, bool erase = false)
     {
         if (job != null) return;
         bool removeApp = mode != Removal.Archive && row.App != null;
@@ -233,7 +257,13 @@ public partial class MainWindow
         if (files.Length != 0) text += $"Archivdaten entfernen und {Size(files.Sum(f => f.Bytes))} freigeben.\n";
         foreach (var file in files.Where(f => f.Complete)) text += CopyHint(file.Hash) + "\n";
         if (MessageBox.Show(this, text + "Fortfahren?", "Speicher verwalten", MessageBoxButton.YesNo,
-            MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes || job != null) return;
+            MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        ApplyRemoval(row, mode, hash, erase);
+    }
+
+    async void ApplyRemoval(DiskGame row, Removal mode, string? hash = null, bool erase = false)
+    {
+        if (job != null) return;
         using var busy = new CancellationTokenSource();
         job = busy;
         Overlay.IsEnabled = false;

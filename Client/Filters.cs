@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -10,8 +9,6 @@ public partial class MainWindow
 {
     GameFilter filter = new();
     int overlayId;
-    bool IsPreloaded(Release r) => installed.GetValueOrDefault(r.Game.Id)?.Release.Hash != r.Hash &&
-        File.Exists(library.Archive(r));
 
     Button ActionButton(string title, Action run, bool primary = false)
     {
@@ -71,7 +68,7 @@ public partial class MainWindow
         var teams = Pick("Teams", filter.Teams, "Alle Varianten", "Teamspiel", "Jeder gegen jeden");
         var (year1, year2) = Range("Erscheinungsjahr", filter.FirstYear, filter.LastYear);
         var (min, max) = Range("Installationsgröße in GB", filter.MinGB, filter.MaxGB);
-        var local = Pick("Lokaler Bestand", filter.Storage, "Alle", "Installiert", "Vorgeladen", "Noch nicht geladen");
+        var local = Pick("Lokaler Bestand", filter.Storage, "Alle", "Installiert", "Heruntergeladen", "Noch nicht geladen");
         var server = YesNo("Gameserver verfügbar laut Katalog", filter.Server);
         var controller = YesNo("Controller-Unterstützung", filter.Controller);
         var internet = YesNo("Internet erforderlich", filter.Internet);

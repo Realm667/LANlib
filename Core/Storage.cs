@@ -6,7 +6,7 @@ public record DiskGame(string Id, string Title, Installed? App, Installed? Saved
     public long ArchiveBytes => Files.Sum(f => f.Bytes);
 }
 
-public enum Removal { Archive, Installation, Everything }
+public enum Removal { Archive, Installation, Everything, InstallationAndArchive }
 
 public partial class Library
 {
@@ -91,6 +91,8 @@ public partial class Library
         if (state.App?.Slot != expected.App?.Slot || state.Saved?.Slot != expected.Saved?.Slot ||
             !state.Files.OrderBy(f => f.Hash).ThenBy(f => f.Bytes).SequenceEqual(expected.Files.OrderBy(f => f.Hash).ThenBy(f => f.Bytes)))
             throw new IOException("Speicherbestand wurde geändert. Bitte erneut prüfen.");
+        if (mode == Removal.InstallationAndArchive)
+            hash = state.App?.Release.Hash ?? throw new IOException("Das Spiel ist nicht mehr installiert.");
         if (state.App is { } app && mode != Removal.Archive)
         {
             if (Running(app)) throw new IOException("Bitte zuerst das Spiel beenden.");
@@ -119,7 +121,7 @@ public partial class Library
         if (mode == Removal.Installation) return;
         foreach (string key in state.Files.Select(f => f.Hash).Distinct())
         {
-            if (mode == Removal.Archive && hash != null && key != hash) continue;
+            if (mode != Removal.Everything && hash != null && key != hash) continue;
             foreach (var suffix in suffixes) File.Delete(Path.Combine(dir, key + suffix));
             File.Delete(Path.Combine(dir, key + ".zip.json"));
         }

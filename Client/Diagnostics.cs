@@ -325,7 +325,7 @@ public partial class MainWindow
         var app = installed.GetValueOrDefault(id);
         if (app?.Release.Hash != package.Hash || !File.Exists(Path.Combine(library.Folder(app), package.Game.Exe)))
         {
-            await RunItem(package, false, false, cancel, prefix);
+            await RunItem(package, false, cancel, prefix);
             Render();
             app = installed.GetValueOrDefault(id);
         }

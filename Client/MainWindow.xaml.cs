@@ -332,10 +332,11 @@ public partial class MainWindow : Window
         FilterButton.Content = filter == new GameFilter() ? "Filter" : "Filter aktiv";
         FilterButton.Foreground = (Brush)FindResource(filter == new GameFilter() ? "Muted" : "Mint");
         DiskLink.IsEnabled = job == null;
-        var games = catalog.Concat(installed.Values.Select(app => app.Release)).Concat(archived)
+        var available = catalog.Concat(installed.Values.Select(app => app.Release)).Concat(archived)
             .Where(g => !g.Game.Id.StartsWith("runtime-", StringComparison.Ordinal))
             .GroupBy(g => g.Game.Id).Select(g => g.MaxBy(r => Version.Parse(r.Game.Version))!)
-            .OrderBy(g => g.Game.Title).Where(g => tab switch
+            .OrderBy(g => g.Game.Title).ToList();
+        var games = available.Where(g => tab switch
             {
                 1 => installed.ContainsKey(g.Game.Id),
                 2 => Update(g),
@@ -344,10 +345,13 @@ public partial class MainWindow : Window
                 _ => true
             }).Where(g => g.Game.Title.Contains(Search.Text, StringComparison.CurrentCultureIgnoreCase))
             .Where(g => tab == 3 || filter.Matches(g, installed.ContainsKey(g.Game.Id),
-                filter.Storage > 1 && IsPreloaded(g))).ToList();
+                filter.Storage > 1 && NextAction(g) == GameAction.Install)).ToList();
         Section.Text = tabs[tab];
         GameCount.Text = games.Count.ToString();
-        selected = games.FirstOrDefault(g => g.Game.Id == selected?.Game.Id);
+        // A download or installation can move the game out of the active filter.
+        // Keep its detail view open so the next action is still available.
+        selected = (GameView.Visibility == Visibility.Visible ? available : games)
+            .FirstOrDefault(g => g.Game.Id == selected?.Game.Id);
         if (selected == null) ShowLibrary();
         selected ??= games.FirstOrDefault();
         Cards.Children.Clear();
@@ -370,10 +374,21 @@ public partial class MainWindow : Window
     ImageSource Picture(Release game) => TileArtwork.Compose(
         images.GetValueOrDefault(ArtKey(game, "0")), images.GetValueOrDefault(ArtKey(game, "logo")));
 
-    void ShowInstallation(TextBlock label, bool isInstalled)
+    enum GameAction { Download, Install, Play }
+
+    GameAction NextAction(Release game)
     {
-        label.Text = isInstalled ? "Installiert" : "Nicht installiert";
-        label.Foreground = (Brush)FindResource(isInstalled ? "Mint" : "Muted");
+        if (installed.TryGetValue(game.Game.Id, out var local) && !CatalogCache.Newer(game, local.Release))
+            return GameAction.Play;
+        return File.Exists(library.Archive(game)) ? GameAction.Install : GameAction.Download;
+    }
+
+    void ShowInstallation(TextBlock label, GameAction action, bool isInstalled)
+    {
+        var (text, color) = action == GameAction.Install ? ("Heruntergeladen", "Gold") :
+            isInstalled ? ("Installiert", "Mint") : ("Nicht installiert", "Muted");
+        label.Text = text;
+        label.Foreground = (Brush)FindResource(color);
     }
 
     void CardsSizeChanged(object sender, SizeChangedEventArgs e)
@@ -426,7 +441,7 @@ public partial class MainWindow : Window
         var layout = new StackPanel();
         var local = installed.GetValueOrDefault(game.Game.Id);
         var status = new TextBlock { FontSize = 13, FontWeight = FontWeights.Bold };
-        ShowInstallation(status, local != null);
+        ShowInstallation(status, NextAction(game), local != null);
         var artwork = Picture(game);
         var layers = new Grid();
         layout.Children.Add(new Border
@@ -459,8 +474,7 @@ public partial class MainWindow : Window
         footer.Children.Add(new TextBlock
         {
             Text = update && local != null ? "Update erforderlich" :
-                local != null ? $"Version {local.Release.Game.Version}" :
-                File.Exists(library.Archive(game)) ? "Vorgeladen" : Size(game.Bytes),
+                local != null ? $"Version {local.Release.Game.Version}" : Size(game.Bytes),
             Foreground = update ? (Brush)FindResource("Gold") : (Brush)FindResource("Muted"),
             TextTrimming = TextTrimming.CharacterEllipsis
         });
@@ -516,9 +530,10 @@ public partial class MainWindow : Window
 
     void Act(object sender, RoutedEventArgs e)
     {
-        if (selected == null) return;
-        if (installed.ContainsKey(selected.Game.Id) && !Update(selected)) Launch(sender, e);
-        else StartJob(selected, false);
+        if (selected == null || job != null || updateRequired) return;
+        var action = NextAction(selected);
+        if (action == GameAction.Play) Launch(sender, e);
+        else StartJob(selected, false, downloadOnly: action == GameAction.Download);
     }
 
     void Launch(object sender, RoutedEventArgs e)
@@ -542,9 +557,7 @@ public partial class MainWindow : Window
             StartJob(installed[selected!.Game.Id].Release, reset);
     }
 
-    async void StartJob(Release item, bool reset) => await RunJob(item, reset, false);
-
-    async Task RunJob(Release item, bool reset, bool archiveOnly)
+    async void StartJob(Release item, bool reset, bool downloadOnly = false)
     {
         if (updateRequired)
         {
@@ -557,10 +570,10 @@ public partial class MainWindow : Window
         Activity.Visibility = Visibility.Visible;
         try
         {
-            if (!archiveOnly && catalog.Any(r => CatalogCache.Newer(r, item)))
+            if (catalog.Any(r => CatalogCache.Newer(r, item)))
                 throw new InvalidOperationException("Es gibt ein neueres Paket. Bitte die aktuelle Version auswählen.");
             active = item;
-            await RunItem(item, reset, archiveOnly, cancel);
+            await RunItem(item, reset, cancel, downloadOnly: downloadOnly);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
@@ -581,7 +594,7 @@ public partial class MainWindow : Window
         }
     }
 
-    async Task RunItem(Release item, bool reset, bool archiveOnly, CancellationTokenSource cancel, string prefix = "")
+    async Task RunItem(Release item, bool reset, CancellationTokenSource cancel, string prefix = "", bool downloadOnly = false)
     {
         sourceStart = peers?.FromServer ?? 0;
         peerStart = peers?.FromPeers ?? 0;
@@ -617,7 +630,7 @@ public partial class MainWindow : Window
             if (interval.ElapsedMilliseconds < 120 && value.Done > 0 && value.Done != value.Total) return;
             interval.Restart();
             ((IProgress<Transfer>)progress).Report(value);
-        }, cancel.Token, online ? peers : null, archiveOnly));
+        }, cancel.Token, online ? peers : null, prepare: downloadOnly));
     }
 
     void Cancel(object sender, RoutedEventArgs e) => job?.Cancel();
