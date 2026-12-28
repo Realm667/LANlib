@@ -12,8 +12,8 @@ partial class Catalog
     internal CatalogListing Listing()
     {
         var hidden = hiddenGames;
-        return new(Current().Where(r => !hidden.Contains(r.Game.Id)).ToArray(),
-            hidden.Select(CatalogListing.Key).ToHashSet());
+        var games = Current().Where(r => !hidden.Contains(r.Game.Id)).ToArray();
+        return new(games, hidden.Select(CatalogListing.Key).ToHashSet()) { Ratings = RatingsFor(games) };
     }
 
     void SetVisible(Entry item, bool visible)

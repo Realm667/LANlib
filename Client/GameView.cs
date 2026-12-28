@@ -155,6 +155,7 @@ public partial class MainWindow
     void Details()
     {
         if (GameView.Visibility != Visibility.Visible || selected is not { } game) return;
+        ShowRating(game);
         var meta = game.Details;
         installed.TryGetValue(game.Game.Id, out var local);
         bool update = Update(game);

@@ -16,9 +16,14 @@ static class InternetChecks
             if (req.RequestUri!.AbsoluteUri != "https://landash.dg-media.com/?api&lanlib=1") throw new Exception();
             var body=await req.Content!.ReadFromJsonAsync<JsonElement>(token);
             var ticket=req.Headers.Authorization?.Parameter;
-            if(req.Headers.Authorization?.Scheme!="Bearer" || body.GetProperty("action").GetString()!="redeemTicket" ||
+            var action=body.GetProperty("action").GetString();
+            if(req.Headers.Authorization?.Scheme!="Bearer" || action is not ("redeemTicket" or "redeemRating") ||
                 body.GetProperty("fingerprint").GetString()!=Pin || body.EnumerateObject().Count()!=2 ||
                 ticket is not {Length:64} || ticket[0]=='0') return new(HttpStatusCode.Unauthorized);
+            if(action=="redeemRating")
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new {
+                    profile = new { nickname = ticket[0]=='3' ? "Umbenannt" : "Test"+ticket[0],
+                        profileId = new string(ticket[0],32), ratingId = new string(ticket[0]=='3' ? '1' : ticket[0],32) } }) };
             return new(HttpStatusCode.OK) { Content = JsonContent.Create(new {
                 profile = new { nickname = "Test"+ticket[0], profileId = new string(ticket[0],32) } }) };
         }
@@ -175,6 +180,34 @@ static class InternetChecks
             var catalog=await one.Catalog();
             var item=catalog.Single();
             var visibility="manage/"+item.Hash+"/visibility";
+            var voteUrl = "ratings/"+item.Game.Id;
+            async Task<HttpStatusCode> Vote(HttpClient http, int stars, char voter)
+            {
+                using var result=await http.PostAsJsonAsync(voteUrl,new RatingVote(stars,new string(voter,64)));
+                return result.StatusCode;
+            }
+            Check((await guest.PostAsJsonAsync(voteUrl,new {stars=5,nickname="Test1"})).StatusCode==HttpStatusCode.Unauthorized &&
+                await Vote(guest,4,'0')==HttpStatusCode.Unauthorized && await Vote(client,5,'2')==HttpStatusCode.Unauthorized,
+                "Keine Bewertung ohne LANdash oder mit fremder Internetanmeldung");
+            Check(await Vote(client,6,'1')==HttpStatusCode.BadRequest && await Vote(guest,-1,'1')==HttpStatusCode.BadRequest &&
+                (await guest.PostAsJsonAsync("ratings/runtime-directx",new RatingVote(3,new string('1',64)))).StatusCode==HttpStatusCode.NotFound,
+                "Nur 1 bis 5 Sterne und explizites Zurücknehmen für Spiele");
+            var beforeRating=cat.Revision;
+            var submitted=await Task.WhenAll(Vote(client,5,'1'),Vote(guest,4,'2'),Vote(guest,4,'4'),Vote(guest,5,'5'),Vote(guest,3,'6'));
+            var ratings=(await one.Listing()).Ratings[item.Game.Id];
+            var localRatings=(await lan.Listing()).Ratings[item.Game.Id];
+            Check(submitted.All(s=>s==HttpStatusCode.OK) && ratings.Length==5 && ratings.Average(v=>v.Stars)==4.2 &&
+                cat.Revision!=beforeRating && ratings.SequenceEqual(localRatings),
+                "Fünf gleichzeitige LAN- und Internetstimmen ergeben 4,2 Sterne auf beiden Wegen");
+            var persisted = new Catalog(games, root, TimeSpan.FromSeconds(15)) { Files=cat.Files };
+            persisted.LoadRatings();
+            Check(persisted.Listing().Ratings[item.Game.Id].SequenceEqual(ratings) &&
+                !JsonSerializer.Serialize(ratings).Contains(new string('1',32)), "Bewertungen überstehen Neustart ohne öffentliche Konto-IDs");
+            Check(await Vote(guest,2,'3')==HttpStatusCode.OK && (await two.Listing()).Ratings[item.Game.Id] is { Length:5 } updated &&
+                updated.Contains(new PlayerRating("Umbenannt",2)) && !updated.Any(v=>v.Nickname=="Test1"),
+                "Gleiche Stimme nach Umbenennung und neuer Profil-ID aktualisiert");
+            Check(await Vote(guest,0,'3')==HttpStatusCode.OK && (await lan.Listing()).Ratings[item.Game.Id].Length==4,
+                "Eigene Stimme zurücknehmen");
             var tile="art/"+item.Hash+"/tile";
             Check((await anonymous.GetAsync(tile)).StatusCode==HttpStatusCode.Unauthorized &&
                 (await client.GetAsync(tile)).Content.Headers.ContentType?.MediaType=="image/jpeg",
@@ -183,6 +216,8 @@ static class InternetChecks
                 (await client.PostAsJsonAsync(visibility,new {visible=false})).StatusCode==HttpStatusCode.NotFound,
                 "Nur die Serververwaltung ändert die Sichtbarkeit");
             (await admin.PostAsJsonAsync(visibility,new {visible=false})).EnsureSuccessStatusCode();
+            Check(await Vote(guest,2,'1')==HttpStatusCode.NotFound && !(await two.Listing()).Ratings.ContainsKey(item.Game.Id),
+                "Versteckte Spiele verraten keine Bewertungen und akzeptieren keine Stimme");
             Check((await client.GetAsync(tile)).StatusCode==HttpStatusCode.NotFound &&
                 (await admin.GetAsync(tile)).StatusCode==HttpStatusCode.NotFound,
                 "Ausgeblendete Vorschau bleibt auch nach Cache-Treffer gesperrt");

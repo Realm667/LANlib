@@ -28,6 +28,14 @@ Der Server kombiniert Titelgrafik und Logo zu einer JPEG-Vorschau mit 630 × 345
 - Über **☆ ⋯** neben dem Titel verwaltest du persönliche Favoriten, siehst Spielzeit und letzten Start und kannst eine Desktop-Verknüpfung anlegen. Diese startet LANlib mit der Spiel-ID und nutzt auch bei bereits geöffnetem Client die normalen Update-, Profil- und Systemprüfungen. Serverfavoriten stehen unter **Empfohlen**.
 - **Zuletzt gespielt** zeigt die letzten fünf über LANlib gestarteten Spiele. Die Zeit zählt, solange LANlib und der Spielprozess oder ein im Paket deklarierter Folgeprozess laufen. Favoriten, Ansichtsmodus und Spielstatistik liegen im Windows-Benutzerprofil unter **%LOCALAPPDATA%\\LANlib\\Client\\library.json** und werden nicht übertragen.
 
+## Spiele bewerten
+
+Ab 0.4.31 zeigen die Sterne unten auf einer Kachel den Durchschnitt aller Stimmen für dieses Spiel auf deinem LANlib-Server. Graue Sterne bedeuten, dass noch keine Bewertung vorliegt. In der Spielansicht zeigt die Maus über den Sternen, wer wie abgestimmt hat. Ein Klick auf den Durchschnitt öffnet die vollständige Liste.
+
+Mit einem angemeldeten LANdash-Konto kannst du einen bis fünf Sterne anklicken. Ein weiterer Klick ändert deine Stimme. Über den Durchschnitt und **Eigene Bewertung entfernen** nimmst du sie zurück. Auch im LAN müssen Client und Server dafür LANdash erreichen können. Ohne Anmeldung kannst du Bewertungen lesen.
+
+Der Server speichert die Bewertungen in `ratings.json` pro Spiel-ID und LANdash-Konto. Die Stimme bleibt bei Paketupdates, erneuter Anmeldung und Namenswechsel erhalten. Andere Spieler sehen den Nickname zum Zeitpunkt der Stimmabgabe und die Sterne. Die dauerhafte Bewertungskennung bleibt auf dem Server.
+
 ## Serververwaltung
 
 **Verfügbarkeit** zeigt pro Spiel und verbundenem PC den Paketstand. „Update lokal“ bedeutet, dass das Update noch installiert werden muss. Bei älteren Clients können Angaben fehlen. **Live-Transfers** zeigt den vom Client gemeldeten Fortschritt und die Netzwerkgeschwindigkeit. Der Graph summiert die Downloads der verbundenen PCs über die letzten zwei Minuten. Das Ereignisprotokoll speichert bis zu 300 Einträge lokal, einschließlich angezeigter PC- oder Spielernamen.

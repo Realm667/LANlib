@@ -61,6 +61,7 @@ public partial class MainWindow
         }
         LoadAvatar();
         if (peers != null) SetPlayer(peers);
+        if (GameView.Visibility == Visibility.Visible && selected != null) ShowRating(selected);
     }
 
     void LoadAvatar()

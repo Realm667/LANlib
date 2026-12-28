@@ -546,7 +546,7 @@ public partial class MainWindow : Window
             Margin = new Thickness(14, 9, 12, 2)
         });
         bool update = Update(game);
-        var footer = new DockPanel { Margin = new Thickness(14, 0, 12, 13) };
+        var footer = new DockPanel { Margin = new Thickness(14, 0, 12, 0) };
         footer.SetValue(TextBlock.FontSizeProperty, 14d);
         if (game.Details?.PlayersMax is int max && max > 0)
         {
@@ -563,6 +563,7 @@ public partial class MainWindow : Window
             TextTrimming = TextTrimming.CharacterEllipsis
         });
         layout.Children.Add(footer);
+        layout.Children.Add(CardRating(game));
         var face = new Grid();
         face.Children.Add(layout);
         if (update || cache?.Unread.Contains(game.Game.Id) == true)

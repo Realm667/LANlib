@@ -62,7 +62,9 @@ public record Connection(string Address, string Fingerprint, [property: System.T
             ? await response.Content.ReadFromJsonAsync<CatalogListing>(Package.Json, token)
             : new CatalogListing(await response.Content.ReadFromJsonAsync<Release[]>(Package.Json, token)
                 ?? throw new InvalidDataException("Leerer Server antwortet."), []);
-        if (result?.Games == null || result.Hidden == null) throw new InvalidDataException("Ungültiger Katalog.");
+        if (result?.Games == null || result.Hidden == null || result.Ratings == null ||
+            result.Ratings.Values.Any(votes => votes == null || votes.Any(PlayerRating.Invalid)))
+            throw new InvalidDataException("Ungültiger Katalog.");
         foreach (var item in result.Games) Validate(item);
         revision?.Invoke(response.Headers.TryGetValues("X-LANlib-Catalog", out var values) ? values.FirstOrDefault() : null);
         return result;

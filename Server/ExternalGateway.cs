@@ -152,6 +152,7 @@ sealed partial class ExternalGateway(string data, Catalog catalog, NetworkHub hu
                 // This host has no web interface, administration, discovery or maintenance routes.
                 app.Use(Authorize);
                 MapClients(app);
+                MapRatings(app, true);
                 ClientDistribution.Map(app);
                 Hosting.MapLibrary(app, catalog, hub);
                 await app.StartAsync();

@@ -251,6 +251,7 @@ static class Hosting
         admin.MapPost("/lancade/retry", IResult () =>
             catalog.RetryLancade() ? Results.Ok() : Results.Conflict());
         MapLibrary(app, catalog, hub, admin);
+        external.MapRatings(app, false);
         if (testRun)
         {
             app.Lifetime.ApplicationStarted.Register(() =>
@@ -361,6 +362,7 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
         }
         if (File.Exists(history)) versions = Package.Read<Dictionary<string, string>>(history);
         if (File.Exists(visibilityFile)) hiddenGames = Package.Read<HashSet<string>>(visibilityFile);
+        LoadRatings();
         using var watcher = WatchFolder();
         long nextMetadata = 0;
         while (!stoppingToken.IsCancellationRequested)

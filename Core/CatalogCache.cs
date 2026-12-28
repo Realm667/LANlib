@@ -1,7 +1,15 @@
 namespace LANlib;
 
+public sealed record PlayerRating(string Nickname, int Stars)
+{
+    public static bool Invalid(PlayerRating? vote) => vote == null || vote.Stars is < 1 or > 5 ||
+        string.IsNullOrWhiteSpace(vote.Nickname) || vote.Nickname.Length > 64 || vote.Nickname.Any(char.IsControl);
+}
+public sealed record RatingVote(int Stars, string? Ticket = null);
+
 public sealed record CatalogListing(Release[] Games, HashSet<string> Hidden)
 {
+    public Dictionary<string, PlayerRating[]> Ratings { get; init; } = [];
     // Let clients match existing local copies without listing hidden package names.
     public static string Key(string id) => Convert.ToHexString(
         System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(id)));
@@ -11,6 +19,7 @@ public sealed record CatalogListing(Release[] Games, HashSet<string> Hidden)
 // an acknowledgement of new titles, and viewing a title never clears an upgrade.
 public sealed record CatalogCache(Release[] Games, HashSet<string> Unread, HashSet<string> Changed)
 {
+    public Dictionary<string, PlayerRating[]> Ratings { get; init; } = [];
     public HashSet<string> Hidden { get; init; } = [];
     public bool Visible(string id) => Hidden.Count == 0 || !Hidden.Contains(CatalogListing.Key(id));
 
