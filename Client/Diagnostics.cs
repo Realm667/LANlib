@@ -43,7 +43,7 @@ public partial class MainWindow
             }, pair.Key == preferred));
     }
 
-    async void ShowChecks(Release? item, string? summary = null)
+    async void ShowChecks(Release? item, string? summary = null, string? firewallMessage = null)
     {
         OpenOverlay("Systemcheck", maxHeight: 660);
         int session = overlayId;
@@ -64,7 +64,7 @@ public partial class MainWindow
             var results = await Task.Run(() =>
             {
                 var ip = SystemChecks.Addresses();
-                var firewall = SystemChecks.Firewall(Environment.ProcessPath!);
+                var firewall = PeerFirewall.Inspect(Environment.ProcessPath!);
                 var gameRule = app != null && item?.Game.Inbound == true ? GameFirewall(folder.Folder(app), item.Game) : null;
                 return (ip, firewall, gameRule, components: SystemChecks.Inspect());
             });
@@ -121,8 +121,8 @@ public partial class MainWindow
             CheckRow(networkSection, "Windows-Setups", $"{setups} " +
                 (server != null && online ? "im Serverkatalog" : "im gespeicherten Katalog"));
             CheckRow(networkSection, "IPv4-Adressen", results.ip == "" ? "Keine aktive IPv4-Adresse" : results.ip);
-            CheckRow(networkSection, "LANlib-Firewall", results.firewall, detail: "Eingehende Programmregeln im aktiven Windows-Profil.");
             if (results.gameRule != null) CheckRow(networkSection, "Firewall des Spiels", results.gameRule.Trim());
+            var peerChecks = ShowPeerChecks(item, session, results.firewall, firewallMessage);
 
             var storageSection = CheckSection("Speicherplatz");
             long needed = item == null || app != null ? 0 : checked(item.Expanded + (File.Exists(folder.Archive(item)) ? 0 : item.Bytes));
@@ -143,6 +143,7 @@ public partial class MainWindow
                     Foreground = Foreground, Background = new SolidColorBrush(Color.FromRgb(32, 32, 57))
                 });
             }
+            await peerChecks;
         }
         catch (Exception ex) { if (session == overlayId) AddParagraph("Prüfung unvollständig. " + ex.GetBaseException().Message); }
         finally { retry.IsEnabled = true; }

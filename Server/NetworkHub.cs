@@ -107,6 +107,29 @@ sealed class NetworkHub
         }
     }
 
+    // Only the calling LAN client's registered listener. Never take a destination from the request.
+    public async Task<IResult> CheckPeer(Guid id, ConnectionInfo connection, CancellationToken token)
+    {
+        var remote = connection.RemoteIpAddress;
+        if (remote == null || !Lan.Local(remote)) return Results.BadRequest();
+        string pin;
+        int port;
+        lock (sync)
+        {
+            Expire();
+            if (!policy.Enabled || !members.TryGetValue(id, out var member) || member.External ||
+                member.Address != remote.ToString() || member.Info.Pin.Length != 64) return Results.BadRequest();
+            port = member.Info.Port;
+            pin = member.Info.Pin;
+        }
+        if (IPAddress.IsLoopback(remote) || remote.Equals(connection.LocalIpAddress) ||
+            System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().Any(n =>
+                n.GetIPProperties().UnicastAddresses.Any(a => a.Address.Equals(remote)))) return Results.Conflict();
+        if (port != PeerSession.LanPort) return Results.BadRequest();
+        return await PeerSession.VerifyListener(remote, PeerSession.LanPort, id, pin, key, token)
+            ? Results.NoContent() : Results.StatusCode(StatusCodes.Status502BadGateway);
+    }
+
     public bool CanSignal(Guid sender, Guid target)
     {
         lock (sync)

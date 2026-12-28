@@ -250,6 +250,7 @@ static class Hosting
             });
         });
         app.MapPost("/presence", (Presence presence, HttpContext ctx) => hub.Register(presence, ctx.Connection.RemoteIpAddress));
+        app.MapPost("/peer-check/{id:guid}", (Guid id, HttpContext ctx) => hub.CheckPeer(id, ctx.Connection, ctx.RequestAborted));
         admin.MapPost("/policy", IResult (Policy policy) => hub.Change(policy) ? Results.Ok() : Results.BadRequest());
         admin.MapPost("/lancade/retry", IResult () =>
             catalog.RetryLancade() ? Results.Ok() : Results.Conflict());

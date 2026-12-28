@@ -60,6 +60,26 @@ static class InternetChecks
 
     static async Task Scenario(string root, Grid grid)
     {
+        var command = PeerFirewall.Command(@"C:\LAN Test\LANlib.exe");
+        Check(command.Verb == "runas" && command.UseShellExecute &&
+            command.FileName == Path.Combine(Environment.SystemDirectory, "netsh.exe") &&
+            command.ArgumentList.Contains("dir=in") && command.ArgumentList.Contains("profile=private") &&
+            command.ArgumentList.Contains("protocol=TCP") && command.ArgumentList.Contains("localport=8744") &&
+            command.ArgumentList.Contains("remoteip=LocalSubnet") && command.ArgumentList.Contains("edge=no") &&
+            command.ArgumentList.Contains(@"program=C:\LAN Test\LANlib.exe"),
+            "Firewall nur für die Client-EXE im privaten Subnetz und TCP 8744");
+        Check(PeerFirewall.MatchesPort(6,"80,8743-8745") && PeerFirewall.MatchesPort(6,"8744") &&
+            PeerFirewall.MatchesPort(256,null) && !PeerFirewall.MatchesPort(17,"8744") &&
+            !PeerFirewall.MatchesPort(6,"8743,8745"), "Firewall trennt TCP, UDP und Portbereiche");
+        Console.WriteLine("Firewall-Leseprüfung · " + PeerFirewall.Inspect(Environment.ProcessPath!));
+        Check(PeerSession.ProbeResult(HttpStatusCode.NotFound)==LanPeerState.ServerUnsupported &&
+            PeerSession.ProbeResult(HttpStatusCode.BadGateway)==LanPeerState.Unreachable &&
+            PeerSession.ProbeResult(HttpStatusCode.OK)==LanPeerState.Unconfirmed &&
+            PeerSession.ProbeResult(HttpStatusCode.NoContent)==LanPeerState.Reachable,
+            "Rücktest unterscheidet ältere Server, fehlgeschlagene und bestätigte Verbindungen");
+        int children = grid.Children.Count;
+        Check(await InternetPeers.CheckWebRtc(grid, root) && grid.Children.Count == children,
+            "Lokaler WebRTC-Systemcheck mit Datenkanal und vollständigem Abbau");
         var games = Directory.CreateDirectory(Path.Combine(root,"games")).FullName;
         var oldId = Guid.NewGuid();
         var oldToken = new string('C',64);
@@ -272,8 +292,17 @@ static class InternetChecks
                 !status.GetProperty("network").GetRawText().Contains("Beispiel Spieler"),
                 "Vollständiger Name externer Spieler nur in der lokalen Serveransicht");
             await using var local=new PeerSession(lan,seed,new());
+            await using var disabled=new PeerSession(lan,seed,new Sharing(false));
+            Check(await disabled.CheckLan()==LanPeerState.Disabled, "Deaktiviertes P2P ohne Verbindungsversuch erkannt");
             await local.Start(catalog,true);
             Check(local.PeerCount==0,"Getrennte Peer-Verzeichnisse");
+            Check(await local.CheckLan()==LanPeerState.LocalOnly, "Erreichbarer lokaler P2P-Listener ist kein Nachweis aus dem LAN");
+            Check(await a.CheckLan()==LanPeerState.InternetMode, "Internetverbindung öffnet keinen LAN-Prüfport");
+            local.BackgroundAllowed=false;
+            Check(await local.CheckLan()==LanPeerState.Paused, "Pausierte Freigabe im Systemcheck erkannt");
+            local.BackgroundAllowed=true;
+            Check((await guest.PostAsync("peer-check/"+Guid.NewGuid(),null)).StatusCode==HttpStatusCode.BadRequest,
+                "Keine Rückverbindung für unbekannte Clients");
             await target.Install(item,two,false,_=>{},default,b,true);
             Console.WriteLine($"WebRTC {b.FromPeers} / Server {b.FromServer}");
             Check(b.FromPeers==item.Bytes&&b.FromServer==0,"Paket vollständig über WebRTC geladen und verifiziert");

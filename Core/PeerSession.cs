@@ -92,10 +92,14 @@ public sealed partial class PeerSession : IAsyncDisposable
                 builder.WebHost.ConfigureKestrel(k =>
                 {
                     k.Limits.MaxConcurrentConnections = 32;
-                    k.Listen(test ? IPAddress.Loopback : IPAddress.Any, test ? 0 : 8744,
+                    k.Listen(test ? IPAddress.Loopback : IPAddress.Any, test ? 0 : LanPort,
                         endpoint => endpoint.UseHttps(certificate));
                 });
                 host = builder.Build();
+                host.MapGet("/peer-check/{peer:guid}", (Guid peer, HttpContext ctx) =>
+                    peer == id && Enabled && ctx.Connection.RemoteIpAddress is { } ip && Lan.Local(ip) &&
+                    directory?.Key == ctx.Request.Headers["X-LANlib"].ToString()
+                        ? Results.NoContent() : Results.NotFound());
                 host.MapGet("/piece/{hash}/{block:int}", Serve);
                 await host.StartAsync(stop.Token);
                 port = new Uri(host.Urls.Single()).Port;

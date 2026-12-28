@@ -79,8 +79,33 @@ async function receive(peer,json){
   else if(link.ice.length<40)link.ice.push(candidate);
  }
 }
+// Exchange a message in both directions without contacting STUN or another PC.
+async function probeChannel(){
+ let a,b,finished=false;
+ function finish(ok){
+  if(finished)return;
+  finished=true;clearTimeout(timer);a?.close();b?.close();host({kind:'probe',ok});
+ }
+ const timer=setTimeout(()=>finish(false),6500);
+ async function describe(from,to,description){
+  const gathered=new Promise(resolve=>from.onicecandidate=e=>{if(!e.candidate)resolve()});
+  await from.setLocalDescription(description);
+  if(from.iceGatheringState!=='complete')await gathered;
+  await to.setRemoteDescription(from.localDescription);
+ }
+ try{
+  a=new RTCPeerConnection({iceServers:[]});b=new RTCPeerConnection({iceServers:[]});
+  const channel=a.createDataChannel('lanlib-test');
+  b.ondatachannel=({channel:other})=>{other.onmessage=e=>other.send(e.data)};
+  channel.onopen=()=>channel.send('LANlib');
+  channel.onmessage=e=>finish(e.data==='LANlib');
+  await describe(a,b,await a.createOffer());
+  await describe(b,a,await b.createAnswer());
+ }catch{finish(false)}
+}
 chrome.webview.addEventListener('message',async event=>{
  const {kind,peer,id,key,hash,index,data,end,peers}=event.data;
+ if(kind==='probe'){await probeChannel();return}
  if(kind==='allow'){
   if(event.data.local)localTest=true;
   allowed=new Set(peers);

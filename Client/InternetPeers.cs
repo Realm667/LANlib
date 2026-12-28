@@ -18,6 +18,19 @@ sealed class InternetPeers(Grid parent, string folder) : IInternetPeers
     const string Page = "https://rtc.lanlib.invalid/";
     readonly CancellationTokenSource stop = new();
     readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    TaskCompletionSource<bool>? probe;
+
+    // A separate local document keeps diagnostics independent of downloads and active peer links.
+    internal static async Task<bool> CheckWebRtc(Grid parent, string folder)
+    {
+        await using var test = new InternetPeers(parent, folder)
+        {
+            probe = new(TaskCreationOptions.RunContinuationsAsynchronously)
+        };
+        test.Initialize();
+        try { return await test.probe.Task.WaitAsync(TimeSpan.FromSeconds(10)); }
+        catch (TimeoutException) { return false; }
+    }
     readonly ConcurrentDictionary<string, Request> requests = new();
     readonly ConcurrentDictionary<(Guid, string), TaskCompletionSource> sending = new();
     readonly SemaphoreSlim signalOrder = new(1,1);
@@ -76,6 +89,7 @@ sealed class InternetPeers(Grid parent, string folder) : IInternetPeers
             web.WebMessageReceived += Message;
             web.Navigate(Page);
             await ready.Task.WaitAsync(TimeSpan.FromSeconds(15), stop.Token);
+            if (probe != null) { Post(new { kind = "probe" }); return; }
             // A new peer's offer may arrive just before our next directory refresh.
             var deferred = new List<(RtcSignal Signal, long Arrival)>();
             while (!stop.IsCancellationRequested)
@@ -101,7 +115,11 @@ sealed class InternetPeers(Grid parent, string folder) : IInternetPeers
                 await Task.Delay(500, stop.Token);
             }
         }
-        catch (Exception ex) { ready.TrySetException(new IOException("WebRTC nicht verfügbar.", ex)); Allow([]); }
+        catch (Exception ex)
+        {
+            if (probe != null) { probe.TrySetResult(false); return; }
+            ready.TrySetException(new IOException("WebRTC nicht verfügbar.", ex)); Allow([]);
+        }
     }
 
     public void Allow(Guid[] peers)
@@ -155,6 +173,7 @@ sealed class InternetPeers(Grid parent, string folder) : IInternetPeers
             using var doc = JsonDocument.Parse(args.WebMessageAsJson);
             var msg = doc.RootElement;
             string kind = msg.GetProperty("kind").GetString()!;
+            if (kind == "probe") { probe?.TrySetResult(msg.GetProperty("ok").GetBoolean()); return; }
             if (kind == "ready") { Post(new { kind = "allow", peers = allowed, local = LocalTest }); ready.TrySetResult(); return; }
             var peer = msg.GetProperty("peer").GetGuid();
             if (!allowed.Contains(peer)) return;

@@ -389,15 +389,8 @@ static class WindowChecks
                         await Until("!$('history').hidden && $('distribution').hidden && !$('tools').textContent.includes('Sicherungen')", "Sicherungen nur innerhalb der Einstellungen");
                         await Js("$('backupNow').click()");
                         await Until("!!$('backupFiles').querySelector('a') && !$('backupNow').disabled", "Sicherung über Einstellungen abrufbar");
-                        await Js("document.querySelector('[aria-controls=accountsPage]').click()");
-                        await Until("!$('accountsPage').hidden && $('history').hidden && $('liveCount').textContent==='3' && " +
-                            "['Spieler|Angemeldet','Kim|Gast','Alex|Keine Angabe'].every(pair=>Array.from($('livePlayers').rows).some(r=>" +
-                            "r.cells[1].textContent==='LAN' && r.querySelector('b').textContent+'|'+r.cells[2].textContent===pair))",
-                            "LANdash-Profil, Gast und älterer LAN-Client getrennt dargestellt");
-                        await Until("$('accessCount').textContent==='0' && !$('noAccounts').hidden && !$('accountsPage').querySelector('button')",
-                            "LAN-Profile erzeugen keinen gespeicherten Internetzugang");
-                        using (var image = File.Create(".test/server-accounts.png"))
-                            await page.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, image);
+                        await Until("!$('accountsPage') && !$('externalAccounts') && !document.querySelector('#settingsNav [aria-controls=accountsPage]')",
+                            "Servereinstellungen ohne separate Verwaltung der Internetanmeldungen");
                         await Js("document.querySelector('[aria-controls=distribution]').click()");
                         await Until("dirty && $('limit').value==='4' && !$('distribution').hidden", "Seitenwechsel behält ungespeichertes Limit");
                         window.Width = 940;
