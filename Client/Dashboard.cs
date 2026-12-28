@@ -16,7 +16,7 @@ public partial class MainWindow
     PlayerProfile? profile;
     Brush? playerBrush;
     PlayerAvatar? playerAvatar;
-    void SetPlayer(PeerSession session) => session.SetPlayer(PlayerName, profile?.RealName, profile?.Color, playerAvatar);
+    void SetPlayer(PeerSession session) => session.SetPlayer(PlayerName, profile?.RealName, profile?.Color, playerAvatar, profile != null);
     bool legacyProfile;
     string? guest;
     string? PlayerName => profile?.Nickname ?? guest;

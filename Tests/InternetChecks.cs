@@ -264,6 +264,9 @@ static class InternetChecks
             await b.Announce();
             Check(a.PeerCount==1&&b.PeerCount==1,"Zwei externe WebRTC-Teilnehmer");
             var status=await admin.GetFromJsonAsync<JsonElement>("status");
+            Check(status.GetProperty("network").GetProperty("clients").EnumerateArray().Any(c=>
+                c.GetProperty("id").GetGuid()==id && c.GetProperty("external").GetBoolean() &&
+                c.GetProperty("landashSignedIn").GetBoolean()), "Internetverbindung übernimmt bestätigten LANdash-Status");
             Check(status.GetProperty("profiles").EnumerateArray().Any(p=>p.GetProperty("id").GetGuid()==id &&
                 p.GetProperty("realName").GetString()=="Beispiel Spieler") &&
                 !status.GetProperty("network").GetRawText().Contains("Beispiel Spieler"),

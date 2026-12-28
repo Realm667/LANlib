@@ -138,7 +138,8 @@ sealed class NetworkHub
                 return new ClientInfo(info.Id, info.Name, m.Address, games, info.Active, info.Down, info.Up,
                     info.Status,
                     info.Installed, info.Ready, info.Offers.Where(o => o.Map == null).Select(o => o.Hash).ToArray(),
-                    info.ClientVersion, info.UpdateVersion, info.Outdated, info.ActiveHash, info.CompletedBytes, m.External)
+                    info.ClientVersion, info.UpdateVersion, info.Outdated, info.ActiveHash, info.CompletedBytes, m.External,
+                    m.External ? true : info.LandashSignedIn)
                     { RealName = info.RealName, Computer = info.Computer, PlayerColor = info.PlayerColor, Avatar = info.Avatar };
             }).ToArray());
         }

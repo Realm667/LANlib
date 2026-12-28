@@ -323,9 +323,9 @@ static class WindowChecks
                             "Kontextmenü blendet Spiel wieder ein");
                         if ((await connection.Catalog()).Single().Hash!=hash) throw new Exception("Paket nicht eingeblendet");
                         await Until($"$('version').textContent==='Server {Updates.Current}'", "Laufende Serverversion im eigenständigen Betrieb");
-                        var pc = new Presence(Guid.NewGuid(), "Spieler", 0, "", [], null, 0, 0, 0, "");
-                        foreach (var client in new[] { pc, pc with { Id = Guid.NewGuid(), Name = "Alex", ClientVersion = "0.4.2" },
-                            pc with { Id = Guid.NewGuid(), Name = "Kim", ClientVersion = Updates.Current.ToString() } })
+                        var pc = new Presence(Guid.NewGuid(), "Spieler", 0, "", [], null, 0, 0, 0, "", LandashSignedIn: true);
+                        foreach (var client in new[] { pc, pc with { Id = Guid.NewGuid(), Name = "Alex", ClientVersion = "0.4.2", LandashSignedIn = null },
+                            pc with { Id = Guid.NewGuid(), Name = "Kim", ClientVersion = Updates.Current.ToString(), LandashSignedIn = false } })
                             (await local.PostAsJsonAsync("presence", client)).EnsureSuccessStatusCode();
                         await Until($"document.querySelector('#clients .pending')?.textContent==='Update auf {Updates.Current} ausstehend' && " +
                             "document.querySelector('#clients .current')?.textContent==='Aktuell' && $('clients').textContent.includes('Client-Version unbekannt')",
@@ -356,6 +356,11 @@ static class WindowChecks
                         await Until("$('linkDialog').open && !$('linkFallback').hidden && $('linkFallback').value===window.copied", "Manuelles Kopieren bei gesperrter Zwischenablage");
                         await Js("delete navigator.clipboard;$('linkDialog').close();$('settings').click()");
                         await Until("$('enabled').checked && !!$('limit').getClientRects().length && $('limit').value==='0'", "P2P standardmäßig aktiv und Serverlimit in Einstellungen");
+                        await Js("$('enabled').click()");
+                        await Until("dirty && !$('save').disabled && $('save').textContent==='P2P und Serverlimit speichern'", "P2P allein aktiviert den gemeinsamen Speichern-Button");
+                        await Js("$('save').click()");
+                        await Until("!dirty && !data.network.policy.enabled && data.network.policy.serverLimit===0", "Nur P2P ausgeschaltet");
+                        await Js("$('enabled').click()");
                         await Js("$('limit').value='4';$('limit').dispatchEvent(new Event('input'));refresh()");
                         await Task.Delay(250);
                         await Until("dirty && $('limit').value==='4'", "Serverlimit bleibt bis zur Übernahme erhalten");
@@ -364,7 +369,14 @@ static class WindowChecks
                         await Js("$('backupNow').click()");
                         await Until("!!$('backupFiles').querySelector('a') && !$('backupNow').disabled", "Sicherung über Einstellungen abrufbar");
                         await Js("document.querySelector('[aria-controls=accountsPage]').click()");
-                        await Until("!$('accountsPage').hidden && $('history').hidden", "LANdash-Konten separat erreichbar");
+                        await Until("!$('accountsPage').hidden && $('history').hidden && $('liveCount').textContent==='3' && " +
+                            "['Spieler|Angemeldet','Kim|Gast','Alex|Keine Angabe'].every(pair=>Array.from($('livePlayers').rows).some(r=>" +
+                            "r.cells[1].textContent==='LAN' && r.querySelector('b').textContent+'|'+r.cells[2].textContent===pair))",
+                            "LANdash-Profil, Gast und älterer LAN-Client getrennt dargestellt");
+                        await Until("$('accessCount').textContent==='0' && !$('noAccounts').hidden && !$('accountsPage').querySelector('button')",
+                            "LAN-Profile erzeugen keinen gespeicherten Internetzugang");
+                        using (var image = File.Create(".test/server-accounts.png"))
+                            await page.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, image);
                         await Js("document.querySelector('[aria-controls=distribution]').click()");
                         await Until("dirty && $('limit').value==='4' && !$('distribution').hidden", "Seitenwechsel behält ungespeichertes Limit");
                         window.Width = 940;
@@ -374,7 +386,7 @@ static class WindowChecks
                             await page.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, image);
                         window.Width = 1200;
                         await Js("$('save').click()");
-                        await Until("!dirty && data.network.policy.serverLimit===4", "Serverlimit übernommen");
+                        await Until("!dirty && data.network.policy.serverLimit===4 && data.network.policy.enabled", "P2P und Serverlimit gemeinsam übernommen");
                         await Js("document.querySelector('[aria-controls=reachPage]').click()");
                         await Until("$('localOnly').checked && !$('localOnly').disabled && $('internetSwitch').disabled && $('externalPin').textContent.length===64",
                             "Einstellungen zeigen Nur LAN und Fingerabdruck");

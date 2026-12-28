@@ -161,7 +161,13 @@ th{font-size:14px}
 .settingRow>div:first-child{flex:1;min-width:min(100%,240px)}
 .settingRow input[type=checkbox]{width:20px;height:20px}
 #distribution #limit{width:100px}
-#feedStatus{margin-top:18px;padding:16px;background:#101026;border-radius:9px}
+#policyForm,.accountRows{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#policyForm,#accountsPage>div{flex:none}
+#policyForm .settingRow{padding:16px 18px}
+#policyForm .settingRow:first-child{border:0}
+#policyForm .row{padding:14px 18px;background:#101026;border-top:1px solid var(--line)}
+#policyForm:has(#save:enabled) #policyHint{color:#ffda80}
+#feedStatus{padding:16px;background:#101026;border-radius:9px}
 #feedStatus small{overflow-wrap:anywhere}
 #feedStatus button{margin-top:5px}
 #internet summary{cursor:pointer;color:var(--mint);font-weight:bold}
@@ -172,7 +178,15 @@ th{font-size:14px}
 #backupFiles a span{color:var(--mint);font-weight:700}
 #backupFiles a:hover span{text-decoration:underline}
 #backupHint{color:var(--green)}
-#accountsPage .scroll{height:auto;min-height:0;flex:auto}
+.accountRows{overflow:auto;max-height:clamp(215px,36vh,380px);margin-top:10px}
+.accountRows .empty{padding:12px}
+.accountRows table:has(tbody:empty){display:none}
+.accountRows :is(th,td){padding-block:6px}
+.accountRows th:first-child{width:42%}
+.accountRows tr:last-child td{border-bottom:0}
+.accountRows .profile>div{min-width:0}
+.accountRows .profile canvas{flex:none}
+#accountsPage>div+div{padding-top:14px;border-top:1px solid var(--line)}
 #externalAccounts button{font-size:14px;padding:7px;margin:2px}
 #reach{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #reach label{border-radius:8px;background:#23223d;border:1px solid #444366;padding:10px 14px;cursor:pointer;font-weight:700}
@@ -219,18 +233,19 @@ th{font-size:14px}
   <h2>Einstellungen</h2>
   <button aria-controls="distribution" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>Verteilung</button>
   <button aria-controls="reachPage" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>Erreichbarkeit</button>
-  <button aria-controls="accountsPage" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v2M16 4a4 4 0 0 1 0 8M18 15q4 1 4 6"/></svg>LANdash-Konten</button>
+  <button aria-controls="accountsPage" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v2M16 4a4 4 0 0 1 0 8M18 15q4 1 4 6"/></svg>Spieler &amp; Zugänge</button>
   <button aria-controls="history" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5v5h5M3 10a9 9 0 1 1 1 7M12 7v5l3 2"/></svg>Sicherungen</button>
  </nav>
  <section id="distribution" class="panel settingPage">
   <div><h2>Verteilung</h2><small>Steuere, wie die Clients Spielepakete beziehen.</small></div>
-  <div>
-   <div class="settingRow"><div><label for="enabled"><b>P2P aktivieren</b></label><small>Clients können Pakete untereinander teilen und den Server entlasten.</small></div>
+  <form id="policyForm" aria-label="Paketverteilung">
+   <div class="settingRow"><div><label for="enabled"><b>P2P aktivieren</b></label><small>Standardmäßig aktiv. Clients teilen Pakete untereinander und entlasten den Server.</small></div>
     <input id="enabled" type="checkbox" checked></div>
    <div class="settingRow"><div><label for="limit"><b>Serverlimit</b></label><small>Maximaler Upload des Servers. 0 bedeutet unbegrenzt.</small></div>
     <label><input aria-label="Serverlimit in MB/s" id="limit" type="number" min="0" max="10000" required>MB/s</label></div>
-   <div class="row"><button id="save" class="primary" disabled>Speichern</button></div>
-  </div>
+   <div class="row"><small id="policyHint" role="status">Keine Änderungen</small>
+    <button type="submit" id="save" class="primary push" disabled>P2P und Serverlimit speichern</button></div>
+  </form>
   <div id="feedStatus"><b>LANcade</b><small id="lancadeInfo" role="status"></small>
    <button id="repairLancade" class="primary" hidden>Ordnerzugriff reparieren</button></div>
  </section>
@@ -253,9 +268,16 @@ th{font-size:14px}
  </div>
  </section>
  <section id="accountsPage" class="panel settingPage" hidden>
- <div><h2>LANdash-Anmeldungen</h2><small>Freigegebene LANdash-Konten können bei aktivem Internetzugang Pakete abrufen. Eine Abmeldung beendet auch laufende Übertragungen des PCs.</small></div>
- <div class="scroll"><table><thead><tr><th>Profil</th><th>Angemeldet seit</th><th>Aktion</th></tr></thead>
-  <tbody id="externalAccounts"></tbody></table><div class="empty" id="noAccounts">Keine gespeicherten Internetanmeldungen</div></div>
+  <div><h2>Jetzt verbunden <span id="liveCount"></span></h2>
+   <small>Hier siehst du alle verbundenen PCs und den LANdash-Status im jeweiligen Client.</small>
+   <div class="accountRows"><table aria-label="Verbundene PCs"><thead><tr><th>Spieler / PC</th><th>Verbindung</th><th>LANdash</th></tr></thead>
+    <tbody id="livePlayers"></tbody></table><div class="empty" id="noPlayers">Gerade ist kein PC verbunden.</div></div>
+  </div>
+  <div><h2>Gespeicherte Internetzugänge <span id="accessCount"></span></h2>
+   <small>Eine Anmeldung im LAN legt hier keinen Eintrag an. „PC abmelden“ beendet den Internetzugang dieses PCs und laufende Internetübertragungen. Das LANdash-Konto bleibt bestehen.</small>
+   <div class="accountRows"><table aria-label="Gespeicherte Internetzugänge"><thead><tr><th>LANdash-Profil</th><th>Angemeldet seit</th><th>Aktion</th></tr></thead>
+    <tbody id="externalAccounts"></tbody></table><div class="empty" id="noAccounts">Zugänge werden geladen …</div></div>
+  </div>
  </section>
  <section id="history" class="panel settingPage" hidden>
   <div class="row"><div><h2>Sicherungen</h2><small id="backupHint" role="status"></small></div>
@@ -505,11 +527,7 @@ function games(){
  }));
  refreshReady()
 }
-function clients(){
- const list=data.network.clients;
- $('pcs').textContent=list.length;$('noClients').hidden=!!list.length;
- $('clients').replaceChildren(...list.map(c=>{
-  const tr=node('tr');
+function clientProfile(c,showConnection=true){
   const p=data.profiles?.find(x=>x.id===c.id),who=node('div'),text=node('div'),name=node('b',c.name);
   who.className='profile';text.append(name);
   if(p?.playerColor)name.style.color=p.playerColor;
@@ -520,8 +538,14 @@ function clients(){
    ctx.putImageData(img,0,0);who.append(canvas)
   }
   if(p?.realName)text.append(node('small',p.realName));
-  text.append(node('small',[c.external?'Internet':p?.computer,c.address].filter(Boolean).join(' · ')));
-  who.append(text);
+  text.append(node('small',[c.external&&showConnection?'Internet':p?.computer,c.address].filter(Boolean).join(' · ')));
+  who.append(text);return who
+}
+function clients(){
+ const list=data.network.clients;
+ $('pcs').textContent=list.length;$('noClients').hidden=!!list.length;
+ $('clients').replaceChildren(...list.map(c=>{
+  const tr=node('tr');
   const identity=tr.insertCell(),version=node('div');
   version.className='clientVersion';
   if(c.clientVersion){
@@ -533,7 +557,7 @@ function clients(){
    version.append(node('small','Client-Version unbekannt'));
    version.title='Dieser Client meldet keine Version. Der Update-Status ist unbekannt.'
   }
-  identity.append(who,version);
+  identity.append(clientProfile(c),version);
   const rate=n=>(n/1048576).toLocaleString('de',{maximumFractionDigits:1});
   tr.insertCell().append(node('div',c.activity||c.status||'Verbunden'),node('small','↓ '+rate(c.down)+' ↑ '+rate(c.up)+' MB/s'));
   tr.title=c.games.join('\n');return tr
@@ -680,14 +704,21 @@ function markChanged(id,changed){
  document.querySelector('#settingsNav [aria-controls="'+id+'"]').classList.toggle('changed',changed)
 }
 function policyChanged(value){
- dirty=value;$('save').disabled=!dirty;markChanged('distribution',dirty)
+ dirty=value;$('save').disabled=!dirty;markChanged('distribution',dirty);
+ $('policyHint').textContent=dirty?'Ungespeicherte Änderungen':'Keine Änderungen'
 }
-$('limit').oninput=$('enabled').onchange=()=>policyChanged(true);
-$('save').onclick=async()=>{
- if(!$('limit').reportValidity())return;
+$('limit').oninput=$('enabled').onchange=()=>{
+ const policy=data.network.policy;
+ policyChanged($('enabled').checked!==policy.enabled||$('limit').valueAsNumber!==policy.serverLimit)
+};
+$('policyForm').onsubmit=async e=>{
+ e.preventDefault();
+ if(!dirty||$('save').disabled||!$('limit').reportValidity())return;
+ $('policyHint').textContent='Speichert …';
  $('save').disabled=$('enabled').disabled=$('limit').disabled=true;
  const saved=await send('/policy',{enabled:$('enabled').checked,serverLimit:Number($('limit').value)},'Verteilung gespeichert.');
- $('enabled').disabled=$('limit').disabled=false;policyChanged(!saved)
+ $('enabled').disabled=$('limit').disabled=false;policyChanged(!saved);
+ $('policyHint').textContent=saved?'Gespeichert':'Speichern fehlgeschlagen'
 };
 function renderLancade(){
  const info=$('lancadeInfo'),denied=data.lancade.accessDenied;
@@ -853,9 +884,30 @@ $('internetSwitch').onclick=async()=>{
  }
  finally{changingInternet=false;updateReach();renderPanel()}
 };
+function livePlayers(){
+ const list=data.network.clients;
+ $('liveCount').textContent=list.length;$('noPlayers').hidden=!!list.length;
+ $('livePlayers').replaceChildren(...list.map(c=>{
+  const tr=node('tr');
+  tr.insertCell().append(clientProfile(c,false));
+  tr.insertCell().textContent=c.external?'Internet':'LAN';
+  const status=tr.insertCell();
+  status.textContent=c.landashSignedIn==null?'Keine Angabe':c.landashSignedIn?'Angemeldet':'Gast';
+  status.className=c.landashSignedIn?'accent':'muted';
+  if(c.landashSignedIn==null)status.title='Dieser Client meldet keinen LANdash-Status.';
+  return tr
+ }))
+}
 async function internetPanel(){
  const revision=++reachRevision;
- const result=await(await request('/internet')).json();
+ let result;
+ try{result=await(await request('/internet')).json()}
+ catch(e){
+  if(revision!==reachRevision)return;
+  $('accessCount').textContent='';$('externalAccounts').replaceChildren();
+  $('noAccounts').hidden=false;$('noAccounts').textContent='Internetzugänge konnten nicht geladen werden.';
+  throw e
+ }
  if(revision!==reachRevision||changingInternet||panel!=='internet')return;
  $('internetFirewall').hidden=!(result.enabled&&data.service&&window.chrome?.webview);
  reachActive=result.enabled;
@@ -863,15 +915,18 @@ async function internetPanel(){
  reachDirty=$('allowExternal').checked!==reachActive;updateReach();
  $('internetState').textContent=reachActive?'Internet aktiv · TCP '+result.port:'Internet ausgeschaltet';
  $('externalPin').textContent=result.pin;
+ const online=new Set(data.network.clients.filter(c=>c.external).map(c=>c.id));
+ $('accessCount').textContent=result.devices.length;
+ $('noAccounts').textContent='Noch keine Internetzugänge gespeichert.';
  $('noAccounts').hidden=result.devices.length>0;
  $('externalAccounts').replaceChildren(...result.devices.map(a=>{
    const tr=node('tr');
-   tr.insertCell().append(node('b',a.name),node('small','Kennung '+a.id.slice(0,8)));
+   tr.insertCell().append(node('b',a.name),node('small',(online.has(a.id)?'Verbunden':'Offline')+' · '+a.id.slice(0,8)));
    tr.insertCell().textContent=new Date(a.created).toLocaleString('de');
    const b=node('button','PC abmelden');
    b.className='danger';
    b.onclick=async()=>{
-    if(!window.confirm(a.name+' ('+a.id.slice(0,8)+') abmelden? Laufende Übertragungen werden beendet. Mit einem freigegebenen LANdash-Konto ist eine neue Anmeldung möglich.'))return;
+    if(!window.confirm('Internetzugang für '+a.name+' ('+a.id.slice(0,8)+') beenden? Laufende Internetübertragungen dieses PCs werden gestoppt. Eine erneute Anmeldung ist möglich.'))return;
     b.disabled=true;await send('/internet/decision',{id:a.id,approve:false},'PC abgemeldet.')
    };
    tr.insertCell().append(b);return tr
@@ -937,6 +992,7 @@ $('eventFilter').oninput=showEvents;
 async function renderPanel(){
  if(!data)return;
  try{
+  if(panel==='internet'&&settingPage==='accountsPage')livePlayers();
   if(panel==='internet'&&(settingPage==='reachPage'||settingPage==='accountsPage'))await internetPanel();
   if(panel==='matrix')matrix();
   if(panel==='transfers')transfers();

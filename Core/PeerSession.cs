@@ -50,10 +50,11 @@ public sealed partial class PeerSession : IAsyncDisposable
     public string? CatalogRevision => Recent?.CatalogRevision;
     public int? OtherCopies(string hash) => Recent is { Enabled: true } d ?
         d.Peers.Count(p => p.Offers.Any(o => o.Hash == hash && o.Map == null)) : null;
-    sealed record Player(string Nickname, string? RealName, string? Color, PlayerAvatar? Avatar);
+    sealed record Player(string Nickname, string? RealName, string? Color, PlayerAvatar? Avatar, bool LandashSignedIn);
     volatile Player? player;
-    public void SetPlayer(string? nickname, string? realName, string? color = null, PlayerAvatar? avatar = null) =>
-        player = nickname == null ? null : new(nickname, realName, color, avatar);
+    public void SetPlayer(string? nickname, string? realName, string? color = null, PlayerAvatar? avatar = null,
+        bool landashSignedIn = false) =>
+        player = nickname == null ? null : new(nickname, realName, color, avatar, landashSignedIn);
     public volatile string[] InstalledHashes = [];
     public volatile string[] ReadyHashes = [];
     public bool Enabled => options.Enabled && directory?.Enabled == true && BackgroundAllowed &&
@@ -148,7 +149,7 @@ public sealed partial class PeerSession : IAsyncDisposable
                 UploadError != "" ? UploadError : Message, InstalledHashes, ReadyHashes,
                 identity?.RealName, identity == null ? null : Environment.MachineName, identity?.Color, avatar,
                 Updates.Current.ToString(), updates?.RequiredVersion, OutdatedHashes, activeHash, Interlocked.Read(ref completedBytes),
-                internet != null && BackgroundAllowed);
+                internet != null && BackgroundAllowed, identity?.LandashSignedIn ?? false);
             using var response = await tracker.PostAsJsonAsync("presence", presence, stop.Token);
             response.EnsureSuccessStatusCode();
             directory = await response.Content.ReadFromJsonAsync<DirectoryReply>(stop.Token);

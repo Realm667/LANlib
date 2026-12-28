@@ -441,12 +441,14 @@ static async Task TestNetwork(Connection connection, Release item, string root, 
     await using var a = new PeerSession(connection, seed, new());
     await using var b = new PeerSession(connection, client, new());
     var avatar = new PlayerAvatar(Guid.NewGuid(), new byte[PlayerAvatar.ByteCount]);
-    a.SetPlayer("TestNick", "Testperson LANlib", "#78ffd1", avatar);
+    a.SetPlayer("TestNick", "Testperson LANlib", "#78ffd1", avatar, landashSignedIn: true);
     await a.Start([item], true);
     await b.Start([item], true);
     Check(a.UploadError == "" && b.UploadError == "", "HTTPS-Listener " + a.UploadError + b.UploadError);
     var status = await http.GetFromJsonAsync<ServerInfo>("status");
     var publicStatus = await http.GetStringAsync("status");
+    Check(status!.Network.Clients.Single(c => c.Name == "TestNick").LandashSignedIn == true &&
+        status.Network.Clients.Any(c => c.LandashSignedIn == false), "LAN-Clients melden Profilstatus und Gastzugang getrennt");
     Check(status!.Network.Clients.Single(c => c.Name == "TestNick") is { UpdateVersion: null } pc &&
         pc.ClientVersion == Updates.Current.ToString(), "Heartbeat meldet die laufende Clientversion");
     Check(status!.Network.Clients.Any(c => c.Name == "TestNick") && !publicStatus.Contains("Testperson LANlib") &&
