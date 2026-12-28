@@ -171,9 +171,9 @@ th{font-size:14px}
    <p>Bei WebRTC sehen die beteiligten PCs die öffentliche IP-Adresse des Gegenübers. Ohne Direktverbindung liefert der Server die Daten.</p>
   </details>
  </div>
- <div class="row"><h2>LANdash-Konten</h2><small>Anfragen erst nach persönlichem Abgleich freigeben.</small></div>
- <div class="scroll"><table><thead><tr><th>Profil</th><th>Angefragt am</th><th>Status</th><th>Aktionen</th></tr></thead>
-  <tbody id="externalAccounts"></tbody></table><div class="empty" id="noAccounts">Keine externen Anfragen</div></div>
+ <div class="row"><h2>LANdash-Anmeldungen</h2><small>Alle freigegebenen LANdash-Konten haben bei aktivem Internetzugang direkt Zugriff auf alle Pakete.</small></div>
+ <div class="scroll"><table><thead><tr><th>Profil</th><th>Angemeldet seit</th><th>Aktion</th></tr></thead>
+  <tbody id="externalAccounts"></tbody></table><div class="empty" id="noAccounts">Keine gespeicherten Internetanmeldungen</div></div>
 </section>
 <section id="matrix" class="panel" hidden>
  <div class="row"><h2>Verfügbarkeit</h2><small>Aktuelle Paketversion pro PC</small>
@@ -692,17 +692,13 @@ async function internetPanel(){
    const tr=node('tr');
    tr.insertCell().append(node('b',a.name),node('small','Kennung '+a.id.slice(0,8)));
    tr.insertCell().textContent=new Date(a.created).toLocaleString('de');
-   tr.insertCell().textContent=a.approved?'Freigeschaltet':'Anfrage offen';
-   const actions=tr.insertCell();
-   function decision(approve){
-    const text=approve?'Freigeben':a.approved?'Entziehen':'Ablehnen',b=node('button',text);
-    b.className=approve?'primary':'danger';
-    b.onclick=async()=>{
-     if(!window.confirm(a.name+' ('+a.id.slice(0,8)+') · '+text+'?'))return;
-     b.disabled=true;await send('/internet/decision',{id:a.id,approve},'Zugriff aktualisiert.')
-    };actions.append(b)
-   }
-   if(!a.approved)decision(true);decision(false);return tr
+   const b=node('button','PC abmelden');
+   b.className='danger';
+   b.onclick=async()=>{
+    if(!window.confirm(a.name+' ('+a.id.slice(0,8)+') abmelden? Laufende Übertragungen werden beendet. Mit einem freigegebenen LANdash-Konto ist eine neue Anmeldung möglich.'))return;
+    b.disabled=true;await send('/internet/decision',{id:a.id,approve:false},'PC abgemeldet.')
+   };
+   tr.insertCell().append(b);return tr
  }))
 }
 function selectPanel(value){

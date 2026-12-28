@@ -30,7 +30,7 @@ sealed partial class ExternalGateway
                 if (string.IsNullOrWhiteSpace(name) || name.Length > 64 || name.Any(char.IsControl) ||
                     !Regex.IsMatch(account ?? "", @"\A[a-f0-9]{32}\z")) return Results.Unauthorized();
                 string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-                var device = new Access(Guid.NewGuid(), account!, name, Digest(token), false, DateTimeOffset.UtcNow);
+                var device = new Access(Guid.NewGuid(), account!, name, Digest(token), true, DateTimeOffset.UtcNow);
                 lock (gate)
                 {
                     if (!enabled) return Results.StatusCode(403);
@@ -38,7 +38,7 @@ sealed partial class ExternalGateway
                     if (current.Count >= 512) return Results.StatusCode(429);
                     current.Add(device);
                     Save(current.ToArray());
-                    catalog.Log("Internetzugriff", "Neue LANdash-Anfrage · " + name);
+                    catalog.Log("Internetzugriff", "Über LANdash angemeldet · " + name);
                 }
                 return Results.Json(new { profileId = account, token, device.Id });
             }

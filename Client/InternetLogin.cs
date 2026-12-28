@@ -54,47 +54,56 @@ public partial class MainWindow
     async Task<Connection?> ConnectExternal(Connection server)
     {
         var saved = SavedLogin(data, server);
-        if (saved == null)
+        if (saved != null)
         {
-            var account = ReadProfile();
-            if (account is not { Independent: true }) account = await SignIn(default);
-            if (account == null) return null;
-            if (MessageBox.Show(this, $"Zugriff als {account.Profile.Nickname} bei {server.Address} anfragen?\n\n" +
-                "Der Server erhält deinen Nickname und deine LANlib-Profil-ID. Ein Admin muss diesen PC freigeben.",
-                "LANlib · Internetzugriff", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
-                return null;
-            using var dashboard = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
-                { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 32768 };
-            string ticket;
-            try { ticket = await new DashboardApi(dashboard).Ticket(account, server.Fingerprint, default); }
-            catch (ProfileDisconnectedException)
-            {
-                ForgetProfile();
-                throw new IOException("LANdash-Anmeldung wurde aufgehoben. Bitte erneut anmelden.");
-            }
-            using var client = server.Open();
-            using var reply = await client.PostAsJsonAsync("account-login", new { ticket });
-            if (!reply.IsSuccessStatusCode)
-                throw new IOException("Anmeldung fehlgeschlagen. Serverversion ab 0.4.26 und Internetzugang prüfen.");
-            var result = await reply.Content.ReadFromJsonAsync<AccessResult>();
-            if (result == null || result.Id == Guid.Empty || result.ProfileId != account.Profile.ProfileId ||
-                result.Token is not { Length: 64 } || !result.Token.All(char.IsAsciiHexDigit))
-                throw new IOException("Ungültige Anmeldeantwort.");
-            saved = new ExternalLogin(result.Id, server.Fingerprint, result.ProfileId, result.Token);
-            if (prefs.Server is { InternetToken: not null } previous) DisconnectExternal(previous);
-            StoreSecret(Path.Combine(data, "internet.bin"), saved);
+            var existing = server with { InternetToken = saved.Token };
+            using var check = existing.Open();
+            using var response = await check.GetAsync("access");
+            if (response.IsSuccessStatusCode) return existing;
+            if (response.StatusCode == HttpStatusCode.Forbidden)
+                throw new IOException("Internetzugang am Server prüfen und den Server auf 0.4.27 oder neuer aktualisieren.");
+            if (response.StatusCode != HttpStatusCode.Unauthorized) response.EnsureSuccessStatusCode();
+            // Only reconnect on an explicit click. Old pending PC requests have no valid token.
+            File.Delete(Path.Combine(data, "internet.bin"));
         }
+        return await LoginExternal(server);
+    }
+
+    async Task<Connection?> LoginExternal(Connection server)
+    {
+        var account = ReadProfile();
+        if (account is not { Independent: true }) account = await SignIn(default);
+        if (account == null) return null;
+        if (MessageBox.Show(this, $"Als {account.Profile.Nickname} mit {server.Address} verbinden?\n\n" +
+            "Der Server erhält deinen Nickname und deine LANlib-Profil-ID.",
+            "LANlib · Internetzugriff", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return null;
+        using var dashboard = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+            { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 32768 };
+        string ticket;
+        try { ticket = await new DashboardApi(dashboard).Ticket(account, server.Fingerprint, default); }
+        catch (ProfileDisconnectedException)
+        {
+            ForgetProfile();
+            throw new IOException("LANdash-Anmeldung wurde aufgehoben. Bitte erneut anmelden.");
+        }
+        using var client = server.Open();
+        using var reply = await client.PostAsJsonAsync("account-login", new { ticket });
+        if (!reply.IsSuccessStatusCode)
+            throw new IOException("Anmeldung fehlgeschlagen. LANdash-Konto und Internetzugang am Server prüfen.");
+        var result = await reply.Content.ReadFromJsonAsync<AccessResult>();
+        if (result == null || result.Id == Guid.Empty || result.ProfileId != account.Profile.ProfileId ||
+            result.Token is not { Length: 64 } || !result.Token.All(char.IsAsciiHexDigit))
+            throw new IOException("Ungültige Anmeldeantwort.");
+        var saved = new ExternalLogin(result.Id, server.Fingerprint, result.ProfileId, result.Token);
         var external = server with { InternetToken = saved.Token };
         using var check = external.Open();
         using var response = await check.GetAsync("access");
         if (response.StatusCode == HttpStatusCode.Forbidden)
-            throw new IOException($"Freigabe ausstehend · Kennung {saved.Id.ToString("N")[..8]}. Nach Freigabe erneut verbinden.");
-        if (response.StatusCode == HttpStatusCode.Unauthorized)
-        {
-            File.Delete(Path.Combine(data, "internet.bin"));
-            throw new IOException("Freigabe entzogen. Über „Verbinden“ kannst du erneut Zugriff anfragen.");
-        }
+            throw new IOException("Für den direkten Zugang bitte den Server auf 0.4.27 oder neuer aktualisieren.");
         response.EnsureSuccessStatusCode();
+        if (prefs.Server is { InternetToken: not null } previous) DisconnectExternal(previous);
+        StoreSecret(Path.Combine(data, "internet.bin"), saved);
         return external;
     }
 

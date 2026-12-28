@@ -15,7 +15,7 @@ public record Preferences(string Location, Connection? Server, Sharing? Network 
 
 public partial class MainWindow : Window
 {
-    readonly string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LANlib", "Client");
+    readonly string data = App.ClientData;
     enum LibraryTab { All, Installed, Downloaded, Updates, Downloads, Favorites, Recent, Recommended }
     readonly ImageSource room;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(30) };
@@ -78,7 +78,7 @@ public partial class MainWindow : Window
             ExternalAddress.CaretIndex = ExternalAddress.Text.Length;
             ExternalPort.Text = uri.Port.ToString();
         });
-        Title = "LANlib · " + Updates.Current;
+        Title = "LANlib · " + Updates.Current + (App.IsTest ? " · Testprofil" : "");
         HeaderVersion.Text = "Client " + Updates.Current;
         room = GameArt.Source;
         PreviewKeyDown += GameKey;

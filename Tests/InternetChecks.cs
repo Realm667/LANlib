@@ -56,6 +56,16 @@ static class InternetChecks
     static async Task Scenario(string root, Grid grid)
     {
         var games = Directory.CreateDirectory(Path.Combine(root,"games")).FullName;
+        var oldId = Guid.NewGuid();
+        var oldToken = new string('C',64);
+        var pendingToken = new string('D',64);
+        var profile = new string('1',32);
+        static string Hash(string token) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(token)));
+        var created = DateTimeOffset.UtcNow;
+        File.WriteAllText(Path.Combine(root,"internet-access.json"),JsonSerializer.Serialize(new[] {
+            new {id=oldId,profile,name="Bestehend",digest=Hash(oldToken),approved=true,created},
+            new {id=Guid.NewGuid(),profile,name="Offen",digest=Hash(pendingToken),approved=false,created}
+        }));
         var sample = Directory.CreateDirectory(Path.Combine(root,"fixture")).FullName;
         Package.Write(Path.Combine(sample,Package.Manifest),new Game("sample","Test","1.0.0","demo.exe"));
         File.WriteAllBytes(Path.Combine(sample,"demo.exe"),RandomNumberGenerator.GetBytes(9000000));
@@ -82,6 +92,11 @@ static class InternetChecks
             var port=(await Status()).GetProperty("port").GetInt32();
             var remote=lan with {Address=$"https://127.0.0.1:{port}/"};
             using var anonymous=remote.Open();
+            using var old=(remote with {InternetToken=oldToken}).Open();
+            using var pending=(remote with {InternetToken=pendingToken}).Open();
+            Check((await old.GetAsync("access")).IsSuccessStatusCode,"Bestehende PC-Anmeldung bleibt gültig");
+            Check((await pending.GetAsync("access")).StatusCode==HttpStatusCode.Unauthorized &&
+                (await Status()).GetProperty("devices").GetArrayLength()==1,"Offene Altanfragen erfordern einen neuen LANdash-Nachweis");
             Check((await anonymous.GetAsync("games")).StatusCode==HttpStatusCode.Unauthorized,"Anonymer Katalogzugriff gesperrt");
             Check((await anonymous.PostAsJsonAsync("pair",new {code="000000"})).StatusCode==HttpStatusCode.Unauthorized,"Alte Codeanmeldung deaktiviert");
             Pin=lan.Fingerprint;
@@ -97,12 +112,16 @@ static class InternetChecks
                 var account=remote with {InternetToken=result.GetProperty("token").GetString()};
                 var id=result.GetProperty("id").GetGuid();
                 using var check=account.Open();
-                Check((await check.GetAsync("games")).StatusCode==HttpStatusCode.Forbidden,"Ohne Freigabe kein Zugriff");
-                (await admin.PostAsJsonAsync("internet/decision",new {id,approve=true})).EnsureSuccessStatusCode();
+                Check((await check.GetAsync("access")).IsSuccessStatusCode && (await check.GetAsync("games")).IsSuccessStatusCode,
+                    "LANdash-Konto hat sofort Katalogzugriff ohne PC-Freigabe");
                 return (account,id);
             }
             var (one,id)=await Login('1');
             var (two,secondId)=await Login('2');
+            Check((await Status()).GetProperty("devices").EnumerateArray().Count(a=>a.GetProperty("approved").GetBoolean())==3,
+                "Keine offenen PC-Anfragen nach der Anmeldung");
+            Check((await admin.PostAsJsonAsync("internet/decision",new {id,approve=true})).StatusCode==HttpStatusCode.BadRequest,
+                "Manuelle PC-Freigabe deaktiviert");
             var routes = ServerAddresses.Parse(lan.Address,"127.0.0.1",port.ToString(),ConnectionMode.Automatic);
             Check(routes.Lan == lan.Address && routes.Internet == remote.Address, "Zwei getrennte Adressen einschließlich externem Port");
             Check(ServerAddresses.FromLegacy(new Connection("https://old:8745/",lan.Fingerprint)).Lan == null &&
@@ -159,6 +178,7 @@ static class InternetChecks
             Check(b.FromPeers==item.Bytes&&b.FromServer==0,"Paket vollständig über WebRTC geladen und verifiziert");
             (await admin.PostAsJsonAsync("internet/decision",new {id,approve=false})).EnsureSuccessStatusCode();
             Check((await client.GetAsync("games")).StatusCode==HttpStatusCode.Unauthorized,"Individueller Entzug");
+            Check((await old.GetAsync("access")).IsSuccessStatusCode,"Anderer PC desselben Kontos bleibt angemeldet");
             await b.Announce();
             Check(b.PeerCount==0,"Gesperrter Peer entfernt");
             File.Delete(target.Archive(item));

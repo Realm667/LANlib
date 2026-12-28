@@ -19,10 +19,12 @@ sealed partial class ExternalGateway
     {
         get
         {
-            saved ??= File.Exists(accessPath) ? Package.Read<Access[]>(accessPath) : [];
-            var cutoff = DateTimeOffset.UtcNow.AddDays(-1);
-            if (saved.Any(a => !a.Approved && a.Created <= cutoff))
-                saved = saved.Where(a => a.Approved || a.Created > cutoff).ToArray();
+            if (saved == null)
+            {
+                var records = File.Exists(accessPath) ? Package.Read<Access[]>(accessPath) : [];
+                // Pending requests from older versions must present a fresh LANdash ticket.
+                saved = records.Where(a => a.Approved).ToArray();
+            }
             return saved;
         }
     }
@@ -57,18 +59,14 @@ sealed partial class ExternalGateway
     {
         admin.MapPost("/internet/decision", IResult (Decision request) =>
         {
+            if (request.Approve) return Results.BadRequest();
             lock (gate)
             {
                 var account = Accounts.FirstOrDefault(a => a.Id == request.Id);
                 if (account == null) return Results.NotFound();
-                if (request.Approve)
-                    Save(Accounts.Select(a => a.Id == request.Id ? a with { Approved = true } : a).ToArray());
-                else
-                {
-                    Save(Accounts.Where(a => a.Id != request.Id).ToArray());
-                    Disconnect(account.Id);
-                }
-                catalog.Log("Internetzugriff", account.Name + (request.Approve ? " freigeschaltet" : " entfernt"));
+                Save(Accounts.Where(a => a.Id != request.Id).ToArray());
+                Disconnect(account.Id);
+                catalog.Log("Internetzugriff", account.Name + " abgemeldet");
                 return Results.Ok();
             }
         });
