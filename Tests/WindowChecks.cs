@@ -296,7 +296,7 @@ static class WindowChecks
                         Task<string> Js(string js) => page.ExecuteScriptAsync(js);
                         Task Until(string js, string name) => Wait(async () => await Js(js) == "true", name);
                         await Until("document.querySelectorAll('#games tr').length===1", "Lokale Verwaltung zeigt bestehendes Paket aus imports ohne Internet");
-                        await Until($"$('version').textContent==='v{Updates.Current}'", "Laufende Serverversion im eigenständigen Betrieb");
+                        await Until($"$('version').textContent==='Server {Updates.Current}'", "Laufende Serverversion im eigenständigen Betrieb");
                         var pc = new Presence(Guid.NewGuid(), "Spieler", 0, "", [], null, 0, 0, 0, "");
                         foreach (var client in new[] { pc, pc with { Id = Guid.NewGuid(), Name = "Alex", ClientVersion = "0.4.2" },
                             pc with { Id = Guid.NewGuid(), Name = "Kim", ClientVersion = Updates.Current.ToString() } })
@@ -421,6 +421,8 @@ static class WindowChecks
                         await Until(iconLoaded, "Favicon in der Webverwaltung verlinkt");
                         if (await remote.DashboardVersion(origin) != Updates.Current) throw new Exception("Versionsabruf der Webverwaltung");
                         Console.WriteLine("OK  Versionsvergleich über angemeldete Webverwaltung für ältere Dienste");
+                        await Until($"$('version').textContent==='Server {Updates.Current}' && $('version').nextElementSibling===$('checkUpdate') && !$('checkUpdate').hidden",
+                            "Serverversion neben der Updateprüfung in der Webverwaltung");
                         await Until("$('componentCount').textContent==='1' && $('games').textContent.includes('Neuer Titel')",
                             "Browser zeigt getrennte Paketarten");
                         await Until("!$('lancade') && !!$('lancadeInfo') && $('limit').value==='4'", "Browser zeigt LANcade-Status und Serverlimit");

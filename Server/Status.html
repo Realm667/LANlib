@@ -416,7 +416,7 @@ async function refresh(){
   showExternalLink();
   samples.push(data.network.clients.reduce((n,c)=>n+Math.max(0,c.down),0));if(samples.length>60)samples.shift();
   renderPanel();
-  $('version').textContent=(data.service?'Dienst ':'v')+data.version;$('host').textContent='● Online  ·  '+data.host+':'+(location.port||8743);
+  $('version').textContent='Server '+data.version;$('host').textContent='● Online  ·  '+data.host+':'+(location.port||8743);
   if(!requestingUpdate)showUpdate(data.update);
   $('host').title=data.fingerprint?'SHA-256 · '+data.fingerprint:'';
   $('state').textContent=data.message;$('traffic').textContent=size(data.network.saved)+' über P2P';

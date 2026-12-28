@@ -117,7 +117,6 @@ public partial class MainWindow : Window
         };
         timer.Start();
         StartNetworkTimer();
-        ClientVersion.Text = "LANlib Client · " + Updates.Current;
         StartupUpdate.Monitor(this, UpdateNotice, clientUpdates, CheckUpdates, UpdateFeedback, () => new Updates(Updates.Client, prefs.Server),
             () => job != null || applyingName || !Config.IsEnabled || peers?.Uploading == true || installed.Values.Any(library.Running),
             () => [], () =>
@@ -319,7 +318,7 @@ public partial class MainWindow : Window
             Cards.Children.Clear();
             return;
         }
-        Network.Content = prefs.Server == null ? "Server verbinden" :
+        NetworkLabel.Text = prefs.Server == null ? "Server verbinden" :
             (online ? prefs.Server.InternetToken == null ? "● LAN  ·  " : "● Internet  ·  " : "Offline  ·  ") + new Uri(prefs.Server.Address).Host;
         Network.ToolTip = prefs.Server?.Address;
         Network.Foreground = (Brush)FindResource(online ? "Green" : "Muted");
