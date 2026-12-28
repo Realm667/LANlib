@@ -52,8 +52,8 @@ public partial class MainWindow
     Image CardRating(Release game)
     {
         var votes = Ratings(game);
-        var image = new Image { Width = 90, Height = 16, HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, 6, 0, 10), Source = Stars(AverageStars(votes)), ToolTip = RatingLabel(votes) };
+        var image = new Image { MaxWidth = 90, MaxHeight = 16, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(4, 0, 4, 0), Source = Stars(AverageStars(votes)), ToolTip = RatingLabel(votes) };
         AutomationProperties.SetName(image, RatingLabel(votes));
         return image;
     }

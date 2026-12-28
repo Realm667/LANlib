@@ -546,24 +546,30 @@ public partial class MainWindow : Window
             Margin = new Thickness(14, 9, 12, 2)
         });
         bool update = Update(game);
-        var footer = new DockPanel { Margin = new Thickness(14, 0, 12, 0) };
+        var footer = new Grid { Margin = new Thickness(12, 0, 12, 12), Height = 20 };
+        for (int i = 0; i < 3; i++) footer.ColumnDefinitions.Add(new ColumnDefinition());
         footer.SetValue(TextBlock.FontSizeProperty, 14d);
+        var stars = CardRating(game);
+        Grid.SetColumn(stars, 1);
+        footer.Children.Add(stars);
         if (game.Details?.PlayersMax is int max && max > 0)
         {
-            var players = new TextBlock { Text = $"{max} Spieler", ToolTip = "Maximale Spielerzahl",
-                Margin = new Thickness(6, 0, 0, 0), Foreground = (Brush)FindResource("Muted") };
-            DockPanel.SetDock(players, Dock.Right);
+            var players = new Viewbox { HorizontalAlignment = HorizontalAlignment.Right, StretchDirection = StretchDirection.DownOnly,
+                ToolTip = "Maximale Spielerzahl", Child = new TextBlock { Text = $"{max} Spieler", Foreground = (Brush)FindResource("Muted") } };
+            Grid.SetColumn(players, 2);
             footer.Children.Add(players);
         }
-        footer.Children.Add(new TextBlock
+        string info = local == null ? Size(game.Bytes) : update ? "Update" : $"v{local.Release.Game.Version}";
+        var package = new TextBlock
         {
-            Text = update && local != null ? "Update erforderlich" :
-                local != null ? $"Version {local.Release.Game.Version}" : Size(game.Bytes),
+            Text = info, ToolTip = update && local != null ? "Update erforderlich" : info,
+            VerticalAlignment = VerticalAlignment.Center,
             Foreground = update ? (Brush)FindResource("Gold") : (Brush)FindResource("Muted"),
             TextTrimming = TextTrimming.CharacterEllipsis
-        });
+        };
+        footer.Children.Add(local != null ? package : new Viewbox { HorizontalAlignment = HorizontalAlignment.Left,
+            StretchDirection = StretchDirection.DownOnly, Child = package });
         layout.Children.Add(footer);
-        layout.Children.Add(CardRating(game));
         var face = new Grid();
         face.Children.Add(layout);
         if (update || cache?.Unread.Contains(game.Game.Id) == true)
