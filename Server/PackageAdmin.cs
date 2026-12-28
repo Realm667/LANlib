@@ -11,6 +11,8 @@ partial class Catalog
 
     internal void MapManagement(RouteGroupBuilder admin)
     {
+        admin.MapPost("/manage/{hash}/visibility", (string hash, VisibilityChange change) =>
+            Write(() => Task.FromResult<Action<Entry>>(item => SetVisible(item, change.Visible)), hash));
         admin.MapGet("/manage/{hash}", IResult (string hash) =>
         {
             var revision = Revision;

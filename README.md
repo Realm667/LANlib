@@ -84,6 +84,10 @@ Beim ersten Verbinden gilt der aktuelle Katalog als Ausgangsbestand. Später hin
 
 ## LANcade über GitHub
 
+Ab 0.4.28 kannst du in der Serverübersicht unter **Spielepakete** für jedes Spiel über das Augensymbol in der Spalte **Client** oder per Rechtsklick die Sichtbarkeit ändern. Anfangs ist nur LANcade ausgeblendet. Der Server speichert die Auswahl pro Spiel-ID in `hidden-games.json`, unabhängig von Paketversion und Dateiname. Windows-Komponenten bleiben verfügbar.
+
+Die Auswahl gilt für LAN und Internet. Mit der nächsten Katalogaktualisierung verschwinden ausgeblendete Spiele auch aus den Zählern und der Speicherverwaltung. Offline gilt die zuletzt empfangene Auswahl. Installationen, Spielstände und Archive bleiben erhalten. Das Ausblenden ist keine Sperre für den direkten Start vorhandener Dateien. Der automatische LANcade-Import läuft weiter.
+
 Der Server prüft beim Start und alle 15 Minuten automatisch, ob auf GitHub eine neue LANcade-Version verfügbar ist. Unter **Einstellungen → Verteilung** siehst du den Status. Ab 0.4.24 gilt das auch für zuvor deaktivierte Importe. Wenn du das Paket löschst, lädt der Server es bei der nächsten erfolgreichen Prüfung erneut.
 
 LANlib verwendet ausschließlich das [stabile Windows-Release von LANcade](https://github.com/Bibedibabedibuh/LANcade/releases/latest). Der Server prüft Dateigröße, SHA-256, ZIP-Inhalt, Produktname und EXE-Version. Erst danach ersetzt er das Paket unter **lancade-github\lancade.lanlib.zip**. Bei einem Fehler bleibt die bisherige Version erhalten. Der Side-Ordner **lancade-github\lancade.lanlib** enthält die bearbeitbaren Metadaten, die Grafiken und die Screenshots.

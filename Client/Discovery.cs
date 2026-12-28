@@ -92,11 +92,11 @@ public partial class MainWindow
         {
             // Both the discovered address and any configured second route must match the pinned certificate.
             string? revision = null;
-            Release[] games;
+            CatalogListing games;
             try
             {
                 using var timeout = new CancellationTokenSource(candidate.InternetToken == null ? 3000 : 12000);
-                games = await candidate.Catalog(value => revision = value, timeout.Token);
+                games = await candidate.Listing(value => revision = value, timeout.Token);
             }
             catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or OperationCanceledException or
                 System.IO.IOException or System.Text.Json.JsonException) { return false; }

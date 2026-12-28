@@ -19,7 +19,7 @@ public partial class MainWindow
     {
         if (updateRequired || job != null && !queueRunning) return;
         foreach (var item in games)
-            if (!Queued(item) && NextAction(item) == (download ? GameAction.Download : GameAction.Install))
+            if (cache?.Visible(item.Game.Id) != false && !Queued(item) && NextAction(item) == (download ? GameAction.Download : GameAction.Install))
                 pending.Add(new(item, download));
         RunNext();
         Render();

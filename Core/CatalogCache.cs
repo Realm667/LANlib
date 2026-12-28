@@ -1,9 +1,19 @@
 namespace LANlib;
 
+public sealed record CatalogListing(Release[] Games, HashSet<string> Hidden)
+{
+    // Let clients match existing local copies without listing hidden package names.
+    public static string Key(string id) => Convert.ToHexString(
+        System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(id)));
+}
+
 // A first connection establishes the baseline. A refresh or a restart is not
 // an acknowledgement of new titles, and viewing a title never clears an upgrade.
 public sealed record CatalogCache(Release[] Games, HashSet<string> Unread, HashSet<string> Changed)
 {
+    public HashSet<string> Hidden { get; init; } = [];
+    public bool Visible(string id) => Hidden.Count == 0 || !Hidden.Contains(CatalogListing.Key(id));
+
     public static CatalogCache Refresh(CatalogCache? previous, Release[] games)
     {
         var unread = new HashSet<string>();

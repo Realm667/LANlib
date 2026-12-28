@@ -30,6 +30,11 @@ th,td{padding:9px 6px;overflow-wrap:anywhere;border-bottom:1px solid #2e2d4b}
 th{position:sticky;top:0;background:#282743;color:#c5c8e7;font-size:13px;font-weight:600;z-index:1}
 th:first-child,td:first-child{padding-left:14px}
 #games tr{cursor:pointer}tbody tr:hover{background:#22213e}
+#games .visibility{display:inline-flex;align-items:center;justify-content:center;width:34px;height:29px;padding:0;color:var(--mint);background:transparent}
+#games .visibility:hover{background:#38365a}
+#games .visibility[aria-pressed=false],#games .concealed small{color:#ffda80}
+#games .concealed{background:#211e35}
+#games .concealed:hover{background:#292641}
 td button{padding:2px 7px;font-size:17px}
 td b{font-weight:600}td small{font-size:12px;margin-top:3px}
 #search{width:clamp(110px,16vw,245px);padding:6px 10px}
@@ -205,7 +210,7 @@ th{font-size:14px}
    <button id="componentTab" aria-pressed="false" title="Windows-Komponenten für den Systemcheck">Komponenten <span id="componentCount"></span></button>
   </div><input id="search" class="push" type="search" placeholder="Spiele suchen" aria-label="Pakete suchen"></div>
   <div class="scroll"><table id="gamesTable"><thead><tr>
-   <th id="packageTitle">Spiel / Version</th><th style="width:14%">Größe</th><th style="width:19%">Genre</th><th style="width:16%">Status</th><th style="width:10%">Bereit</th><th style="width:44px"></th>
+   <th id="packageTitle">Spiel / Version</th><th style="width:14%">Größe</th><th style="width:17%">Genre</th><th style="width:15%">Status</th><th style="width:10%">Bereit</th><th id="visibilityHeader" style="width:60px">Client</th><th style="width:44px"></th>
   </tr></thead><tbody id="games"></tbody></table><div class="empty" id="noGames"></div></div>
  </section>
  <section class="panel">
@@ -238,6 +243,7 @@ th{font-size:14px}
 </dialog>
 <div id="menu" class="menu" hidden>
  <button data-action="edit">Metadaten bearbeiten</button>
+ <button data-action="visibility" id="toggleVisibility">Im Client ausblenden</button>
  <div id="local" hidden><button data-action="reveal">Paket im Explorer zeigen</button><button data-action="side">Side-Ordner öffnen</button><button data-action="path">Paketpfad kopieren</button></div>
  <button data-action="delete" class="danger">Löschen …</button>
 </div>
@@ -297,6 +303,10 @@ async function send(path,body,message){
 }
 function showMenu(hash,x,y){
  menuId=hash;const menu=$('menu');menu.hidden=false;
+ const item=data.releases.find(r=>r.hash===hash);
+ $('toggleVisibility').hidden=!item||item.component;
+ $('toggleVisibility').textContent=item?.visible?'Im Client ausblenden':'Im Client einblenden';
+ $('toggleVisibility').dataset.visible=String(!item?.visible);
  menu.style.left=Math.max(6,Math.min(x,innerWidth-menu.offsetWidth-6))+'px';
  menu.style.top=Math.max(6,Math.min(y,innerHeight-menu.offsetHeight-6))+'px';
  menu.querySelector('button').focus({preventScroll:true})
@@ -308,9 +318,29 @@ $('menu').onclick=e=>{
  const cmd=e.target.dataset.action;if(!cmd)return;
  $('menu').hidden=true;
  if(cmd==='edit'||cmd==='delete')openItem(menuId,cmd);
+ else if(cmd==='visibility')setVisibility(menuId,e.target.dataset.visible==='true');
  else if(data.desktop)window.chrome?.webview?.postMessage(cmd+':'+menuId)
 };
 let components=false;
+const savingVisibility=new Set();
+async function setVisibility(hash,visible){
+ if(savingVisibility.has(hash))return;
+ savingVisibility.add(hash);
+ try{await send('/manage/'+hash+'/visibility',{visible},visible?'Spiel im Client eingeblendet.':'Spiel im Client ausgeblendet.')}
+ finally{savingVisibility.delete(hash)}
+}
+function visibilityButton(r){
+ const button=node('button','');
+ button.className='visibility';
+ button.setAttribute('aria-pressed',String(r.visible));
+ button.setAttribute('aria-label',r.title+' im Client sichtbar');
+ button.title=r.visible?'Im Client ausblenden':'Im Client einblenden';
+ button.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">'+
+   (r.visible?'<path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>':
+   '<path d="M3 3l18 18M9 5.5Q16 3 22 12l-3 3.5M6 7.5L2 12q6 9 14 6M10 10a3 3 0 0 0 4 4"/>')+'</svg>';
+ button.onclick=()=>setVisibility(r.hash,!r.visible);
+ return button
+}
 function selectPackages(value){
  components=value;
  $('gameTab').setAttribute('aria-pressed',!value);
@@ -318,6 +348,7 @@ function selectPackages(value){
  $('search').value='';
  $('search').placeholder=value?'Komponenten suchen':'Spiele suchen';
  $('packageTitle').textContent=value?'Komponente / Version':'Spiel / Version';
+ $('visibilityHeader').hidden=value;
  games()
 }
 $('gameTab').onclick=()=>selectPackages(false);
@@ -334,13 +365,16 @@ function games(){
  $('games').replaceChildren(...list.map(r=>{
   const tr=node('tr'),name=tr.insertCell();
   tr.onclick=e=>{if(!e.target.closest('button'))openItem(r.hash,'edit')};
-  name.append(node('b',r.title),node('small',r.version));
+  const hidden=!r.component&&!r.visible;
+  tr.classList.toggle('concealed',hidden);
+  name.append(node('b',r.title),node('small',r.version+(hidden?' · Ausgeblendet':'')));
   tr.insertCell().textContent=size(r.bytes);tr.insertCell().textContent=r.genre||'–';
   const status=tr.insertCell();status.textContent=r.status;status.style.color=r.color;
   const count=key=>clients.filter(c=>c[key]?.includes(r.hash)).length;
   tr.title=r.label+' · '+size(r.bytes)+(r.genre?' · '+r.genre:'');
   const ready=tr.insertCell();ready.textContent=count('ready')+'/'+clients.length;
   ready.title=count('installed')+' installiert · '+count('complete')+' Archive';
+  if(!r.component)tr.insertCell().append(visibilityButton(r));
   const button=node('button','⋯');button.setAttribute('aria-label','Aktionen für '+r.title);
   button.onclick=()=>{const rect=button.getBoundingClientRect();showMenu(r.hash,rect.left,rect.bottom)};
   tr.oncontextmenu=e=>{e.preventDefault();showMenu(r.hash,e.clientX,e.clientY)};
@@ -571,7 +605,7 @@ for(const [key,text] of Object.entries(flags)){
 }
 let art,logo,shots=[],urls=[],busy=false;
 function picture(file,key){
- return {file,url:'/art/'+editing.hash+'/'+key+'?v='+editing.details.revision}
+ return {file,url:'/manage/'+editing.hash+'/art/'+key+'?v='+editing.details.revision}
 }
 function display(){
  function set(id,img){

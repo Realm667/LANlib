@@ -20,7 +20,7 @@ public partial class MainWindow
             var (disk, versions, free) = await Task.Run(() =>
             {
                 var releases = catalog.Concat(library.LocalArchives()).ToArray();
-                return (library.Storage(releases), releases.DistinctBy(r => r.Hash)
+                return (library.Storage(releases).Where(row => cache?.Visible(row.Id) != false).ToArray(), releases.DistinctBy(r => r.Hash)
                     .ToDictionary(r => r.Hash, r => r.Game.Version), library.FreeSpace);
             });
             if (session != overlayId) return;

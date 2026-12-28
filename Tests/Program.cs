@@ -179,6 +179,20 @@ try
     Check(baseline.Unread.Count == 0 && baseline.Changed.Count == 0, "Erstverbindung ohne falsche Neu-Markierungen");
     var initial = releases.Single(r => r.Game.Id == "signal");
     var probe = releases.Single(r => r.Game.Id == "probe");
+    var lancade = initial with { Game = initial.Game with { Id = "lancade", Title = "LANcade" } };
+    var full = CatalogCache.Refresh(baseline, [.. releases, lancade]);
+    var filtered = ClientCatalog.Refresh(full, await connection.Listing());
+    Check(!filtered.Visible("lancade") && filtered.Visible("signal"), "LANcade initial ausgeblendet, normales Spiel sichtbar");
+    Check(full.Unread.Contains("lancade") && filtered.Games.Select(g=>g.Hash).SequenceEqual(releases.Select(g=>g.Hash)) &&
+        !filtered.Unread.Contains("lancade") && !filtered.Changed.Contains("lancade") &&
+        filtered.Visible("runtime-directx"), "LANcade nur im Client ausgeblendet, keine Neu- oder Updateanzeige");
+    var localTest = new Library(Path.Combine(root, "visibility"));
+    var localFolder = Directory.CreateDirectory(Path.Combine(localTest.Root, "lancade")).FullName;
+    Package.Write(Path.Combine(localFolder,"active.json"), new Installed(lancade,Guid.NewGuid()));
+    Package.Write(Path.Combine(root,"offline.json"), filtered);
+    Check(ClientCatalog.InstalledGames(localTest, Package.Read<CatalogCache>(Path.Combine(root,"offline.json"))).Count == 0 &&
+        localTest.List().ContainsKey("lancade"),
+        "Lokales LANcade bleibt unverändert installiert und unsichtbar");
     Check(probe.Details?.ImportantInfo == "F10\nRaum öffnen & beitreten" && initial.Details?.ImportantInfo == null,
         "Katalog liefert den optionalen Hinweis nach einem Paketupdate");
     using (var artClient = connection.Open())

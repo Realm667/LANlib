@@ -50,13 +50,20 @@ public record Connection(string Address, string Fingerprint, [property: System.T
     }
 
     public async Task<Release[]> Catalog(Action<string?>? revision = null, CancellationToken token = default)
+        => (await Listing(revision, token)).Games;
+
+    public async Task<CatalogListing> Listing(Action<string?>? revision = null, CancellationToken token = default)
     {
         using var client = Open();
+        client.DefaultRequestHeaders.Add("X-LANlib-Visibility","1");
         using var response = await client.GetAsync("games", token);
         response.EnsureSuccessStatusCode();
-        var result = await response.Content.ReadFromJsonAsync<Release[]>(Package.Json, token)
-            ?? throw new InvalidDataException("Leerer Server antwortet.");
-        foreach (var item in result) Validate(item);
+        var result = response.Headers.Contains("X-LANlib-Visibility")
+            ? await response.Content.ReadFromJsonAsync<CatalogListing>(Package.Json, token)
+            : new CatalogListing(await response.Content.ReadFromJsonAsync<Release[]>(Package.Json, token)
+                ?? throw new InvalidDataException("Leerer Server antwortet."), []);
+        if (result?.Games == null || result.Hidden == null) throw new InvalidDataException("Ungültiger Katalog.");
+        foreach (var item in result.Games) Validate(item);
         revision?.Invoke(response.Headers.TryGetValues("X-LANlib-Catalog", out var values) ? values.FirstOrDefault() : null);
         return result;
     }

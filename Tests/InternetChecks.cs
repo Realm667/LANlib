@@ -70,6 +70,10 @@ static class InternetChecks
         Package.Write(Path.Combine(sample,Package.Manifest),new Game("sample","Test","1.0.0","demo.exe"));
         File.WriteAllBytes(Path.Combine(sample,"demo.exe"),RandomNumberGenerator.GetBytes(9000000));
         Package.Pack(sample,games);
+        var arcade=Directory.CreateDirectory(Path.Combine(root,"arcade")).FullName;
+        Package.Write(Path.Combine(arcade,Package.Manifest),new Game("lancade","LANcade","1.0.0","LANcade.exe"));
+        File.WriteAllBytes(Path.Combine(arcade,"LANcade.exe"),[1,2,3]);
+        Package.Pack(arcade,Path.Combine(games,"lancade-github"));
         using var stop = new CancellationTokenSource();
         var key = Guid.NewGuid().ToString();
         var ready = new TaskCompletionSource<Catalog>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -85,6 +89,16 @@ static class InternetChecks
             async Task<JsonElement> Status() => await admin.GetFromJsonAsync<JsonElement>("internet");
             Check(!(await Status()).GetProperty("enabled").GetBoolean(),"Internetzugang standardmäßig aus");
             using var guest = lan.Open();
+            var arcadeItem=cat.Current().Single(r=>r.Game.Id=="lancade");
+            var arcadePath="manage/"+arcadeItem.Hash+"/visibility";
+            Check((await guest.GetFromJsonAsync<Release[]>("games"))!.Single().Game.Id=="sample" &&
+                (await admin.GetAsync("manage/"+arcadeItem.Hash)).IsSuccessStatusCode,
+                "LANcade bleibt im Server-Editor, auch der bisherige Clientkatalog blendet es aus");
+            (await admin.PostAsJsonAsync(arcadePath,new {visible=true})).EnsureSuccessStatusCode();
+            Check((await lan.Catalog()).Any(r=>r.Game.Id=="lancade") &&
+                Package.Read<HashSet<string>>(Path.Combine(root,"hidden-games.json")).Count==0,
+                "LANcade lässt sich ohne Clientupdate einblenden");
+            (await admin.PostAsJsonAsync(arcadePath,new {visible=false})).EnsureSuccessStatusCode();
             Check((await guest.PostAsJsonAsync("internet",new {enabled=true})).StatusCode==HttpStatusCode.Unauthorized,
                 "Gast darf Internetzugriff nicht einschalten");
             async Task Enable(bool enabled) => (await admin.PostAsJsonAsync("internet",new {enabled})).EnsureSuccessStatusCode();
@@ -160,6 +174,17 @@ static class InternetChecks
                 "Keine IP-Abfrage über das Internet");
             var catalog=await one.Catalog();
             var item=catalog.Single();
+            var visibility="manage/"+item.Hash+"/visibility";
+            Check((await guest.PostAsJsonAsync(visibility,new {visible=false})).StatusCode==HttpStatusCode.Unauthorized &&
+                (await client.PostAsJsonAsync(visibility,new {visible=false})).StatusCode==HttpStatusCode.NotFound,
+                "Nur die Serververwaltung ändert die Sichtbarkeit");
+            (await admin.PostAsJsonAsync(visibility,new {visible=false})).EnsureSuccessStatusCode();
+            Check((await one.Catalog()).Length==0 && (await lan.Catalog()).Length==0 &&
+                (await client.GetAsync("packages/"+item.Hash)).StatusCode==HttpStatusCode.NotFound &&
+                Package.Read<HashSet<string>>(Path.Combine(root,"hidden-games.json")).SetEquals(["lancade","sample"]),
+                "Auswahl gespeichert und im Internet sowie LAN wirksam");
+            (await admin.PostAsJsonAsync(visibility,new {visible=true})).EnsureSuccessStatusCode();
+            Check((await two.Catalog()).Single().Hash==item.Hash,"Wieder eingeblendet ohne erneuten Import");
             var seed=new Library(Path.Combine(root,"seed"));
             var target=new Library(Path.Combine(root,"target"));
             await seed.Install(item,one,false,_=>{},default,prepare:true);

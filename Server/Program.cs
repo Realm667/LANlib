@@ -55,11 +55,12 @@ return await Hosting.Run(args, null, default);
 
 static class Hosting
 {
-    internal static void MapLibrary(WebApplication app, Catalog catalog, NetworkHub hub)
+    internal static void MapLibrary(WebApplication app, Catalog catalog, NetworkHub hub, RouteGroupBuilder? admin = null)
     {
-        app.MapGet("/art/{hash}/{asset}", IResult (string hash, string asset) =>
+        IResult Artwork(string hash, string asset, bool preview)
         {
-            if (!catalog.Files.TryGetValue(hash, out var item) || item.Info.Details is not {} details)
+            if (!catalog.Files.TryGetValue(hash, out var item) || (!preview && !catalog.Visible(item.Info.Game.Id)) ||
+                item.Info.Details is not {} details)
                 return Results.NotFound();
             var name = asset switch
             {
@@ -76,17 +77,24 @@ static class Hosting
                     name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg");
             }
             catch (InvalidDataException) { return Results.NotFound(); }
-        });
+        }
+        app.MapGet("/art/{hash}/{asset}", (string hash, string asset) => Artwork(hash, asset, false));
+        admin?.MapGet("/manage/{hash}/art/{asset}", (string hash, string asset) => Artwork(hash, asset, true));
         app.MapGet("/games", (HttpContext context) =>
         {
             if (!catalog.Ready) return Results.StatusCode(503);
             context.Response.Headers["X-LANlib-Catalog"] = catalog.Revision;
-            return Results.Json(catalog.Current(), Package.Json);
+            context.Response.Headers.CacheControl = "no-store";
+            var listing = catalog.Listing();
+            if (context.Request.Headers["X-LANlib-Visibility"] != "1") return Results.Json(listing.Games, Package.Json);
+            context.Response.Headers["X-LANlib-Visibility"] = "1";
+            return Results.Json(listing, Package.Json);
         });
         app.MapGet("/packages/{hash}", IResult (string hash) =>
         {
             if (!catalog.Ready) return Results.StatusCode(503);
-            if (!catalog.Files.TryGetValue(hash, out var item) || !File.Exists(item.Path)) return Results.NotFound();
+            if (!catalog.Files.TryGetValue(hash, out var item) || !catalog.Visible(item.Info.Game.Id) ||
+                !File.Exists(item.Path)) return Results.NotFound();
             if (catalog.IsPending(item.Path)) return Results.StatusCode(409);
             LimitedArchive stream;
             try { stream = new LimitedArchive(item.Path, hub.Rate); }
@@ -223,6 +231,7 @@ static class Hosting
                 {
                     item.Hash, item.Label, item.Bytes, item.Game.Title, item.Game.Version, genre = item.Details?.Genre,
                     component = item.Game.Id.StartsWith("runtime-", StringComparison.Ordinal),
+                    visible = catalog.Visible(item.Game.Id),
                     status = item.Status.ToString(), color = item.Status.ColorHex()
                 })
             });
@@ -231,7 +240,7 @@ static class Hosting
         admin.MapPost("/policy", IResult (Policy policy) => hub.Change(policy) ? Results.Ok() : Results.BadRequest());
         admin.MapPost("/lancade/retry", IResult () =>
             catalog.RetryLancade() ? Results.Ok() : Results.Conflict());
-        MapLibrary(app, catalog, hub);
+        MapLibrary(app, catalog, hub, admin);
         if (testRun)
         {
             app.Lifetime.ApplicationStarted.Register(() =>
@@ -341,6 +350,7 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
             catch (Exception e) { Console.Error.WriteLine(e.Message); }
         }
         if (File.Exists(history)) versions = Package.Read<Dictionary<string, string>>(history);
+        if (File.Exists(visibilityFile)) hiddenGames = Package.Read<HashSet<string>>(visibilityFile);
         using var watcher = WatchFolder();
         long nextMetadata = 0;
         while (!stoppingToken.IsCancellationRequested)

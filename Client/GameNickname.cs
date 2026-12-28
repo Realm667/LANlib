@@ -148,7 +148,7 @@ public partial class MainWindow
                 applyingName = true;
                 input.IsEnabled = false;
                 Validate();
-                var results = await Task.Run(() => target.List().Values
+                var results = await Task.Run(() => ClientCatalog.InstalledGames(target, cache).Values
                     .Where(a => target.NameSupportFor(a).Mode == NameMode.File)
                     .Select(target.ApplyNickname).ToArray());
                 if (page != overlayId) return;

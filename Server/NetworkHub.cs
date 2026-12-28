@@ -82,7 +82,8 @@ sealed class NetworkHub
             info = info with { RealName = DisplayName(info.RealName), Computer = DisplayName(info.Computer),
                 PlayerColor = color, Avatar = avatar, ClientVersion = running?.ToString(),
                 UpdateVersion = running != null && target > running ? target.ToString() : null };
-            var offers = info.Offers.Where(x => catalog.Files.ContainsKey(x.Hash)).ToArray();
+            var offers = info.Offers.Where(x => catalog.Files.TryGetValue(x.Hash, out var entry) &&
+                catalog.Visible(entry.Info.Game.Id)).ToArray();
             saved += Math.Max(0, info.Received - (previous?.Info.Received ?? info.Received));
             if (previous == null) catalog.Log("Verbindung", info.Name + " verbunden");
             if (info.Active != null && previous?.Info.Active != info.Active)

@@ -54,12 +54,14 @@ public partial class MainWindow : Window
         return null;
     }
 
-    void AcceptCatalog(Connection server, Release[] releases, string? revision)
+    void AcceptCatalog(Connection server, CatalogListing releases, string? revision)
     {
-        var next = CatalogCache.Refresh(server == prefs.Server ? cache : ReadCache(server), releases);
+        var next = ClientCatalog.Refresh(server == prefs.Server ? cache : ReadCache(server), releases);
         Package.Write(CatalogFile(server), next);
         cache = next;
-        catalog = releases;
+        catalog = next.Games;
+        pending.RemoveAll(order => !next.Visible(order.Item.Game.Id));
+        if (active != null && !next.Visible(active.Game.Id)) job?.Cancel();
         catalogRevision = revision;
         online = true;
         catalogError = null;
@@ -151,7 +153,7 @@ public partial class MainWindow : Window
         {
             string? revision = null;
             if (server.InternetToken != null && await Reconnect(server)) { Render(); return; }
-            var releases = await server.Catalog(value => revision = value);
+            var releases = await server.Listing(value => revision = value);
             if (!Config.IsEnabled || server != prefs.Server) return;
             AcceptCatalog(server, releases, revision);
             await SyncPeers();
@@ -259,7 +261,7 @@ public partial class MainWindow : Window
                 }
             }
             string? revision = null;
-            var releases = await server.Catalog(value => revision = value);
+            var releases = await server.Listing(value => revision = value);
             var next = new Library(Location.Text);
             next.List();
             var settings = new Preferences(next.SavedLocation, server, options, prefs.GameNickname, addresses);
@@ -306,7 +308,11 @@ public partial class MainWindow : Window
     void Render()
     {
         activeOutline = null;
-        try { installed = library.List(); archived = library.LocalArchives().ToArray(); }
+        try
+        {
+            installed = ClientCatalog.InstalledGames(library, cache);
+            archived = library.LocalArchives().Where(g => cache?.Visible(g.Game.Id) != false).ToArray();
+        }
         catch (Exception ex)
         {
             installed = [];

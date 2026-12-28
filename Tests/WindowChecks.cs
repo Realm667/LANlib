@@ -307,6 +307,17 @@ static class WindowChecks
                         Task<string> Js(string js) => page.ExecuteScriptAsync(js);
                         Task Until(string js, string name) => Wait(async () => await Js(js) == "true", name);
                         await Until("document.querySelectorAll('#games tr').length===1", "Lokale Verwaltung zeigt bestehendes Paket aus imports ohne Internet");
+                        var beforeHide=catalog.Revision;
+                        await Js("document.querySelector('#games .visibility').click()");
+                        await Until("document.querySelector('#games .visibility')?.getAttribute('aria-pressed')==='false' && $('games').textContent.includes('Ausgeblendet')",
+                            "Augensymbol blendet Spiel nur im Client aus");
+                        if ((await connection.Catalog()).Length!=0 || catalog.Current().Single().Hash!=hash || catalog.Revision==beforeHide ||
+                            (await guest.GetAsync("packages/"+hash)).StatusCode!=System.Net.HttpStatusCode.NotFound)
+                            throw new Exception("Ausgeblendetes Spiel noch im Client verfügbar");
+                        await Js("document.querySelector('#games tr').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}));$('toggleVisibility').click()");
+                        await Until("document.querySelector('#games .visibility')?.getAttribute('aria-pressed')==='true'",
+                            "Kontextmenü blendet Spiel wieder ein");
+                        if ((await connection.Catalog()).Single().Hash!=hash) throw new Exception("Paket nicht eingeblendet");
                         await Until($"$('version').textContent==='Server {Updates.Current}'", "Laufende Serverversion im eigenständigen Betrieb");
                         var pc = new Presence(Guid.NewGuid(), "Spieler", 0, "", [], null, 0, 0, 0, "");
                         foreach (var client in new[] { pc, pc with { Id = Guid.NewGuid(), Name = "Alex", ClientVersion = "0.4.2" },
@@ -469,12 +480,12 @@ static class WindowChecks
                         await Js("$('checkUpdate').click()");
                         await Wait(() => Task.FromResult(updates.Status.Busy), "Serverprüfung als angemeldeter Admin");
                         updates.Set("", false);
-                        await Js("document.querySelector('#games button').click();document.querySelector('[data-action=delete]').click()");
+                        await Js("document.querySelector('#games td:last-child button').click();document.querySelector('[data-action=delete]').click()");
                         await Until("document.querySelector('#deletion').open", "Löschbestätigung im Browser");
                         await Js("document.querySelector('#deletion [data-close]').click()");
                         await Until("editing===null && !document.querySelector('#deletion').open", "Löschen abgebrochen");
                         if (!File.Exists(path)) throw new Exception("Abbruch ignoriert");
-                        await Js("document.querySelector('#games button').click();document.querySelector('[data-action=delete]').click()");
+                        await Js("document.querySelector('#games td:last-child button').click();document.querySelector('[data-action=delete]').click()");
                         await Until("document.querySelector('#deletion').open", "Erneute Bestätigung");
                         await Js("document.querySelector('#confirm').click()");
                         await Wait(() => Task.FromResult(!File.Exists(path) && !Directory.Exists(Sidecar.Folder(path))),
