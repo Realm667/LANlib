@@ -38,14 +38,17 @@ public partial class MainWindow
     internal static Preferences LoadSettings(string path)
     {
         var config = Package.Read<Preferences>(path);
-        if (config.Server is not {} server || Connection.Endpoint(server.Address).Port != 8745) return config;
+        var addresses = config.Addresses ?? ServerAddresses.FromLegacy(config.Server);
+        config = config with { Addresses = addresses };
+        if (config.Server is not {} server || server.Address != addresses.Internet) return config;
         try
         {
             if (SavedLogin(Path.GetDirectoryName(path)!, server) is {} saved)
                 return config with { Server = server with { InternetToken = saved.Token } };
         }
         catch (Exception) { }
-        return config with { Server = null };
+        return config with { Server = addresses.Mode == ConnectionMode.Automatic && addresses.Lan != null
+            ? new Connection(addresses.Lan, server.Fingerprint) : null };
     }
 
     async Task<Connection?> ConnectExternal(Connection server)

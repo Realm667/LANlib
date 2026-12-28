@@ -11,6 +11,33 @@ sealed class ServerView : WebView2
     internal event Action? ConfigureFirewall;
     internal bool Editing { get; private set; }
 
+    // The service can update while this window still displays a pre-0.4.23 document.
+    bool pageChecked;
+    internal async Task CheckLegacyPage(Uri origin, Version? runtime)
+    {
+        if (pageChecked || runtime == null || runtime < new Version(0,4,23) || Editing) return;
+        var web = CoreWebView2;
+        if (web == null || web.Source != origin.AbsoluteUri) return;
+        try
+        {
+            var result = await web.ExecuteScriptAsync("""
+                (()=>{
+                    if(document.documentElement.dataset.version)return true;
+                    if(document.readyState!=='complete'||!document.getElementById('games')||
+                       document.querySelector('dialog[open]')||window.lanlibReloading||
+                       (typeof dirty!=='undefined'&&dirty)||(typeof lancadeDirty!=='undefined'&&lancadeDirty)||
+                       (typeof changingInternet!=='undefined'&&changingInternet))return false;
+                    window.lanlibReloading=true;
+                    location.reload();
+                    return false
+                })()
+                """);
+            pageChecked = result == "true";
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        { System.Diagnostics.Debug.WriteLine(e.Message); }
+    }
+
     // Older services report their version only in the authenticated dashboard.
     internal async Task<Version?> DashboardVersion(Uri origin)
     {
@@ -55,7 +82,7 @@ sealed class ServerView : WebView2
         web.NavigationStarting += (_, e) =>
         {
             e.Cancel = !Local(e.Uri) || new Uri(e.Uri).AbsolutePath is not ("/" or "/login") && !Backup(e.Uri);
-            if (!e.Cancel) Editing = false;
+            if (!e.Cancel) Editing = pageChecked = false;
         };
         web.ServerCertificateErrorDetected += (_, e) =>
         {

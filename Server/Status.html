@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="de" data-version="__LANLIB_VERSION__"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LANlib Server · Verteilung im LAN</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <style>
@@ -103,6 +103,12 @@ th{font-size:14px}
 .internetHelp p{margin:8px 0}.internetHelp code{overflow-wrap:anywhere;color:var(--mint);user-select:all}
 #externalAccounts button{font-size:14px;padding:7px;margin:2px}
 #internet{overflow:auto}
+#reach{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 16px 10px}
+#reach label{border-radius:8px;background:#23223d;border:1px solid #444366;padding:10px 14px;cursor:pointer;font-weight:700}
+#reach label:has(input:checked){color:var(--mint);background:#103033;border-color:var(--mint)}
+#reach input{accent-color:var(--mint);margin:0;width:16px;height:16px}
+#tools #settings{background:#242341;color:white}
+#tools #settings[aria-pressed=true]{background:#103033;color:var(--mint)}
 #internetLabel{pointer-events:none;color:var(--mint);font-size:13px}
 </style></head>
 <body><main>
@@ -120,15 +126,19 @@ th{font-size:14px}
  <button data-panel="transfers">Live-Transfers</button>
  <button data-panel="journal">Ereignisse</button>
  <button data-panel="history">Sicherungen</button>
- <button data-panel="internet">Internet <span id="internetLabel">· Aus</span></button>
+ <button id="settings" data-panel="internet">Einstellungen <span id="internetLabel"></span></button>
  <button class="push primary" id="newPackage">+ Paket erstellen</button>
 </nav>
 <section id="internet" class="panel" hidden>
- <div class="row"><h2>Internetzugriff</h2><small id="internetState"></small>
-  <button id="internetFirewall" hidden>Windows-Firewall einrichten</button>
-  <button class="push" id="internetSwitch" disabled>Zugriff einschalten</button></div>
+ <div class="row"><h2>Einstellungen · Erreichbarkeit</h2><small id="internetState"></small>
+  <button class="push" id="internetFirewall" hidden>Windows-Firewall einrichten</button></div>
+ <div id="reach" role="radiogroup" aria-label="Erreichbarkeit des Servers">
+  <label><input id="localOnly" name="reach" type="radio" disabled>Nur LAN</label>
+  <label><input id="allowExternal" name="reach" type="radio" disabled>LAN + Internet</label>
+  <button class="primary" id="internetSwitch" disabled>Speichern</button>
+ </div>
  <div class="internetHelp">
-  <p>Nur einzeln freigeschaltete LANdash-Profile dürfen den Katalog und alle Pakete abrufen. Der Schalter gilt für alle externen Clients. Die Verwaltung bleibt im LAN.</p>
+  <p>Im LAN bleibt der Server immer erreichbar. Über das Internet dürfen nur freigeschaltete LANdash-Profile alle Pakete abrufen. Die Verwaltung bleibt im LAN.</p>
   <p>Am Router ausschließlich <b>TCP 8745</b> an diesen Server weiterleiten. Den externen Hostnamen und diesen Fingerabdruck über einen vertrauenswürdigen Weg weitergeben.</p>
   <code id="externalPin"></code>
   <p>Internet-P2P verwendet WebRTC zwischen freigeschalteten externen PCs. Die PCs können dabei die öffentliche IP-Adresse des Gegenübers sehen. Ohne Direktverbindung liefert der Server die Daten.</p>
@@ -366,7 +376,7 @@ function showUpdate(status){
 }
 $('checkUpdate').onclick=async()=>{
  if(requestingUpdate||data?.update?.busy)return;
- if(dirty||lancadeDirty||lancadeSaving){tell('Bitte erst die geänderten Einstellungen speichern.');return}
+ if(dirty||lancadeDirty||lancadeSaving||reachDirty||changingInternet){tell('Bitte erst die geänderten Einstellungen speichern.');return}
  requestingUpdate=true;
  showUpdate({busy:true,message:'Suche nach Updates …'});
  try{
@@ -380,8 +390,14 @@ async function refresh(){
  try{
   const fresh=await (await request('/status')).json();
   if(ticket!==serial)return;
+  if(fresh.version && fresh.version!==document.documentElement.dataset.version){
+   if(!editing&&!dirty&&!lancadeDirty&&!lancadeSaving&&!reachDirty&&!changingInternet&&!document.querySelector('dialog[open]')){
+    location.reload();return
+   }
+   tell('Server aktualisiert. Nach dem Speichern oder Schließen wird die Ansicht neu geladen.')
+  }
   const previous=data;data=fresh;
-  $('internetLabel').textContent=data.external?'· An':'· Aus';
+  $('internetLabel').textContent=data.external?'· LAN + Internet':'· Nur LAN';
   samples.push(data.network.clients.reduce((n,c)=>n+Math.max(0,c.down),0));if(samples.length>60)samples.shift();
   renderPanel();
   $('version').textContent=(data.service?'Dienst ':'v')+data.version;$('host').textContent='● Online  ·  '+data.host+':'+(location.port||8743);
@@ -570,28 +586,36 @@ form.onsubmit=e=>{
 };
 let panel='overview',eventRows=[],samples=[];
 const panels=['matrix','transfers','journal','history','internet'];
-let changingInternet=false;
+let changingInternet=false,reachDirty=false,reachActive=null,reachRevision=0;
+function updateReach(){
+ const ready=reachActive!==null&&!changingInternet;
+ $('localOnly').disabled=$('allowExternal').disabled=!ready;
+ $('internetSwitch').disabled=!ready||!reachDirty;
+}
+$('localOnly').onchange=$('allowExternal').onchange=()=>{
+ reachDirty=$('allowExternal').checked!==reachActive;updateReach()
+};
 $('internetFirewall').onclick=()=>message('internet-firewall');
 $('internetSwitch').onclick=async()=>{
- if(!data||changingInternet)return;
- const enabled=$('internetSwitch').dataset.next==='on';
+ if(!data||changingInternet||!reachDirty)return;
+ const enabled=$('allowExternal').checked;
  if(enabled&&!window.confirm('Separaten HTTPS-Zugang auf TCP 8745 starten? Freigeschaltete Profile können alle angebotenen Pakete herunterladen.'))return;
- changingInternet=true;$('internetSwitch').disabled=true;
+ changingInternet=true;reachRevision++;updateReach();
  try{
   const saved=await send('/internet',{enabled},enabled?'Externer Zugang aktiv':'Externer Zugang ausgeschaltet');
-  if(saved&&enabled&&data.service)message('internet-firewall')
+  if(saved){reachDirty=false;reachActive=enabled;if(enabled&&data.service)message('internet-firewall')}
  }
- finally{changingInternet=false;renderPanel()}
+ finally{changingInternet=false;updateReach();renderPanel()}
 };
 async function internetPanel(){
+ const revision=++reachRevision;
  const result=await(await request('/internet')).json();
- if(changingInternet||panel!=='internet')return;
+ if(revision!==reachRevision||changingInternet||panel!=='internet')return;
  $('internetFirewall').hidden=!(result.enabled&&data.service&&window.chrome?.webview);
- const control=$('internetSwitch');control.disabled=false;
- control.dataset.next=result.enabled?'off':'on';
- control.textContent=result.enabled?'Externen Zugriff ausschalten':'Externen Zugriff einschalten';
- control.className='push '+(result.enabled?'danger':'primary');
- $('internetState').textContent=result.enabled?'Aktiv · TCP '+result.port:'Ausgeschaltet';
+ reachActive=result.enabled;
+ if(!reachDirty){$('localOnly').checked=!reachActive;$('allowExternal').checked=reachActive}
+ reachDirty=$('allowExternal').checked!==reachActive;updateReach();
+ $('internetState').textContent=reachActive?'Internet aktiv · TCP '+result.port:'Internet ausgeschaltet';
  $('externalPin').textContent=result.pin;
  $('noAccounts').hidden=result.devices.length>0;
  $('externalAccounts').replaceChildren(...result.devices.map(a=>{

@@ -296,13 +296,24 @@ static class WindowChecks
                             "document.querySelector('#clients .current')?.textContent==='Aktuell' && $('clients').textContent.includes('Client-Version unbekannt')",
                             "Clientversion, Update und Altclient in der PC-Tabelle");
                         (await local.PostAsJsonAsync("presence", pc with { Outdated = [hash], Down = 9000000 })).EnsureSuccessStatusCode();
-                        await Js("selectPanel('internet')");
-                        await Until("$('internetState').textContent==='Ausgeschaltet' && !$('internetSwitch').disabled && $('externalPin').textContent.length===64",
-                            "Internetbereich mit Schalter und Fingerabdruck");
-                        await Js("document.querySelector('[data-panel=internet]').click(); window.savedConfirm=window.confirm; window.confirm=()=>true; $('internetSwitch').click()");
-                        await Until("$('internetState').textContent.startsWith('Aktiv · TCP ') && !$('internetSwitch').disabled && $('internetFirewall').hidden", "Internet über Verwaltung einschalten");
-                        await Js("window.confirm=window.savedConfirm; delete window.savedConfirm; $('internetSwitch').click()");
-                        await Until("$('internetState').textContent==='Ausgeschaltet' && !$('internetSwitch').disabled", "Internet über Verwaltung ausschalten");
+                        await Js("$('settings').click()");
+                        await Until("$('localOnly').checked && !$('localOnly').disabled && $('internetSwitch').disabled && $('externalPin').textContent.length===64",
+                            "Einstellungen zeigen Nur LAN und Fingerabdruck");
+                        await Js("$('allowExternal').click(); renderPanel()");
+                        await Task.Delay(400);
+                        await Until("$('allowExternal').checked && !$('internetSwitch').disabled && !data.external", "Auswahl bleibt bis Speichern erhalten");
+                        await Js("window.savedConfirm=window.confirm; window.confirm=()=>true; $('internetSwitch').click()");
+                        await Until("$('internetState').textContent.startsWith('Internet aktiv · TCP ') && $('internetSwitch').disabled && $('internetFirewall').hidden", "Internet über Verwaltung einschalten");
+                        await Js("window.confirm=window.savedConfirm; delete window.savedConfirm; $('localOnly').click(); $('internetSwitch').click()");
+                        await Until("$('internetState').textContent==='Internet ausgeschaltet' && $('internetSwitch').disabled", "Internet über Verwaltung ausschalten");
+                        await Js("document.documentElement.dataset.version='0.4.22'; $('allowExternal').click(); refresh()");
+                        await Task.Delay(400);
+                        await Until("document.documentElement.dataset.version==='0.4.22' && reachDirty", "Kein Neuladen bei ungespeicherter Auswahl");
+                        await Js("$('localOnly').click(); refresh()");
+                        await Until($"document.documentElement.dataset.version==='{Updates.Current}' && document.querySelectorAll('#games tr').length===1", "Ansicht lädt nach Dienstupdate neu");
+                        await Js("delete document.documentElement.dataset.version");
+                        await browser.CheckLegacyPage(origin, Updates.Current);
+                        await Until($"document.documentElement.dataset.version==='{Updates.Current}' && document.querySelectorAll('#games tr').length===1", "Alte Ansicht ohne Versionskennung ersetzt");
                         await Js("selectPanel('matrix')");
                         await Until("$('availability').textContent.includes('Update nötig')", "Matrix zeigt veraltete Installation");
                         (await local.PostAsJsonAsync("presence", pc with { ActiveHash = hash, Active = "Testspiel", CompletedBytes = 10, Down = 1024 })).EnsureSuccessStatusCode();

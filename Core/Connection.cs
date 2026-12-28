@@ -14,8 +14,11 @@ public record Connection(string Address, string Fingerprint, [property: System.T
         var uri = new Uri(host);
         if (uri.Scheme != "https" || uri.UserInfo != "" || uri.AbsolutePath != "/" || uri.Query != "" || uri.Fragment != "")
             throw new ArgumentException("Rechnername oder IP-Adresse angeben.");
-        return new UriBuilder(uri) { Port = uri.IsDefaultPort ? 8743 : uri.Port }.Uri;
+        return uri.IsDefaultPort && !host.TrimEnd('/').EndsWith(":443", StringComparison.Ordinal)
+            ? new UriBuilder(uri) { Port = 8743 }.Uri : uri;
     }
+
+    internal static string Canonical(Uri uri) => uri.IsDefaultPort ? $"https://{uri.Host}:443/" : uri.AbsoluteUri;
 
     public HttpClient Open(Action<string>? probe = null)
     {
@@ -36,22 +39,22 @@ public record Connection(string Address, string Fingerprint, [property: System.T
         return client;
     }
 
-    public static async Task<Connection> Discover(string address)
+    public static async Task<Connection> Discover(string address, CancellationToken token = default)
     {
         string? found = null;
-        var server = new Connection(Endpoint(address).AbsoluteUri, "");
+        var server = new Connection(Canonical(Endpoint(address)), "");
         using var client = server.Open(value => found = value);
-        try { using var response = await client.GetAsync("status"); }
+        try { using var response = await client.GetAsync("status", token); }
         catch (HttpRequestException) when (found != null) { return server with { Fingerprint = found }; }
         throw new IOException("Kein gültiges Serverzertifikat.");
     }
 
-    public async Task<Release[]> Catalog(Action<string?>? revision = null)
+    public async Task<Release[]> Catalog(Action<string?>? revision = null, CancellationToken token = default)
     {
         using var client = Open();
-        using var response = await client.GetAsync("games");
+        using var response = await client.GetAsync("games", token);
         response.EnsureSuccessStatusCode();
-        var result = await response.Content.ReadFromJsonAsync<Release[]>(Package.Json)
+        var result = await response.Content.ReadFromJsonAsync<Release[]>(Package.Json, token)
             ?? throw new InvalidDataException("Leerer Server antwortet.");
         foreach (var item in result) Validate(item);
         revision?.Invoke(response.Headers.TryGetValues("X-LANlib-Catalog", out var values) ? values.FirstOrDefault() : null);

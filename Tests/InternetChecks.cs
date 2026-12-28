@@ -95,6 +95,27 @@ static class InternetChecks
             }
             var (one,id)=await Pair("111111");
             var (two,secondId)=await Pair("222222");
+            var routes = ServerAddresses.Parse(lan.Address,"127.0.0.1",port.ToString(),ConnectionMode.Automatic);
+            Check(routes.Lan == lan.Address && routes.Internet == remote.Address, "Zwei getrennte Adressen einschließlich externem Port");
+            Check(ServerAddresses.FromLegacy(new Connection("https://old:8745/",lan.Fingerprint)).Lan == null &&
+                ServerAddresses.FromLegacy(lan).Lan == lan.Address,"Bestehende Einstellungen übernehmen");
+            var externalRoute = routes.ExternalAlternative(lan,one.InternetToken);
+            Check(externalRoute == one && (await externalRoute!.Catalog()).Length == 1, "LAN zu Internet mit gekoppeltem Zugang");
+            var back = routes.LocalAlternative(one,[new("fremd",new Connection("https://other.invalid:8743/",new string('a',64)))]);
+            Check(back == lan && back!.InternetToken == null && (await back.Catalog()).Length==1, "Zurück zum LAN ohne Internet-Zugangsdaten");
+            var moved = lan with { Address = "https://192.168.1.12:8743/" };
+            Check(routes.LocalAlternative(one,[new("bekannt",moved)]) == moved, "Geänderte lokale Adresse erkannt");
+            Check((routes with { Mode = ConnectionMode.Internet }).LocalAlternative(one,[new("lokal",lan)]) == null &&
+                (routes with { Mode = ConnectionMode.Lan }).ExternalAlternative(lan,one.InternetToken) == null &&
+                routes.ExternalAlternative(lan,null)==null, "Erzwungener Modus und fehlende Freigabe verhindern Wechsel");
+            var https = ServerAddresses.Parse("example.lan","example.org","443",ConnectionMode.Automatic);
+            Check(Connection.Endpoint(https.Internet!).Port==443 && Connection.Endpoint(https.Lan!).Port==8743, "Externer HTTPS-Standardport bleibt erhalten");
+            foreach(string invalidPort in new[]{"0","65536","abc"})
+            {
+                try { ServerAddresses.Parse("localhost","example.org",invalidPort,ConnectionMode.Automatic); throw new Exception("Ungültiger Port übernommen"); }
+                catch(ArgumentException) { }
+            }
+            Check(true,"Ungültige Ports zurückgewiesen");
             var saved=File.ReadAllText(Path.Combine(root,"internet-access.json"));
             Check(!saved.Contains(one.InternetToken!)&&!saved.Contains(new string('b',64)),"Keine Zugangsdaten im Klartext");
             using var client=one.Open();

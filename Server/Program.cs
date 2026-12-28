@@ -204,7 +204,7 @@ static class Hosting
         external.MapAdmin(admin);
         var page = typeof(Catalog).Assembly.GetManifestResourceStream("LANlib.Server.Status.html")!;
         using var reader = new StreamReader(page);
-        string status = reader.ReadToEnd();
+        string status = reader.ReadToEnd().Replace("__LANLIB_VERSION__", Updates.Current.ToString());
         admin.MapGet("/", () => Results.Content(status, "text/html; charset=utf-8"));
         admin.MapGet("/imports", () => Results.Json(catalog.Imports()));
         admin.MapGet("/status", (HttpContext ctx) =>

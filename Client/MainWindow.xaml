@@ -289,8 +289,16 @@
    </Grid>
   </Grid>
   <Grid Grid.Row="1" Grid.Column="1" x:Name="Config" Background="#E809091A" Visibility="Collapsed">
-   <Border Background="#16152E" Padding="24" Margin="14" CornerRadius="15" VerticalAlignment="Center" MaxWidth="620" MaxHeight="740">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
+   <Border Background="#16152E" Padding="24" Margin="14" CornerRadius="15" VerticalAlignment="Center" MaxWidth="640" MaxHeight="810">
+    <DockPanel>
+     <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+     <TextBlock x:Name="Feedback" TextWrapping="Wrap" Foreground="#FFDA80"/>
+     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+      <Button Click="Dismiss" Margin="0,0,10,0">Abbrechen</Button>
+      <Button Style="{StaticResource Primary}" Click="Connect">Verbinden</Button>
+     </StackPanel>
+     </StackPanel>
+    <ScrollViewer x:Name="ConfigScroll" VerticalScrollBarVisibility="Auto">
     <StackPanel>
      <StackPanel.Resources>
       <Style TargetType="CheckBox"><Setter Property="Foreground" Value="White"/><Setter Property="Margin" Value="0,3"/></Style>
@@ -308,20 +316,61 @@
        <TextBlock Name="UpdateFeedback" Margin="0,7,0,0" FontSize="14" TextWrapping="Wrap" Foreground="{StaticResource Mint}" Visibility="Collapsed"/>
       </StackPanel>
      </Border>
-     <TextBlock Name="DiscoveryStatus" Margin="0,12,0,6" Foreground="{StaticResource Mint}" TextWrapping="Wrap"/>
-     <StackPanel Name="Results"/>
-     <TextBlock Text="Servername oder IP-Adresse" Margin="0,6,0,6"/>
+     <TextBlock Text="Serververbindung" Style="{StaticResource Heading}" Margin="0,14,0,8"/>
+     <UniformGrid Rows="1">
+      <UniformGrid.Resources>
+       <Style TargetType="RadioButton">
+        <Setter Property="Template">
+         <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+           <Border Name="Surface" Background="#211E3E" BorderBrush="#393857" BorderThickness="1" CornerRadius="7" Margin="0,0,5,0" Padding="6,7">
+            <TextBlock Name="Caption" Text="{TemplateBinding Content}" Foreground="#E7E7FA" FontWeight="Bold" HorizontalAlignment="Center"/>
+           </Border>
+           <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#343254"/></Trigger>
+            <Trigger Property="IsChecked" Value="True">
+             <Setter TargetName="Surface" Property="Background" Value="#103033"/>
+             <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource Mint}"/>
+             <Setter TargetName="Caption" Property="Foreground" Value="{StaticResource Mint}"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="White"/></Trigger>
+           </ControlTemplate.Triggers>
+          </ControlTemplate>
+         </Setter.Value>
+        </Setter>
+       </Style>
+      </UniformGrid.Resources>
+      <RadioButton x:Name="AutomaticMode" Content="Automatisch" IsChecked="True"/>
+      <RadioButton x:Name="LanMode" Content="Nur LAN"/>
+      <RadioButton x:Name="InternetMode" Content="Nur Internet"/>
+     </UniformGrid>
+     <TextBlock Text="Automatisch bevorzugt das LAN und wechselt bei Bedarf zum freigeschalteten Internetzugang." FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,5,0,10"/>
+     <TextBlock Text="Lokale Adresse · LAN" Margin="0,0,0,4"/>
      <DockPanel>
       <Button DockPanel.Dock="Right" x:Name="SearchButton" Click="SearchLan" Margin="8,0,0,0">Im LAN suchen</Button>
-      <TextBox x:Name="Address"/>
+      <TextBox x:Name="Address" AutomationProperties.Name="Lokale Adresse"/>
      </DockPanel>
-     <CheckBox x:Name="InternetMode" Content="Über das Internet verbinden · HTTPS 8745" Margin="0,10,0,0"/>
+     <TextBlock Name="DiscoveryStatus" Margin="0,4,0,4" Foreground="{StaticResource Mint}" TextWrapping="Wrap" FontSize="13"/>
+     <StackPanel Name="Results"/>
+     <Grid Margin="0,6,0,0">
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="94"/></Grid.ColumnDefinitions>
+      <StackPanel>
+       <TextBlock Text="Externe Adresse · Internet" Margin="0,0,0,4"/>
+       <TextBox x:Name="ExternalAddress" AutomationProperties.Name="Externe Adresse" ToolTip="Hostname oder IP-Adresse ohne Port"/>
+      </StackPanel>
+      <StackPanel Grid.Column="1" Margin="8,0,0,0">
+       <TextBlock Text="Port" Margin="0,0,0,4"/>
+       <TextBox x:Name="ExternalPort" Text="8745" MaxLength="5" AutomationProperties.Name="Externer Port"/>
+      </StackPanel>
+     </Grid>
      <StackPanel>
-      <StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed"/>
-       <Style.Triggers><DataTrigger Binding="{Binding IsChecked,ElementName=InternetMode}" Value="True">
-        <Setter Property="Visibility" Value="Visible"/>
-       </DataTrigger></Style.Triggers></Style></StackPanel.Style>
-      <TextBlock Foreground="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,5" Text="Beim ersten Verbinden den LANdash-Kopplungscode eingeben. Danach genügt die Serverfreigabe. Prüfe den Fingerabdruck vor dem Koppeln. P2P verwendet WebRTC und Cloudflare STUN. Andere Teilnehmer können deine öffentliche IP-Adresse sehen."/>
+      <StackPanel.Style><Style TargetType="StackPanel">
+       <Style.Triggers>
+        <DataTrigger Binding="{Binding Text,ElementName=ExternalAddress}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+        <DataTrigger Binding="{Binding IsChecked,ElementName=LanMode}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+       </Style.Triggers>
+      </Style></StackPanel.Style>
+      <TextBlock Foreground="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,5" Text="Nur zur ersten Internet-Kopplung den LANdash-Code eingeben und den Fingerabdruck prüfen. Internet-P2P verwendet WebRTC und Cloudflare STUN. Andere Teilnehmer können deine öffentliche IP-Adresse sehen."/>
       <DockPanel><TextBlock VerticalAlignment="Center" Text="LANdash-Code" Margin="0,0,12,0"/>
        <PasswordBox x:Name="PairCode" MaxLength="6" Padding="10,6" Background="{StaticResource Panel}" Foreground="White" CaretBrush="White" AutomationProperties.Name="LANdash-Kopplungscode"/></DockPanel>
      </StackPanel>
@@ -342,13 +391,9 @@
       <TextBlock Text="Upload" VerticalAlignment="Center"/><TextBox Name="UpLimit" Width="78" Margin="8,0"/>
       <TextBlock Text="MB/s · 0 = unbegrenzt" VerticalAlignment="Center" FontSize="14"/>
      </WrapPanel>
-     <TextBlock x:Name="Feedback" TextWrapping="Wrap" Foreground="#FFDA80"/>
-     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
-      <Button Click="Dismiss" Margin="0,0,10,0">Abbrechen</Button>
-      <Button Style="{StaticResource Primary}" Click="Connect">Verbinden</Button>
-     </StackPanel>
     </StackPanel>
     </ScrollViewer>
+    </DockPanel>
    </Border>
   </Grid>
   <Grid Grid.Row="1" Grid.Column="1" Name="Overlay" Background="#E809091A" Visibility="Collapsed">

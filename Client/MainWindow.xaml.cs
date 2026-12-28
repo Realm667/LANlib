@@ -11,7 +11,7 @@ using System.Windows.Threading;
 
 namespace LANlib;
 
-public record Preferences(string Location, Connection? Server, Sharing? Network = null, string? GameNickname = null);
+public record Preferences(string Location, Connection? Server, Sharing? Network = null, string? GameNickname = null, ServerAddresses? Addresses = null);
 
 public partial class MainWindow : Window
 {
@@ -141,6 +141,7 @@ public partial class MainWindow : Window
         try
         {
             string? revision = null;
+            if (server.InternetToken != null && await Reconnect(server)) { Render(); return; }
             var releases = await server.Catalog(value => revision = value);
             if (!Config.IsEnabled || server != prefs.Server) return;
             AcceptCatalog(server, releases, revision);
@@ -158,7 +159,7 @@ public partial class MainWindow : Window
             };
             try
             {
-                if (ex is HttpRequestException or TaskCanceledException) await Reconnect(server);
+                if (server.InternetToken == null && ex is (HttpRequestException or TaskCanceledException)) await Reconnect(server);
             }
             catch (Exception error) { Debug.WriteLine(error.Message); }
             if (!online && feedback) ShowError(ex);
@@ -170,9 +171,15 @@ public partial class MainWindow : Window
     {
         if (job != null || !Config.IsEnabled || updateRequired) return;
         if (Overlay.IsVisible) CloseOverlay(this, e);
-        Address.Text = prefs.Server?.Address ?? "";
+        var addresses = prefs.Addresses ?? ServerAddresses.FromLegacy(prefs.Server);
+        Address.Text = addresses.Lan ?? "";
+        var endpoint = addresses.Internet == null ? null : new Uri(addresses.Internet);
+        ExternalAddress.Text = endpoint?.Host ?? "";
+        ExternalPort.Text = (endpoint?.Port ?? 8745).ToString();
+        AutomaticMode.IsChecked = addresses.Mode == ConnectionMode.Automatic;
+        LanMode.IsChecked = addresses.Mode == ConnectionMode.Lan;
+        InternetMode.IsChecked = addresses.Mode == ConnectionMode.Internet;
         PairCode.Clear();
-        InternetMode.IsChecked = prefs.Server?.InternetToken != null;
         Location.Text = library.Location;
         var options = prefs.Network ?? new();
         UsePeers.IsChecked = options.Enabled;
@@ -183,6 +190,7 @@ public partial class MainWindow : Window
         UpLimit.Text = options.Upload.ToString();
         Feedback.Text = "";
         Config.Visibility = Visibility.Visible;
+        ConfigScroll.ScrollToTop();
         Address.Focus();
         SearchLan(this, e);
     }
@@ -213,10 +221,10 @@ public partial class MainWindow : Window
                 throw new ArgumentException("Limits zwischen 0 und 10000 MB/s eingeben.");
             var options = new Sharing(UsePeers.IsChecked == true, OnlyServer.IsChecked == true, download, upload,
                 Reduce.IsChecked == true, BackgroundShare.IsChecked == true);
-            var uri = Connection.Endpoint(Address.Text);
-            if (InternetMode.IsChecked == true) uri = new UriBuilder(uri) { Port = 8745 }.Uri;
-            else if (uri.Port == 8745) throw new IOException("Für Port 8745 bitte Internetzugriff auswählen.");
-            var server = await Connection.Discover(uri.AbsoluteUri);
+            var mode = InternetMode.IsChecked == true ? ConnectionMode.Internet :
+                LanMode.IsChecked == true ? ConnectionMode.Lan : ConnectionMode.Automatic;
+            var addresses = ServerAddresses.Parse(Address.Text, ExternalAddress.Text, ExternalPort.Text, mode);
+            var server = await ChooseEndpoint(addresses);
             if (server.Fingerprint != prefs.Server?.Fingerprint)
             {
                 string message = server.Address + "\n\nSHA-256\n" + server.Fingerprint[..32] + "\n" +
@@ -228,7 +236,7 @@ public partial class MainWindow : Window
                     return;
                 }
             }
-            if (InternetMode.IsChecked == true)
+            if (server.Address == addresses.Internet)
             {
                 var external = await ConnectExternal(server);
                 if (external == null) return;
@@ -246,7 +254,7 @@ public partial class MainWindow : Window
             var releases = await server.Catalog(value => revision = value);
             var next = new Library(Location.Text);
             next.List();
-            var settings = new Preferences(next.SavedLocation, server, options, prefs.GameNickname);
+            var settings = new Preferences(next.SavedLocation, server, options, prefs.GameNickname, addresses);
             var previous = (cache, catalog, catalogRevision, online);
             AcceptCatalog(server, releases, revision);
             try { Package.Write(SettingsPath, settings); }
@@ -303,7 +311,7 @@ public partial class MainWindow : Window
             return;
         }
         Network.Content = prefs.Server == null ? "Server verbinden" :
-            (online ? prefs.Server.InternetToken == null ? "●  " : "● Internet  ·  " : "Offline  ·  ") + new Uri(prefs.Server.Address).Host;
+            (online ? prefs.Server.InternetToken == null ? "● LAN  ·  " : "● Internet  ·  " : "Offline  ·  ") + new Uri(prefs.Server.Address).Host;
         Network.ToolTip = prefs.Server?.Address;
         Network.Foreground = (Brush)FindResource(online ? "Green" : "Muted");
         int gameCount = installed.Keys.Count(id => !id.StartsWith("runtime-", StringComparison.Ordinal));

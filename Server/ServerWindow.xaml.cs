@@ -140,6 +140,7 @@ public partial class ServerWindow : Window
                     attempts = 0;
                     ServiceActions.Visibility = Visibility.Collapsed;
                     if (!online || pin != fingerprint) Connected(fingerprint);
+                    else if (view != null) await view.CheckLegacyPage(Origin, runtime);
                     return;
                 }
                 // A short interruption must not discard an open editor.
