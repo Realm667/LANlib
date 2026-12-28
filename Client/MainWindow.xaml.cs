@@ -84,6 +84,7 @@ public partial class MainWindow : Window
         room = GameArt.Source;
         PreviewKeyDown += GameKey;
         Directory.CreateDirectory(data);
+        bool firstStart = !File.Exists(SettingsPath);
         var fallback = new Preferences(Library.DefaultFolder, null);
         try
         {
@@ -110,7 +111,11 @@ public partial class MainWindow : Window
         Loaded += async (_, _) =>
         {
             _ = CompleteProfileName();
-            if (prefs.Server == null) Configure(this, new());
+            if (prefs.Server == null)
+            {
+                Configure(this, new());
+                if (firstStart) ShowFirstSteps(this, new());
+            }
             else await Refresh();
         };
         timer.Tick += async (_, _) =>
@@ -176,6 +181,20 @@ public partial class MainWindow : Window
             if (!online && feedback) ShowError(ex);
         }
         Render();
+    }
+
+    void ShowFirstSteps(object sender, RoutedEventArgs e)
+    {
+        FirstSteps.Visibility = Visibility.Visible;
+        ContinueSetup.Content = sender == FirstStepsButton ? "Zurück zu den Einstellungen" : "Zur Einrichtung";
+        FirstStepsScroll.ScrollToTop();
+        ContinueSetup.Focus();
+    }
+
+    void CloseFirstSteps(object sender, RoutedEventArgs e)
+    {
+        FirstSteps.Visibility = Visibility.Collapsed;
+        Address.Focus();
     }
 
     void Configure(object sender, RoutedEventArgs e)

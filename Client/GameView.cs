@@ -23,6 +23,11 @@ public partial class MainWindow
 
     void GameKey(object sender, KeyEventArgs e)
     {
+        if (FirstSteps.IsVisible)
+        {
+            if (e.Key == Key.Escape) { CloseFirstSteps(sender, e); e.Handled = true; }
+            return;
+        }
         if (GameView.Visibility != Visibility.Visible ||
             Config.Visibility == Visibility.Visible || Overlay.Visibility == Visibility.Visible) return;
         if (GalleryFrame.Visibility == Visibility.Visible)

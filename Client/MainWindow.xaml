@@ -334,7 +334,10 @@
      <StackPanel.Resources>
       <Style TargetType="CheckBox"><Setter Property="Foreground" Value="White"/><Setter Property="Margin" Value="0,3"/></Style>
      </StackPanel.Resources>
-     <TextBlock FontWeight="Bold" FontSize="26" Text="Bibliothek einrichten"/>
+     <DockPanel>
+      <Button DockPanel.Dock="Right" Name="FirstStepsButton" Content="Erste Schritte" Padding="14,7" Click="ShowFirstSteps"/>
+      <TextBlock Style="{StaticResource Heading}" FontSize="28" Text="Bibliothek einrichten"/>
+     </DockPanel>
      <TextBlock Text="Serververbindung" Style="{StaticResource Heading}" Margin="0,14,0,8"/>
      <UniformGrid Rows="1">
       <UniformGrid.Resources>
@@ -427,6 +430,45 @@
       <StackPanel Name="OverlayFooter" DockPanel.Dock="Bottom"/>
       <StackPanel Name="OverlayHeader" DockPanel.Dock="Top"/>
       <ScrollViewer Name="OverlayScroll" VerticalScrollBarVisibility="Auto"><StackPanel Name="ContentList"/></ScrollViewer>
+    </DockPanel>
+   </Border>
+  </Grid>
+  <Grid Name="FirstSteps" Grid.RowSpan="2" Grid.ColumnSpan="2" Background="#EC09091A" Visibility="Collapsed"
+        KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle">
+   <Border Name="FirstStepsCard" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1"
+           Padding="28,24" CornerRadius="16" MaxWidth="610" Margin="18" VerticalAlignment="Center">
+    <DockPanel>
+     <DockPanel DockPanel.Dock="Bottom" Margin="0,20,0,0">
+      <Button Name="ContinueSetup" DockPanel.Dock="Right" Style="{StaticResource Primary}" Click="CloseFirstSteps" Content="Zur Einrichtung"/>
+      <TextBlock Text="Einstellungen  ›  Erste Schritte" FontSize="14" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+     </DockPanel>
+     <ScrollViewer Name="FirstStepsScroll" VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel>
+       <StackPanel.Resources>
+        <Style x:Key="Step" TargetType="TextBlock">
+         <Setter Property="FontWeight" Value="Bold"/><Setter Property="FontFamily" Value="{StaticResource Strong}"/>
+         <Setter Property="FontSize" Value="17"/>
+        </Style>
+        <Style x:Key="Tip" TargetType="TextBlock">
+         <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,3,0,15"/>
+         <Setter Property="Foreground" Value="#CECEE5"/>
+        </Style>
+       </StackPanel.Resources>
+       <TextBlock Style="{StaticResource Heading}" FontSize="34" Margin="0,0,0,18">Willkommen bei <Run Foreground="{StaticResource Mint}">LAN</Run>lib</TextBlock>
+       <TextBlock Style="{StaticResource Step}"><Run Foreground="{StaticResource Mint}">01</Run>&#x2003;Mit dem Server verbinden</TextBlock>
+       <TextBlock Style="{StaticResource Tip}">LANlib sucht automatisch im LAN. Klicke beim passenden Server auf „Verbinden“. Von außerhalb brauchst du den externen Link und ein freigeschaltetes LANdash-Konto.</TextBlock>
+       <TextBlock Style="{StaticResource Step}"><Run Foreground="{StaticResource Mint}">02</Run>&#x2003;Spiel auswählen</TextBlock>
+       <TextBlock Style="{StaticResource Tip}">Öffne eine Spielkarte und wähle „Herunterladen“, dann „Installieren“ und „Spielen“. Unter „Downloads“ siehst du den Fortschritt.</TextBlock>
+       <TextBlock Style="{StaticResource Step}"><Run Foreground="{StaticResource Mint}">03</Run>&#x2003;Vor der ersten Partie</TextBlock>
+       <TextBlock Style="{StaticResource Tip}">Lege unter „Spielername“ deinen Namen fest. Fehlt eine Windows-Komponente, kannst du sie im „Systemcheck“ installieren.</TextBlock>
+       <Border Background="#242039" Padding="16,13" CornerRadius="10">
+        <StackPanel>
+         <TextBlock Style="{StaticResource Step}"><Run FontFamily="Segoe UI Symbol" Foreground="{StaticResource Gold}">★★★★★</Run>&#x2003;Bitte bewerte deine Spiele</TextBlock>
+         <TextBlock Style="{StaticResource Tip}" Margin="0,4,0,0">Melde dich mit LANdash an und vergib nach dem Spielen in der Spielansicht 1 bis 5 Sterne. So hilfst du anderen bei der Auswahl.</TextBlock>
+        </StackPanel>
+       </Border>
+      </StackPanel>
+     </ScrollViewer>
     </DockPanel>
    </Border>
   </Grid>

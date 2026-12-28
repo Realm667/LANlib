@@ -6,6 +6,8 @@ LANlib verteilt eigene Spielepakete im lokalen Netzwerk und optional über das I
 
 ## Schnellstart
 
+Beim ersten Start mit einem neuen Clientprofil zeigt LANlib eine kurze Einführung und sucht bereits nach dem Server. Über **Einstellungen → Erste Schritte** kannst du sie jederzeit wieder öffnen. Bitte bewerte deine Spiele nach der ersten Partie mit 1 bis 5 Sternen in der Spielansicht. Dafür brauchst du eine Verbindung zum Server und eine LANdash-Anmeldung.
+
 1. Speichere **LANlib.Server.exe** auf dem Server-PC in einem beschreibbaren Ordner. Wähle im Serverfenster einen separaten Paketordner und klicke auf **Server starten**. Die Downloads enthalten keine Spiele.
 2. Speichere **LANlib.exe** auf jedem Spiele-PC in einem eigenen beschreibbaren Ordner. Den Client erhältst du über [GitHub](https://github.com/Realm667/LANlib/releases/latest/download/LANlib.exe) oder direkt im LAN über `https://<Servername>:8743/updates/LANlib.exe`. Beim Erstbezug über das LAN den Zertifikatsfingerabdruck prüfen.
 3. Der Client sucht beim ersten Start automatisch nach LANlib-Servern. Ein Treffer wird vorausgefüllt. Bei mehreren Treffern einen Server auswählen und **Verbinden** anklicken. Über **Einstellungen → Im LAN suchen** kannst du die Suche wiederholen oder die Adresse manuell eingeben. Vergleiche den SHA-256-Fingerabdruck im Client mit dem Serverfenster. LANlib merkt sich Server und Zertifikat.

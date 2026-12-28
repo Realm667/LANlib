@@ -68,8 +68,6 @@ public partial class App : Application
         }
         catch (Exception) { } // MainWindow reports damaged settings.
         if (!StartupUpdate.Allow(Updates.Client, e.Args, server)) { Shutdown(); return; }
-        try { PortableSettings.InitializeClient(path, ClientData, Library.DefaultFolder); }
-        catch (Exception) { } // MainWindow reports damaged settings.
         try { ClientProfile.CleanPreviousTests(); }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
