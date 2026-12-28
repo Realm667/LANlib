@@ -7,7 +7,6 @@ sealed class NetworkHub
 {
     record Member(Presence Info, string Address, DateTime Seen, bool External);
     readonly Dictionary<Guid, Member> members = [];
-    readonly string config;
     readonly string key = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
     readonly object sync = new();
     readonly Catalog catalog;
@@ -18,11 +17,10 @@ sealed class NetworkHub
         Volatile.Read(ref catalog.ManagementWrites) > 0 || Status().Clients.Any(c => c.Activity != null);
     public RateGate Rate { get; } = new();
 
-    public NetworkHub(string data, Catalog catalog)
+    public NetworkHub(Catalog catalog)
     {
         this.catalog = catalog;
-        config = Path.Combine(data, "network.json");
-        policy = File.Exists(config) ? Package.Read<Policy>(config) : new();
+        policy = catalog.Settings.Current.Network;
         Rate.Limit = policy.ServerLimit;
     }
 
@@ -40,7 +38,7 @@ sealed class NetworkHub
         if (value.ServerLimit is < 0 or > 10000) return false;
         lock (sync)
         {
-            Package.Write(config, value);
+            catalog.Settings.Change(options => options with { Network = value });
             policy = value;
             Rate.Limit = value.ServerLimit;
             return true;

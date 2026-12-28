@@ -101,7 +101,7 @@ static class InternetChecks
                 "LANcade bleibt im Server-Editor, auch der bisherige Clientkatalog blendet es aus");
             (await admin.PostAsJsonAsync(arcadePath,new {visible=true})).EnsureSuccessStatusCode();
             Check((await lan.Catalog()).Any(r=>r.Game.Id=="lancade") &&
-                Package.Read<HashSet<string>>(Path.Combine(root,"hidden-games.json")).Count==0,
+                Package.Read<ServerOptions>(Path.Combine(root,ServerSettings.Name)).HiddenGames.Count==0,
                 "LANcade lässt sich ohne Clientupdate einblenden");
             (await admin.PostAsJsonAsync(arcadePath,new {visible=false})).EnsureSuccessStatusCode();
             Check((await guest.PostAsJsonAsync("internet",new {enabled=true})).StatusCode==HttpStatusCode.Unauthorized,
@@ -244,7 +244,7 @@ static class InternetChecks
                 "Ausgeblendete Vorschau bleibt auch nach Cache-Treffer gesperrt");
             Check((await one.Catalog()).Length==0 && (await lan.Catalog()).Length==0 &&
                 (await client.GetAsync("packages/"+item.Hash)).StatusCode==HttpStatusCode.NotFound &&
-                Package.Read<HashSet<string>>(Path.Combine(root,"hidden-games.json")).SetEquals(["lancade","sample"]),
+                Package.Read<ServerOptions>(Path.Combine(root,ServerSettings.Name)).HiddenGames.SetEquals(["lancade","sample"]),
                 "Auswahl gespeichert und im Internet sowie LAN wirksam");
             (await admin.PostAsJsonAsync(visibility,new {visible=true})).EnsureSuccessStatusCode();
             Check((await two.Catalog()).Single().Hash==item.Hash,"Wieder eingeblendet ohne erneuten Import");

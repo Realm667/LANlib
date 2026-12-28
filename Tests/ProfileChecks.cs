@@ -19,12 +19,16 @@ static class ProfileChecks
         string Profile(Version v) => Path.Combine(data, "Client" + ClientProfile.For(test, v).Suffix);
         var previous = new Version(1, 2, 2);
         var old = Profile(previous);
+        var oldConfig = Touch(Path.Combine(test, PortableSettings.TestName(previous) + ".json"));
+        var oldWindow = Touch(Path.Combine(test, PortableSettings.TestName(previous) + ".window.json"));
         var oldLibrary = Path.Combine(test, "games", previous.ToString());
         var settings = Touch(Path.Combine(old, "settings.json"));
         var archive = Touch(Path.Combine(oldLibrary, "sample", "package.zip"));
         var installed = Touch(Path.Combine(oldLibrary, "sample", "slot", "game.exe"));
         var preserved = new[]
         {
+            Touch(Path.Combine(test, "LANlib.Client.json")),
+            Touch(Path.Combine(test, PortableSettings.TestName(current) + ".json")),
             Touch(Path.Combine(data, "Client", "settings.json")),
             Touch(Path.Combine(data, "Client-Test-0000000000000000-1.2.2", "settings.json")),
             Touch(Path.Combine(Profile(current), "settings.json")),
@@ -46,7 +50,48 @@ static class ProfileChecks
         }
         Cleanup();
         check(!Directory.Exists(old) && !Directory.Exists(oldLibrary), "Altes Testprofil mit Download und Installation entfernt");
+        check(!File.Exists(oldConfig) && !File.Exists(oldWindow), "Nur veraltete portable Testeinstellungen entfernt");
         Cleanup();
         check(preserved.All(File.Exists), "Aktuelle, neuere und fremde Profile sowie andere Spieleordner bleiben erhalten");
+        Portable(root, check);
+    }
+
+    static void Portable(string root, Action<bool, string> check)
+    {
+        var first = Directory.CreateDirectory(Path.Combine(root,"portable")).FullName;
+        var moved = Directory.CreateDirectory(Path.Combine(root,"moved")).FullName;
+        var legacy = Directory.CreateDirectory(Path.Combine(root,"legacy")).FullName;
+        var games = Directory.CreateDirectory(Path.Combine(first,"games")).FullName;
+        var file = Path.Combine(first,"LANlib.Client.json");
+        var address = new Connection("https://example.test:8745/",new string('A',64),"secret-token");
+        Package.Write(Path.Combine(legacy,"settings.json"),new Preferences(games,address,new Sharing(Upload:4),"Probe"));
+        File.WriteAllText(Path.Combine(legacy,"library.json"),"""{"list":true,"games":{"privateHistory":true}}""");
+        PortableSettings.InitializeClient(file,legacy,"games");
+        var prefs = Package.Read<Preferences>(file);
+        check(prefs.Location=="games" && prefs.GameNickname=="Probe" && prefs.Network?.Upload==4 && prefs.List &&
+            !File.ReadAllText(file).Contains("secret-token") && !File.ReadAllText(file).Contains("privateHistory"),
+            "Client übernimmt Einstellungen ohne Zugangsdaten und Spielverlauf");
+        Package.Write(file,prefs with { GameNickname="Geändert" });
+        PortableSettings.InitializeClient(file,legacy,"games");
+        check(Package.Read<Preferences>(file).GameNickname=="Geändert" && PortableSettings.Relative(moved,first)==moved,
+            "Portable Werte haben Vorrang, Fremdordner bleiben absolut");
+        File.WriteAllText(Path.Combine(legacy,"folder.txt"),games);
+        Package.Write(Path.Combine(legacy,"network.json"),new Policy(false,7));
+        File.WriteAllText(Path.Combine(legacy,"internet.json"),"""{"enabled":true}""");
+        Package.Write(Path.Combine(legacy,"internet-link.json"),new LinkSetting("example.test",9443));
+        Package.Write(Path.Combine(legacy,"hidden-games.json"),Array.Empty<string>());
+        var server = ServerSettings.Open(first,legacy);
+        check(server.Current is { PackageRoot:"games", Network.ServerLimit:7, Network.Enabled:false, InternetEnabled:true,
+            ExternalLink.Port:9443, HiddenGames.Count:0 }, "Server übernimmt Paketordner, Internet, P2P, Link und Sichtbarkeit");
+        Parallel.Invoke(() => server.Change(s => s with { InternetEnabled=false }),
+            () => server.Change(s => s with { Network=new Policy(true,12) }));
+        File.Copy(Path.Combine(first,ServerSettings.Name),Path.Combine(moved,ServerSettings.Name));
+        var copy = ServerSettings.Open(moved,legacy);
+        check(copy.Folder==Path.Combine(moved,"games") && !copy.Current.InternetEnabled && copy.Current.Network.ServerLimit==12,
+            "Verschobene Serverkonfiguration behält parallele Änderungen und relativen Pfad");
+        var invalid = Path.Combine(moved,ServerSettings.Name);
+        File.WriteAllText(invalid,"{");
+        try { ServerSettings.Open(moved,legacy); throw new Exception("Ungültige Einstellungen akzeptiert"); }
+        catch (IOException) { check(File.ReadAllText(invalid)=="{","Defekte JSON-Datei bleibt unangetastet"); }
     }
 }

@@ -54,8 +54,12 @@ public partial class App : Application
             return;
         }
         Connection? server = null;
-        var path = System.IO.Path.Combine(ClientData, "settings.json");
-        try { if (System.IO.File.Exists(path)) server = LANlib.MainWindow.LoadSettings(path).Server; }
+        var path = PortableSettings.ClientFile;
+        try
+        {
+            PortableSettings.InitializeClient(path, ClientData, Library.DefaultFolder);
+            server = LANlib.MainWindow.LoadSettings(path, ClientData).Server;
+        }
         catch (Exception) { } // MainWindow reports damaged settings.
         if (!StartupUpdate.Allow(Updates.Client, e.Args, server)) { Shutdown(); return; }
         try { ClientProfile.CleanPreviousTests(); }

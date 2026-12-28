@@ -8,11 +8,8 @@ sealed partial class ExternalGateway(string data, Catalog catalog, NetworkHub hu
 {
     const int InternetPort = 8745;
     readonly SemaphoreSlim transition = new(1, 1);
-    readonly string config = Path.Combine(data, "internet.json");
     readonly object linkLock = new();
-    readonly string linkPath = Path.Combine(data, "internet-link.json");
     volatile LinkSetting? link;
-    record LinkSetting(string Host, int Port, bool Automatic = false);
     public string? PublicLink => link is { Automatic: false } saved ? ServerAddresses.PublicLink(saved.Host, saved.Port) : null;
     public int? AutomaticPort => link is { Automatic: true } saved ? saved.Port : null;
     WebApplication? listener;
@@ -22,21 +19,10 @@ sealed partial class ExternalGateway(string data, Catalog catalog, NetworkHub hu
 
     public async Task StartAsync(CancellationToken token)
     {
+        link = catalog.Settings.Current.ExternalLink;
         try
         {
-            if (File.Exists(linkPath))
-            {
-                var saved = Package.Read<LinkSetting>(linkPath);
-                if (saved.Port is >= 1 and <= 65535) link = saved;
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-        {
-            catalog.Log("Fehler", "Externer Link konnte nicht geladen werden.");
-        }
-        try
-        {
-            if (File.Exists(config) && Package.Read<Switch>(config).Enabled)
+            if (catalog.Settings.Current.InternetEnabled)
                 await Change(true, false);
         }
         catch (Exception ex)
@@ -92,7 +78,7 @@ sealed partial class ExternalGateway(string data, Catalog catalog, NetworkHub hu
                 lock (linkLock)
                 {
                     var next = setting with { Host = setting.Automatic ? "" : new Uri(url).Host };
-                    Package.Write(linkPath, next);
+                    catalog.Settings.Change(options => options with { ExternalLink = next });
                     link = next;
                 }
                 return Results.Json(new { url });
@@ -120,7 +106,7 @@ sealed partial class ExternalGateway(string data, Catalog catalog, NetworkHub hu
             {
                 enabled = false;
                 DisconnectAll();
-                try { if (persist) Package.Write(config, new Switch(false)); }
+                try { if (persist) catalog.Settings.Change(options => options with { InternetEnabled = false }); }
                 finally
                 {
                     if (listener is {} previous)
@@ -156,7 +142,7 @@ sealed partial class ExternalGateway(string data, Catalog catalog, NetworkHub hu
                 ClientDistribution.Map(app);
                 Hosting.MapLibrary(app, catalog, hub);
                 await app.StartAsync();
-                if (persist) Package.Write(config, new Switch(true));
+                if (persist) catalog.Settings.Change(options => options with { InternetEnabled = true });
                 listener = app;
                 enabled = true;
                 catalog.Log("Server", "Internetzugriff eingeschaltet");

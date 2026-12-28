@@ -9,8 +9,8 @@ public partial class ServerWindow : Window
 {
     static readonly Uri Origin = new("https://127.0.0.1:8743/");
     static readonly string Url = $"https://{Environment.MachineName}:8743/";
-    readonly string config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "LANlib", "Server", "folder.txt");
+    readonly string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "LANlib", "Server");
     CancellationTokenSource? run;
     Catalog? catalog;
     NetworkHub? hub;
@@ -24,13 +24,16 @@ public partial class ServerWindow : Window
     public ServerWindow(bool resume = false)
     {
         InitializeComponent();
-        WindowPlacement.Attach(this, Path.GetDirectoryName(config)!);
+        WindowPlacement.Attach(this, AppContext.BaseDirectory, "LANlib.Server", data);
         ServerTaskbar.Attach(this);
         Title = "LANlib Server · " + Updates.Current;
         UiVersion.Text = Updates.Current.ToString();
-        if (File.Exists(config)) Folder.Text = File.ReadAllText(config);
-        var local = Path.Combine(AppContext.BaseDirectory, "games");
-        if (!Directory.Exists(Folder.Text) && Directory.Exists(local)) Folder.Text = local;
+        Folder.Text = Path.Combine(AppContext.BaseDirectory, "games");
+        try
+        {
+            if (ServiceStatus.Read() == null) Folder.Text = ServerSettings.Open(AppContext.BaseDirectory, data).Folder;
+        }
+        catch (Exception ex) { MessageBox.Show(ex.Message, "LANlib Server"); }
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         Loaded += async (_, _) =>
         {
@@ -228,7 +231,7 @@ public partial class ServerWindow : Window
         Viewport.Children.Add(current);
         try
         {
-            await current.Connect(Origin, pin, key, Path.Combine(Path.GetDirectoryName(config)!, "WebView2"));
+            await current.Connect(Origin, pin, key, Path.Combine(data, "WebView2"));
             if (view == current) Welcome.Visibility = Visibility.Collapsed;
         }
         catch (Exception ex)
@@ -350,6 +353,9 @@ public partial class ServerWindow : Window
         await DetectService();
         if (managed || !IsVisible || run != null) return;
         string path = Folder.Text.Trim(' ', '"');
+        if (!string.IsNullOrWhiteSpace(path))
+            try { path = Path.GetFullPath(path, AppContext.BaseDirectory); }
+            catch (ArgumentException) { path = ""; }
         if (!Directory.Exists(path)) { Choose(sender, args); path = Folder.Text; }
         if (!Directory.Exists(path)) return;
         using var cancel = new CancellationTokenSource();
@@ -362,7 +368,7 @@ public partial class ServerWindow : Window
             await Task.Run(() => Hosting.Run([path], (files, network, fingerprint) => Dispatcher.Invoke(() =>
             {
                 (catalog, hub) = (files, network);
-                File.WriteAllText(config, path);
+                files.Settings.Change(options => options with { PackageRoot = PortableSettings.Relative(path, AppContext.BaseDirectory) });
                 Connected(fingerprint);
             }), cancel.Token, windowKey: key, updateCheck: updates));
         }

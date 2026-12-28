@@ -34,7 +34,7 @@ public partial class MainWindow
             login.Profile == account?.Profile.ProfileId ? login : null;
     }
 
-    internal static Preferences LoadSettings(string path)
+    internal static Preferences LoadSettings(string path, string profileDirectory)
     {
         var config = Package.Read<Preferences>(path);
         var addresses = config.Addresses ?? ServerAddresses.FromLegacy(config.Server);
@@ -42,7 +42,7 @@ public partial class MainWindow
         if (config.Server is not {} server || server.Address != addresses.Internet) return config;
         try
         {
-            if (SavedLogin(Path.GetDirectoryName(path)!, server) is {} saved)
+            if (SavedLogin(profileDirectory, server) is {} saved)
                 return config with { Server = server with { InternetToken = saved.Token } };
         }
         catch (Exception) { }

@@ -88,7 +88,7 @@ public partial class MainWindow
         var votes = Ratings(game);
         var mine = MyRating(votes);
         var score = AverageStars(votes);
-        var label = votes.Length == 0 ? "Bewerten" : $"Ø {Score(votes)}" +
+        var label = votes.Length == 0 ? "Jetzt bewerten" : $"Ø {Score(votes)}" +
             (mine != null ? $" · Du {mine.Stars}" : $" · {votes.Length}×");
         bool connected = online && prefs.Server != null && catalog.Any(r => r.Game.Id == game.Game.Id);
         bool signedIn = profile != null && !legacyProfile;

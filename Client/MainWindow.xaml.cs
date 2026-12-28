@@ -11,8 +11,6 @@ using System.Windows.Threading;
 
 namespace LANlib;
 
-public record Preferences(string Location, Connection? Server, Sharing? Network = null, string? GameNickname = null, ServerAddresses? Addresses = null);
-
 public partial class MainWindow : Window
 {
     readonly string data = App.ClientData;
@@ -35,7 +33,7 @@ public partial class MainWindow : Window
     CatalogCache? cache;
     LibraryTab tab;
 
-    string SettingsPath => Path.Combine(data, "settings.json");
+    string SettingsPath => PortableSettings.ClientFile;
     string CachePath => Path.Combine(data, "catalog.json");
 
     string CatalogFile(Connection server)
@@ -71,7 +69,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        WindowPlacement.Attach(this, data);
+        WindowPlacement.Attach(this, AppContext.BaseDirectory, PortableSettings.ClientName, data);
         DataObject.AddPastingHandler(ExternalAddress, (_, e) =>
         {
             if (!ServerAddresses.TrySplitPublicLink(e.DataObject.GetData(DataFormats.UnicodeText) as string, out var uri)
@@ -89,14 +87,15 @@ public partial class MainWindow : Window
         var fallback = new Preferences(Library.DefaultFolder, null);
         try
         {
-            prefs = File.Exists(SettingsPath) ? LoadSettings(SettingsPath) : fallback;
+            PortableSettings.InitializeClient(SettingsPath, data, Library.DefaultFolder);
+            prefs = LoadSettings(SettingsPath, data);
             library = new Library(prefs.Location);
             if (prefs.Server != null) cache = ReadCache(prefs.Server);
             catalog = cache?.Games ?? [];
         }
         catch (Exception ex)
         {
-            MessageBox.Show("Bitte den Speicherort in den Einstellungen prüfen.\n" + ex.Message, "LANlib");
+            MessageBox.Show($"Bitte die Einstellungen und Schreibrechte prüfen.\n{SettingsPath}\n{ex.Message}", "LANlib");
             prefs = fallback;
             library = new Library(prefs.Location);
         }
@@ -279,7 +278,7 @@ public partial class MainWindow : Window
             var releases = await server.Listing(value => revision = value);
             var next = new Library(Location.Text);
             next.List();
-            var settings = new Preferences(next.SavedLocation, server, options, prefs.GameNickname, addresses);
+            var settings = new Preferences(next.SavedLocation, server, options, prefs.GameNickname, addresses, prefs.List);
             var previous = (cache, catalog, catalogRevision, online);
             AcceptCatalog(server, releases, revision);
             try { Package.Write(SettingsPath, settings); }
@@ -322,6 +321,7 @@ public partial class MainWindow : Window
 
     void Render()
     {
+        RefreshDownloadTotal();
         activeOutline = null;
         tileTargets.Clear();
         tileQueue.Clear();
@@ -656,7 +656,7 @@ public partial class MainWindow : Window
             StartJob(installed[selected!.Game.Id].Release, reset);
     }
 
-    async void StartJob(Release item, bool reset, bool downloadOnly = false)
+    async void StartJob(Release item, bool reset, bool downloadOnly = false, bool installAfter = false)
     {
         if (updateRequired)
         {
@@ -674,9 +674,14 @@ public partial class MainWindow : Window
             if (catalog.Any(r => CatalogCache.Newer(r, item)))
                 throw new InvalidOperationException("Es gibt ein neueres Paket. Bitte die aktuelle Version auswählen.");
             active = item;
+            activeDownload = downloadOnly;
+            activeBytes = 0;
             if (queueRunning && !downloadOnly && !File.Exists(library.Archive(item)))
                 throw new IOException("Das lokale Paket fehlt.");
             await RunItem(item, reset, cancel, downloadOnly: downloadOnly);
+            if (downloadOnly) { completedDownloads++; completedBytes += item.Bytes; }
+            if (installAfter && !cancel.IsCancellationRequested && cache?.Visible(item.Game.Id) != false)
+                pending.Insert(0, new(item, false));
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
@@ -691,9 +696,10 @@ public partial class MainWindow : Window
         finally
         {
             active = null;
+            activeDownload = false;
             job = null;
             Activity.Visibility = PauseJob.Visibility = Visibility.Collapsed;
-            if (pauseCurrent) pending.Insert(0, new(item, true));
+            if (pauseCurrent) pending.Insert(0, new(item, true, installAfter));
             pauseCurrent = false;
             SpeedLine.Text = "";
             if (tab == LibraryTab.Updates) tab = LibraryTab.All;
@@ -720,6 +726,12 @@ public partial class MainWindow : Window
             Phase.Text = prefix + item.Game.Title + "   ·   " + value.Stage;
             SpeedLine.Text = "";
             Progress.IsIndeterminate = value.Total == 0;
+            if (downloadOnly)
+            {
+                if (value.Stage == "Lädt") activeBytes = Math.Clamp(value.Done, 0, item.Bytes);
+                else if (value.Stage == "Prüft Download") activeBytes = item.Bytes;
+                ShowDownloadTotal();
+            }
             if (value.Total == 0) return;
             Progress.Value = value.Done * 100d / value.Total;
             Phase.Text += $"   ·   {Size(value.Done)} / {Size(value.Total)}";

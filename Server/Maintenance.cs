@@ -107,13 +107,13 @@ partial class Catalog
                     using var target = zip.CreateEntry(name, CompressionLevel.Fastest).Open();
                     await input.CopyToAsync(target, token);
                 }
+                var options = Settings.Current;
                 using (var config = zip.CreateEntry("server.json").Open())
-                    await JsonSerializer.SerializeAsync(config, new { packageRoot = root }, Package.Json, token);
-                foreach (var name in new[] { "network.json", "versions.json" })
-                {
-                    var path = Path.Combine(data, name);
-                    if (File.Exists(path)) await Add(path, name);
-                }
+                    await JsonSerializer.SerializeAsync(config, options, Package.Json, token);
+                using (var network = zip.CreateEntry("network.json").Open())
+                    await JsonSerializer.SerializeAsync(network, options.Network, Package.Json, token);
+                var versionsPath = Path.Combine(data, "versions.json");
+                if (File.Exists(versionsPath)) await Add(versionsPath, "versions.json");
                 foreach (var entry in snapshot.Values)
                 {
                     string side = Sidecar.Folder(entry.Path);

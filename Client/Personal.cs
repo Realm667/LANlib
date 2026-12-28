@@ -9,8 +9,8 @@ namespace LANlib;
 public partial class MainWindow
 {
     record History(bool Favorite = false, DateTimeOffset? Last = null, long Seconds = 0);
-    record Personal(bool List, Dictionary<string, History> Games);
-    Personal personal = new(false, []);
+    record Personal(Dictionary<string, History> Games);
+    Personal personal = new([]);
     string PersonalPath => Path.Combine(data, "library.json");
     readonly Dictionary<string, (Process Process, Installed App, long Tick)> sessions = [];
     string sort = "";
@@ -139,8 +139,15 @@ public partial class MainWindow
 
     void ToggleLayout(object sender, RoutedEventArgs e)
     {
-        personal = personal with { List = !personal.List };
-        SavePersonal(); Render();
+        try
+        {
+            // Preserve a saved external fingerprint even while the user is logged out.
+            var stored = Package.Read<Preferences>(SettingsPath);
+            Package.Write(SettingsPath, stored with { List = !prefs.List });
+            prefs = prefs with { List = !prefs.List };
+            Render();
+        }
+        catch (Exception ex) { ShowError(ex); }
     }
 
     void SortByRating(object sender, RoutedEventArgs e)
@@ -157,6 +164,7 @@ public partial class MainWindow
         visibleGames = games;
         TransferList.Children.Clear(); TableView.Children.Clear();
         bool transfers = tab == LibraryTab.Downloads;
+        ConfigureBatchButton();
         LayoutToggle.Visibility = BatchButton.Visibility = Search.Visibility = FilterButton.Visibility = RatingSort.Visibility =
             transfers ? Visibility.Collapsed : Visibility.Visible;
         bool rated = sort == "Bewertung";
@@ -164,9 +172,9 @@ public partial class MainWindow
         RatingSort.Foreground = (Brush)FindResource(rated ? "Gold" : "Muted");
         RatingSort.ToolTip = !rated ? "Beste Bewertung zuerst" : descending ? "Niedrigste Bewertung zuerst" : "Standardsortierung wiederherstellen";
         BatchButton.IsEnabled = !updateRequired && (job == null || queueRunning);
-        LayoutToggle.Content = personal.List ? "Kacheln" : "Liste";
+        LayoutToggle.Content = prefs.List ? "Kacheln" : "Liste";
         if (transfers) { GameCount.Text = (pending.Count + (active != null ? 1 : 0)).ToString(); RenderQueue(); return; }
-        if (!personal.List) { foreach (var game in games) AddCard(game); return; }
+        if (!prefs.List) { foreach (var game in games) AddCard(game); return; }
         Grid Row()
         {
             var grid = new Grid();

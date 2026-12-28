@@ -17,7 +17,28 @@ Die Suche verwendet UDP 8743 im privaten IPv4-Subnetz und auf dem eigenen PC. De
 
 **Alte Testdaten löschen** · Enthält `LANlib.test` die Zeile `cleanup-previous-versions`, löscht der Client beim Start ältere versionierte Testprofile dieses Programmordners und die zugehörigen Ordner `games\<Version>` einschließlich Downloads, Installationen und lokaler Spielstände. Beende vorher laufende Testspiele. Eine leere Markierungsdatei behält frühere Teststände. Andere Profile und separat gewählte Speicherorte bleiben unberührt.
 
+## Portable Einstellungen ab 0.4.33
+
+Starte LANlib in einem beschreibbaren Ordner. Beim ersten Start übernimmt jede Anwendung die vorhandenen Einstellungen aus dem bisherigen Windows-Profil. Eine vorhandene portable Datei hat Vorrang. Beende die Anwendung vor dem Bearbeiten und speichere die Datei als UTF-8. Die Dateien mit der Endung `.exe.json` sind Updateinformationen und bleiben unverändert.
+
+| Datei neben der EXE | Inhalt |
+|---|---|
+| `LANlib.Client.json` | Spieleordner, Serveradressen, Zertifikat-Fingerabdruck, Netzwerk, Spielername und Listenansicht |
+| `LANlib.Server.json` | Paketordner, P2P, Serverlimit, Internetfreigabe, externer Link und ausgeblendete Spiele |
+| `LANlib.Client.window.json` und `LANlib.Server.window.json` | Fensterposition und Größe beim Schließen |
+
+Kopiere beim Umzug die JSON-Dateien und die Spieleordner zusammen mit den Programmen. `games` und andere Unterordner beziehen sich auf das Verzeichnis der jeweiligen EXE. Pfade außerhalb bleiben absolut. Prüfe vor dem Start auf einem anderen PC die Serveradresse und die Internetfreigabe. Die Einstellungen können persönliche Angaben wie den Spielernamen enthalten.
+
+Kontodaten, Sitzungen, private Schlüssel, Kataloge, Bewertungen, Favoriten und Spielverlauf bleiben im Windows-Datenverzeichnis. Auf einem neuen PC ist eine erneute Anmeldung erforderlich. Bei einer neuen Serveridentität den Fingerabdruck erneut prüfen.
+
+Der Windows-Dienst verwendet die Datei neben seinem laufenden Serverprogramm unter `%ProgramData%\LANlib\Server\Updates\Runtime\LANlib.Server.json`. Zum Bearbeiten den Dienst stoppen. Für den Paketordner hat der bei der Dienstinstallation angegebene Pfad Vorrang. Beim isolierten Testclient enthalten die Dateinamen zusätzlich `.test-<Version>`, damit der Versionswechsel das normale Profil unberührt lässt.
+
 ## Persönliche Bibliothek und Downloads
+
+- **Downloads → Alle Spiele herunterladen** lädt fehlende Archive ohne Installation. Bei mehreren Downloads zeigt der gelbe Balken das übertragene Datenvolumen der gesamten Warteschlange, der türkise Balken den aktuellen Vorgang.
+- **Installiert → Alle Spiele installieren** installiert noch nicht installierte Spiele und lädt fehlende Pakete vorab.
+- **Updates → Alle Spiele aktualisieren** aktualisiert installierte Spiele und lädt bei reinen Archiven nur das neue Paket.
+- Vor dem Start zeigt LANlib die Aufträge und den geschätzten Platzbedarf. Die Sammelaktionen gelten unabhängig von Suche und Filtern. Versteckte Spiele, Komponenten und bereits vorgemerkte Spiele werden übersprungen.
 
 Der Server kombiniert Titelgrafik und Logo zu einer JPEG-Vorschau mit 630 × 345 Pixeln. Der Client bevorzugt sichtbare Kacheln, lädt bis zu vier Vorschauen gleichzeitig und zeigt jede einzeln an. Er speichert die Bilder lokal und erkennt Änderungen an den Metadaten. Die Originalbilder und Screenshots lädt er beim Öffnen der Spieleansicht. Nicht installierte Titel erscheinen zu 50 % entsättigt und wechseln unter dem Mauszeiger zur vollen Farbe.
 
@@ -26,7 +47,7 @@ Der Server kombiniert Titelgrafik und Logo zu einer JPEG-Vorschau mit 630 × 345
 - Vor der Aktion zeigt LANlib den voraussichtlich verbleibenden Speicherplatz an. Für teilweise geladene P2P-Pakete rechnet die Vorschau vorsichtshalber mit der vollen Größe. Die Fortschrittsanzeige nennt Transferrate, geschätzte Restzeit und den Anteil von Server und P2P.
 - **Liste** schaltet die Bibliothek auf eine sortierbare Tabelle um. Klicke erneut auf denselben Spaltenkopf, um die Sortierung umzukehren.
 - Über **☆ ⋯** neben dem Titel verwaltest du persönliche Favoriten, siehst Spielzeit und letzten Start und kannst eine Desktop-Verknüpfung anlegen. Diese startet LANlib mit der Spiel-ID und nutzt auch bei bereits geöffnetem Client die normalen Update-, Profil- und Systemprüfungen. Serverfavoriten stehen unter **Empfohlen**.
-- **Zuletzt gespielt** zeigt die letzten fünf über LANlib gestarteten Spiele. Die Zeit zählt, solange LANlib und der Spielprozess oder ein im Paket deklarierter Folgeprozess laufen. Favoriten, Ansichtsmodus und Spielstatistik liegen im Windows-Benutzerprofil unter **%LOCALAPPDATA%\\LANlib\\Client\\library.json** und werden nicht übertragen.
+- **Zuletzt gespielt** zeigt die letzten fünf über LANlib gestarteten Spiele. Die Zeit zählt, solange LANlib und der Spielprozess oder ein im Paket deklarierter Folgeprozess laufen. Favoriten und Spielstatistik liegen im Windows-Benutzerprofil unter **%LOCALAPPDATA%\\LANlib\\Client\\library.json** und werden nicht übertragen.
 
 ## Spiele bewerten
 
@@ -48,7 +69,7 @@ Lege fertige Pakete im Spieleordner ab. Bereits vorhandene Pakete unter **import
 
 Unter **Einstellungen → Verteilung** kannst du P2P und das Serverlimit in MB/s ändern. P2P ist bei der Ersteinrichtung aktiv. Gespeicherte Einstellungen bleiben beim Update erhalten. Ein Serverlimit von 0 erlaubt unbegrenzten Upload.
 
-**Sicherungen** bietet tägliche ZIP-Dateien und einen manuellen Lauf. LANlib behält sieben Tagesstände unter **backups** im Server-Datenverzeichnis. Die Archive enthalten die XML-Dateien, Bilder, Netzwerkeinstellungen sowie den Versionsindex. Spielearchive, Zertifikate, Anmeldesitzungen und Spielstände sind ausgeschlossen. Lade wichtige Stände zusätzlich auf einen anderen Datenträger. Zur manuellen Wiederherstellung den Server stoppen, die passenden Side-Ordner unter **games** neben die vorhandenen Pakete zurückkopieren und die Einstellungen aus **server.json** übernehmen. **network.json** und **versions.json** gehören in das Server-Datenverzeichnis.
+**Sicherungen** bietet tägliche ZIP-Dateien und einen manuellen Lauf. LANlib behält sieben Tagesstände unter **backups** im Server-Datenverzeichnis. Die Archive enthalten die XML-Dateien, Bilder, Servereinstellungen sowie den Versionsindex. Spielearchive, Zertifikate, Anmeldesitzungen und Spielstände sind ausgeschlossen. Lade wichtige Stände zusätzlich auf einen anderen Datenträger. Zur manuellen Wiederherstellung den Server stoppen und die passenden Side-Ordner unter **games** neben die vorhandenen Pakete zurückkopieren. Ab 0.4.33 die gesicherte **server.json** als **LANlib.Server.json** neben die Server-EXE legen und Paketordner sowie Internetfreigabe prüfen. Bei älteren Sicherungen die Werte aus **network.json** in das Feld **network** übernehmen. **versions.json** gehört in das Server-Datenverzeichnis.
 
 ## Programmupdates
 

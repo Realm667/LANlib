@@ -163,8 +163,9 @@ static class Hosting
         builder.WebHost.ConfigureKestrel(options =>
             options.Listen(args.Contains("--local") ? IPAddress.Loopback : IPAddress.Any, testRun ? 0 : 8743,
                 endpoint => endpoint.UseHttps(certificate)));
-        var catalog = new Catalog(root, data, TimeSpan.FromSeconds(15));
-        var hub = new NetworkHub(data, catalog);
+        var settings = ServerSettings.Open(testRun ? data : AppContext.BaseDirectory, data, root);
+        var catalog = new Catalog(root, data, TimeSpan.FromSeconds(15), settings);
+        var hub = new NetworkHub(catalog);
         var external = new ExternalGateway(data, catalog, hub, certificate, args.Contains("--local"), dashboard, ipLookup);
         builder.Services.AddHostedService(_ => external);
         builder.Services.AddHostedService(_ => catalog);
@@ -284,8 +285,9 @@ static class Hosting
 
 record Entry(string Path, DateTime Modified, Release Info);
 
-partial class Catalog(string root, string data, TimeSpan interval) : BackgroundService
+partial class Catalog(string root, string data, TimeSpan interval, ServerSettings? settings = null) : BackgroundService
 {
+    internal ServerSettings Settings => settings ??= ServerSettings.Open(data, data, root);
     public volatile Dictionary<string, Entry> Files = [];
     public volatile string Revision = Guid.NewGuid().ToString("N");
     public volatile bool Ready;
@@ -362,7 +364,7 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
             catch (Exception e) { Console.Error.WriteLine(e.Message); }
         }
         if (File.Exists(history)) versions = Package.Read<Dictionary<string, string>>(history);
-        if (File.Exists(visibilityFile)) hiddenGames = Package.Read<HashSet<string>>(visibilityFile);
+        hiddenGames = Settings.Current.HiddenGames;
         LoadRatings();
         using var watcher = WatchFolder();
         long nextMetadata = 0;

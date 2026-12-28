@@ -87,11 +87,18 @@
       <TextBlock Name="SpeedLine" Foreground="{StaticResource Mint}" FontSize="13"/>
       <TextBlock Name="Sources" Foreground="#78FFD1" FontSize="14"/>
       <ProgressBar x:Name="Progress" Height="5" Margin="0,8,0,0" Foreground="#5BF4EA" Background="#363550" BorderThickness="0"/>
+      <StackPanel Name="QueueProgress" Visibility="Collapsed">
+       <ProgressBar Name="TotalProgress" Height="5" Margin="0,5,0,0" Foreground="{StaticResource Gold}" Background="#363550"
+                    BorderThickness="0" AutomationProperties.Name="Gesamtfortschritt der Downloads"/>
+       <TextBlock Name="TotalLabel" Foreground="{StaticResource Gold}" FontSize="13" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+      </StackPanel>
      </StackPanel>
     </DockPanel>
    </Border>
    <Grid Grid.Row="1" Name="LibraryView">
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+    <Button Name="AllGamesAction" Grid.Row="1" HorizontalAlignment="Left" Style="{StaticResource Primary}" Visibility="Collapsed"
+            Click="StartBatch" Padding="14,9" Margin="0,0,0,14"/>
     <DockPanel Margin="0,0,0,18">
     <Button Name="LayoutToggle" DockPanel.Dock="Right" Content="Liste" Click="ToggleLayout" Padding="10,7" Margin="6,0,0,0"/>
     <Button Name="BatchButton" DockPanel.Dock="Right" Content="Auswahl" Click="SelectBatch" Padding="10,7" Margin="6,0,0,0"/>
@@ -106,7 +113,7 @@
      </Border>
     </StackPanel></Viewbox>
    </DockPanel>
-   <ScrollViewer x:Name="LibraryScroll" Grid.Row="1" ScrollChanged="ContentScrollChanged" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
+   <ScrollViewer x:Name="LibraryScroll" Grid.Row="2" ScrollChanged="ContentScrollChanged" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
     <StackPanel>
      <StackPanel Name="TransferList"/>
      <StackPanel Name="TableView"/>

@@ -7,11 +7,35 @@ namespace LANlib;
 
 public partial class MainWindow
 {
-    record Order(Release Item, bool Download);
+    record Order(Release Item, bool Download, bool InstallAfter = false);
     readonly List<Order> pending = [];
     readonly List<string> failures = [];
     bool queuePaused, pauseCurrent, queueRunning;
     List<Release> visibleGames = [];
+    bool activeDownload;
+    int completedDownloads, totalDownloads;
+    long completedBytes, activeBytes, totalBytes;
+
+    // Archive sizes come from the catalog. Only rebuild totals on queue changes, never on a transfer tick.
+    void RefreshDownloadTotal()
+    {
+        if (job == null && pending.Count == 0) { completedBytes = 0; completedDownloads = 0; }
+        totalBytes = completedBytes + (activeDownload ? active?.Bytes ?? 0 : 0);
+        totalDownloads = completedDownloads + (activeDownload ? 1 : 0);
+        foreach (var order in pending)
+            if (order.Download) { totalBytes += order.Item.Bytes; totalDownloads++; }
+        QueueProgress.Visibility = queueRunning && totalDownloads > 1 && totalBytes > 0
+            ? Visibility.Visible : Visibility.Collapsed;
+        ShowDownloadTotal();
+    }
+
+    void ShowDownloadTotal()
+    {
+        if (QueueProgress.Visibility != Visibility.Visible) return;
+        long done = completedBytes + (activeDownload ? activeBytes : 0);
+        TotalProgress.Value = 100d * done / totalBytes;
+        TotalLabel.Text = $"Gesamt   ·   {Size(done)} / {Size(totalBytes)}   ·   {TotalProgress.Value:N1} %   ·   {totalDownloads} Downloads";
+    }
 
     bool Queued(Release r) => active?.Game.Id == r.Game.Id || pending.Any(o => o.Item.Game.Id == r.Game.Id);
 
@@ -33,7 +57,12 @@ public partial class MainWindow
         {
             var order = pending[0];
             pending.RemoveAt(0);
-            if (NextAction(order.Item) == GameAction.Play || order.Download && File.Exists(library.Archive(order.Item))) continue;
+            if (cache?.Visible(order.Item.Game.Id) == false || NextAction(order.Item) == GameAction.Play) continue;
+            if (order.Download && File.Exists(library.Archive(order.Item)))
+            {
+                if (!order.InstallAfter) continue;
+                order = new(order.Item, false);
+            }
             if (catalog.Any(r => CatalogCache.Newer(r, order.Item)) ||
                 !order.Download && !File.Exists(library.Archive(order.Item)))
             {
@@ -46,7 +75,7 @@ public partial class MainWindow
                 continue;
             }
             queueRunning = true;
-            StartJob(order.Item, false, order.Download);
+            StartJob(order.Item, false, order.Download, order.InstallAfter);
             return;
         }
         Render();
@@ -119,6 +148,89 @@ public partial class MainWindow
         }
     }
 
+    void ConfigureBatchButton()
+    {
+        string? title = tab switch
+        {
+            LibraryTab.Downloads => "Alle Spiele herunterladen",
+            LibraryTab.Installed => "Alle Spiele installieren",
+            LibraryTab.Updates => "Alle Spiele aktualisieren",
+            _ => null
+        };
+        AllGamesAction.Visibility = title == null ? Visibility.Collapsed : Visibility.Visible;
+        AllGamesAction.Content = title;
+        AllGamesAction.IsEnabled = !updateRequired && (job == null || queueRunning) &&
+            (tab != LibraryTab.Downloads || online);
+    }
+
+    // Work on the whole visible catalog, independent of the current search or filter.
+    List<Order> BatchOrders(LibraryTab action)
+    {
+        var result = new List<Order>();
+        foreach (var item in catalog.Concat(archived)
+            .Where(r => !r.Game.Id.StartsWith("runtime-", StringComparison.Ordinal) && cache?.Visible(r.Game.Id) != false)
+            .GroupBy(r => r.Game.Id).Select(g => g.MaxBy(r => Version.Parse(r.Game.Version))!)
+            .OrderBy(r => r.Game.Title))
+        {
+            if (Queued(item)) continue;
+            bool installedHere = installed.TryGetValue(item.Game.Id, out var local);
+            var next = NextAction(item);
+            if (next == GameAction.Play || installedHere && library.Running(local!)) continue;
+            bool install = action == LibraryTab.Installed || action == LibraryTab.Updates && installedHere;
+            if (action == LibraryTab.Installed && installedHere || action == LibraryTab.Updates && !Update(item)) continue;
+            bool download = next == GameAction.Download;
+            if (download && (!online || !catalog.Any(r => r.Hash == item.Hash)) || !download && !install) continue;
+            result.Add(new(item, download, download && install));
+        }
+        return result;
+    }
+
+    void StartBatch(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var action = tab;
+            var orders = BatchOrders(action);
+            OpenOverlay((string)AllGamesAction.Content);
+            if (orders.Count == 0)
+            {
+                AddParagraph(online ? "Keine weiteren passenden Spiele verfügbar. Laufende und vorgemerkte Spiele werden übersprungen."
+                    : "Keine weiteren lokalen Pakete verfügbar. Für Downloads bitte den Server verbinden.");
+                return;
+            }
+            long download = orders.Where(o => o.Download).Sum(o => library.RequiredSpace(o.Item, true));
+            long space = checked(download + orders.Where(o => !o.Download || o.InstallAfter).Sum(o => o.Item.Expanded));
+            long free = library.FreeSpace;
+            AddParagraph($"{orders.Count} Spiele   ·   Download {Size(download)}   ·   Platzbedarf ca. {Size(space)}");
+            AddParagraph(action switch
+            {
+                LibraryTab.Downloads => "Fehlende Pakete werden nur heruntergeladen.",
+                LibraryTab.Installed => "Noch nicht installierte Spiele werden installiert. Fehlende Pakete lädt LANlib vorher herunter.",
+                _ => "Installierte Spiele werden aktualisiert. Bei reinen Archiven wird nur das neue Paket heruntergeladen."
+            });
+            if (!online) AddParagraph("Offline werden nur vorhandene Pakete berücksichtigt.");
+            AddParagraph("Die Aktion gilt für die gesamte Bibliothek, unabhängig von Suche und Filtern.");
+            if (free < space) AddParagraph($"Es fehlen ca. {Size(space-free)} freier Speicher.");
+            foreach (var order in orders)
+                AddParagraph(OrderText(order));
+            var start = ActionButton("Warteschlange starten", () =>
+            {
+                CloseOverlay(this, new());
+                if (updateRequired || job != null && !queueRunning) return;
+                var confirmed = orders.Select(o => (o.Item.Hash, o.Download, o.InstallAfter)).ToHashSet();
+                pending.AddRange(BatchOrders(action).Where(o => confirmed.Contains((o.Item.Hash, o.Download, o.InstallAfter))));
+                ShowLibrary(); tab = LibraryTab.Downloads; Search.Clear();
+                RunNext(); Render();
+            }, true);
+            start.IsEnabled = free >= space;
+            OverlayFooter.Children.Add(start);
+        }
+        catch (Exception ex) { ShowError(ex); }
+    }
+
+    static string OrderText(Order order) => (order.InstallAfter ? "Download und Installation" :
+        order.Download ? "Download" : "Installation") + "   ·   " + order.Item.Label;
+
     void RenderQueue()
     {
         if (active != null) TransferList.Children.Add(new TextBlock {
@@ -145,7 +257,7 @@ public partial class MainWindow
             }
             Button("Entfernen", () => { pending.Remove(order); if (pending.Count == 0) queuePaused = false; Render(); });
             Button("↑ Zuerst", () => { pending.Remove(order); pending.Insert(0, order); Render(); }, pending[0] != order);
-            row.Children.Add(new TextBlock { Text = (order.Download ? "Download" : "Installation") + "   ·   " + order.Item.Label,
+            row.Children.Add(new TextBlock { Text = OrderText(order),
                 TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0,5,8,0) });
             TransferList.Children.Add(row);
         }

@@ -16,7 +16,7 @@ public partial class Library
     public string Location { get; }
     public string Root => root;
     bool IsDefault => Location.Equals(DefaultLocation, StringComparison.OrdinalIgnoreCase);
-    public string SavedLocation => IsDefault ? DefaultFolder : Location;
+    public string SavedLocation => IsDefault ? DefaultFolder : PortableSettings.Relative(Location, AppContext.BaseDirectory);
     public string Player { get; set; } = Environment.UserName;
     public Library(string? location = null)
     {

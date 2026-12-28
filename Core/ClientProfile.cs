@@ -57,6 +57,11 @@ public sealed record ClientProfile(string Suffix, string Games)
                 if (!DirectPath(games) || InUse(games.FullName)) continue;
                 games.Delete(recursive: true);
             }
+            foreach (var suffix in new[] { ".json", ".window.json" })
+            {
+                var file = new FileInfo(Path.Combine(folder, PortableSettings.TestName(old) + suffix));
+                if (file.Exists && !file.Attributes.HasFlag(FileAttributes.ReparsePoint)) file.Delete();
+            }
             profile.Delete(recursive: true);
         }
     }

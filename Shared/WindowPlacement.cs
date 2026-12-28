@@ -27,9 +27,9 @@ internal static class WindowPlacement
     [DllImport("user32.dll")]
     static extern bool SetWindowPlacement(IntPtr window, ref Placement placement);
 
-    internal static void Attach(Window window, string directory)
+    internal static void Attach(Window window, string directory, string? name = null, string? legacyDirectory = null)
     {
-        var path = System.IO.Path.Combine(directory, "window.json");
+        var path = System.IO.Path.Combine(directory, name == null ? "window.json" : name + ".window.json");
         var interop = new WindowInteropHelper(window);
         bool maximized = false;
         window.StateChanged += (_, _) =>
@@ -43,8 +43,10 @@ internal static class WindowPlacement
             window.Loaded -= Restore;
             try
             {
-                if (!System.IO.File.Exists(path)) return;
-                var saved = Package.Read<Bounds>(path);
+                var source = !System.IO.File.Exists(path) && legacyDirectory != null
+                    ? System.IO.Path.Combine(legacyDirectory, "window.json") : path;
+                if (!System.IO.File.Exists(source)) return;
+                var saved = Package.Read<Bounds>(source);
                 if (!saved.Valid) return;
                 var placement = new Placement
                 {
