@@ -389,19 +389,18 @@ static async Task TestNetwork(Connection connection, Release item, string root, 
         "Nickname im Status, Name, Farbe und Avatar bleiben in der lokalen Serveransicht");
     using var guest = connection.Open();
     guest.DefaultRequestHeaders.Add("X-Admin", "alter-code");
-    Check(!(await guest.PostAsJsonAsync("lancade", new { enabled = true })).IsSuccessStatusCode &&
+    Check(!(await guest.PostAsJsonAsync("lancade/retry", new { })).IsSuccessStatusCode &&
         !(await guest.PostAsJsonAsync("policy", new Policy(false))).IsSuccessStatusCode,
         "Verwaltung ohne Sitzung gesperrt");
     http.DefaultRequestHeaders.Remove("X-LANlib");
     Check((int)(await http.PostAsJsonAsync("policy", new Policy(false))).StatusCode == 403, "POST ohne CSRF-Schutz abgewiesen");
     http.DefaultRequestHeaders.Add("X-LANlib", "1");
     Check((int)(await http.PostAsJsonAsync("round", new { action = "open" })).StatusCode == 404 && !publicStatus.Contains("\"poll\""), "Runden-API entfernt");
-    foreach (var enabled in new[] { true, false })
-    {
-        (await http.PostAsJsonAsync("lancade", new { enabled })).EnsureSuccessStatusCode();
-        var state = await http.GetFromJsonAsync<System.Text.Json.JsonElement>("status");
-        Check(state.GetProperty("lancade").GetProperty("enabled").GetBoolean() == enabled, "LANcade-Import über Webverwaltung umgeschaltet");
-    }
+    Check((int)(await http.PostAsJsonAsync("lancade", new { enabled = false })).StatusCode == 404,
+        "Frühere Web-Option kann den automatischen LANcade-Import nicht deaktivieren");
+    var feed = (await http.GetFromJsonAsync<System.Text.Json.JsonElement>("status")).GetProperty("lancade");
+    Check(feed.TryGetProperty("message", out _) && !feed.TryGetProperty("enabled", out _),
+        "LANcade-Status ohne Umschalter");
     Check((int)(await http.PostAsJsonAsync("prepare", new { })).StatusCode == 404, "Vorladeaufträge entfernt");
     await a.Announce();
     await seed.Install(item, connection, false, _ => {}, default, a, true);
