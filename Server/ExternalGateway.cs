@@ -8,6 +8,11 @@ sealed partial class ExternalGateway(string data, Catalog catalog, NetworkHub hu
     const int InternetPort = 8745;
     readonly SemaphoreSlim transition = new(1, 1);
     readonly string config = Path.Combine(data, "internet.json");
+    readonly object linkLock = new();
+    readonly string linkPath = Path.Combine(data, "internet-link.json");
+    volatile string? publicLink;
+    public string? PublicLink => publicLink;
+    record LinkSetting(string Host, int Port);
     WebApplication? listener;
     volatile bool enabled;
     public bool Enabled => enabled;
@@ -15,6 +20,18 @@ sealed partial class ExternalGateway(string data, Catalog catalog, NetworkHub hu
 
     public async Task StartAsync(CancellationToken token)
     {
+        try
+        {
+            if (File.Exists(linkPath))
+            {
+                var saved = Package.Read<LinkSetting>(linkPath);
+                publicLink = ServerAddresses.PublicLink(saved.Host, saved.Port);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            catalog.Log("Fehler", "Externer Link konnte nicht geladen werden.");
+        }
         try
         {
             if (File.Exists(config) && Package.Read<Switch>(config).Enabled)
@@ -48,6 +65,26 @@ sealed partial class ExternalGateway(string data, Catalog catalog, NetworkHub hu
             enabled, port = listener == null ? InternetPort : new Uri(listener.Urls.Single()).Port,
             pin = certificate.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256), devices = Devices()
         }));
+        // A public NAT mapping is independent of the local listener and never opens a port.
+        admin.MapPost("/internet/link", IResult (LinkSetting setting) =>
+        {
+            var url = ServerAddresses.PublicLink(setting.Host, setting.Port);
+            if (url == null)
+                return Results.Text("Bitte nur den Hostnamen oder die IP und einen Port von 1 bis 65535 eingeben.", statusCode: 400);
+            try
+            {
+                lock (linkLock)
+                {
+                    Package.Write(linkPath, new LinkSetting(new Uri(url).Host, setting.Port));
+                    publicLink = url;
+                }
+                return Results.Json(new { url });
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return Results.Text("Externer Link konnte nicht gespeichert werden. Serverrechte prüfen.", statusCode: 409);
+            }
+        });
         MapAccess(admin);
     }
 

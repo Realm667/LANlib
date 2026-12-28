@@ -26,9 +26,11 @@ Die Suche verwendet UDP 8743 im privaten IPv4-Subnetz und auf dem eigenen PC. De
 
 **Verfügbarkeit** zeigt pro Spiel und verbundenem PC den Paketstand. „Update lokal“ bedeutet, dass das Update noch installiert werden muss. Bei älteren Clients können Angaben fehlen. **Live-Transfers** zeigt den vom Client gemeldeten Fortschritt und die Netzwerkgeschwindigkeit. Der Graph summiert die Downloads der verbundenen PCs über die letzten zwei Minuten. Das Ereignisprotokoll speichert bis zu 300 Einträge lokal, einschließlich angezeigter PC- oder Spielernamen.
 
-**Paket erstellen** überträgt den ausgewählten Ordner vom Verwaltungsrechner an den Server. Prüfe den Ordner vorher auf persönliche Dateien. Die bisherige lanlib.json im Hauptverzeichnis wird durch die neuen Eingaben ersetzt. Unterordner bleiben erhalten. Wähle eine Startdatei und hinterlege bei Bedarf relative Pfade für Spielstände und Einstellungen. Das neue Paket landet unter **imports** im Paketordner. Der Windows-Dienst benötigt dort Änderungsrechte. Bestehende IDs werden nicht überschrieben. Nach dem Import kannst du Grafiken und Metadaten ergänzen.
+Lege fertige Pakete im Spieleordner ab. Bereits vorhandene Pakete unter **imports** bleiben im Katalog. Ab 0.4.24 entfallen der Erstellungsdialog und der Ordnerupload in der Serververwaltung.
 
-**Sicherungen** bietet tägliche ZIP-Dateien und einen manuellen Lauf. LANlib behält sieben Tagesstände unter **backups** im Server-Datenverzeichnis. Die Archive enthalten die XML-Dateien, Bilder, Netzwerk- und LANcade-Einstellungen sowie den Versionsindex. Spielearchive, Zertifikate, Anmeldesitzungen und Spielstände sind ausgeschlossen. Lade wichtige Stände zusätzlich auf einen anderen Datenträger. Zur manuellen Wiederherstellung den Server stoppen, die passenden Side-Ordner unter **games** neben die vorhandenen Pakete zurückkopieren und die Einstellungen aus **server.json** übernehmen. **network.json** und **versions.json** gehören in das Server-Datenverzeichnis.
+Unter **Einstellungen → Verteilung** kannst du P2P und das Serverlimit in MB/s ändern. P2P ist bei der Ersteinrichtung aktiv. Gespeicherte Einstellungen bleiben beim Update erhalten. Ein Serverlimit von 0 erlaubt unbegrenzten Upload.
+
+**Sicherungen** bietet tägliche ZIP-Dateien und einen manuellen Lauf. LANlib behält sieben Tagesstände unter **backups** im Server-Datenverzeichnis. Die Archive enthalten die XML-Dateien, Bilder, Netzwerkeinstellungen sowie den Versionsindex. Spielearchive, Zertifikate, Anmeldesitzungen und Spielstände sind ausgeschlossen. Lade wichtige Stände zusätzlich auf einen anderen Datenträger. Zur manuellen Wiederherstellung den Server stoppen, die passenden Side-Ordner unter **games** neben die vorhandenen Pakete zurückkopieren und die Einstellungen aus **server.json** übernehmen. **network.json** und **versions.json** gehören in das Server-Datenverzeichnis.
 
 ## Programmupdates
 
@@ -80,11 +82,11 @@ Beim ersten Verbinden gilt der aktuelle Katalog als Ausgangsbestand. Später hin
 
 ## LANcade über GitHub
 
-**LANcade automatisch von GitHub laden** ist standardmäßig eingeschaltet. Ändere das Häkchen und klicke direkt daneben auf **Speichern**. Die Auswahl bleibt bei der automatischen Aktualisierung der Ansicht erhalten. Erst die Bestätigung des Servers schließt das Speichern ab. Bei einem Fehler steht der Grund neben dem Häkchen. Der Server prüft beim Einschalten, beim Start und alle 15 Minuten auf neue Versionen. Beim Abschalten bleibt das vorhandene Paket erhalten. LANlib merkt sich diese Auswahl für den jeweiligen Paketordner.
+Der Server prüft beim Start und alle 15 Minuten automatisch, ob auf GitHub eine neue LANcade-Version verfügbar ist. Unter **Einstellungen → Verteilung** siehst du den Status. Ab 0.4.24 gilt das auch für zuvor deaktivierte Importe. Wenn du das Paket löschst, lädt der Server es bei der nächsten erfolgreichen Prüfung erneut.
 
-LANlib verwendet ausschließlich das [stabile Windows-Release von LANcade](https://github.com/Bibedibabedibuh/LANcade/releases/latest). Der Server prüft Dateigröße, SHA-256, ZIP-Inhalt, Produktname und EXE-Version. Erst danach ersetzt er das Paket unter **lancade-github\lancade.lanlib.zip**. Bei einem Fehler bleibt die bisherige Version erhalten. Der Side-Ordner **lancade-github\lancade.lanlib** enthält die bearbeitbaren Metadaten, die Grafiken und die Screenshots. Beim Abschalten wird **lancade-github\github.disabled** angelegt. Beim Löschen des verwalteten Pakets wird der automatische Import ebenfalls abgeschaltet.
+LANlib verwendet ausschließlich das [stabile Windows-Release von LANcade](https://github.com/Bibedibabedibuh/LANcade/releases/latest). Der Server prüft Dateigröße, SHA-256, ZIP-Inhalt, Produktname und EXE-Version. Erst danach ersetzt er das Paket unter **lancade-github\lancade.lanlib.zip**. Bei einem Fehler bleibt die bisherige Version erhalten. Der Side-Ordner **lancade-github\lancade.lanlib** enthält die bearbeitbaren Metadaten, die Grafiken und die Screenshots.
 
-Für eine einmalige Einrichtung über die Kommandozeile aktiviert der folgende Aufruf den automatischen Import und lädt die aktuelle Fassung direkt in den angegebenen Paketordner.
+Mit diesem Aufruf lädst du die aktuelle Fassung direkt in den angegebenen Paketordner.
 
 ~~~powershell
 .\LANlib.Server.exe lancade 'D:\LANlib\Pakete'
@@ -92,11 +94,13 @@ Für eine einmalige Einrichtung über die Kommandozeile aktiviert der folgende A
 
 Ab LANlib 0.4.3 und LANcade 1.28.1 übernimmt der LANlib-Server die Versionsprüfung für LANcade. Beim Start über die Spielkarte startet LANcade keinen eigenen GitHub-Updater. Bei einem neuen Paket wählst du **Herunterladen** und danach **Installieren**. Die Downloads kommen aus dem LAN, das Archiv bleibt auf dem PC. Vor dem nächsten Spielstart muss ein bekanntes Paketupdate installiert sein. Beim direkten Start von **LANcade.exe** bleibt die eigenständige Updateprüfung aktiv.
 
-Bei einem Windows-Dienst benötigt **LocalService** Änderungsrechte im Unterordner **lancade-github**. Das Dienstskript richtet sie bei der Installation ein. Meldet der Import fehlende Rechte, öffne das Serverprogramm direkt auf dem Dienst-PC, melde dich an und klicke neben dem LANcade-Import auf **Ordnerzugriff reparieren**. Bestätige die Windows-Administratorabfrage. LANlib liest den Paketordner aus der Dienstregistrierung, ergänzt die Berechtigungen nur im LANcade-Importordner und fordert bei aktiviertem Import eine neue Prüfung an. Der Dienst läuft dabei weiter. Im externen Browser ist diese lokale Reparatur nicht verfügbar.
+Bei einem Windows-Dienst benötigt **LocalService** Änderungsrechte im Unterordner **lancade-github**. Das Dienstskript richtet sie bei der Installation ein. Meldet der Import fehlende Rechte, öffne das Serverprogramm direkt auf dem Dienst-PC, melde dich an und klicke neben dem LANcade-Import auf **Ordnerzugriff reparieren**. Bestätige die Windows-Administratorabfrage. LANlib liest den Paketordner aus der Dienstregistrierung, ergänzt die Berechtigungen nur im LANcade-Importordner und fordert eine neue Prüfung an. Der Dienst läuft dabei weiter. Im externen Browser ist diese lokale Reparatur nicht verfügbar.
 
 ## Serververbindung ab 0.4.23
 
 Im Client unter **Einstellungen** bleiben die lokale und externe Adresse getrennt gespeichert. Die automatische Suche trägt den bekannten LAN-Server oder beim ersten Start einen eindeutigen Treffer ein. Bei mehreren unbekannten Servern wählst du den richtigen aus. Für **Externe Adresse** trägst du den Hostnamen ohne Port ein. Das separate Portfeld ist mit **8745** vorbelegt. Bei abweichendem externen Port muss der Router ihn intern auf TCP 8745 weiterleiten.
+
+Ab 0.4.24 speicherst du oben in der Serverübersicht über **Externen Link kopieren** einmalig den öffentlichen Hostnamen oder die IP und den externen Port. Später kannst du die Adresse unter **Einstellungen → Erreichbarkeit** ändern. Füge den HTTPS-Link im Client in **Externe Adresse** ein. LANlib übernimmt auch den Port. Der Link enthält keine Anmeldedaten und öffnet keinen Zugang zur Verwaltung. Die Internetfreigabe bleibt beim Kopieren unverändert.
 
 **Automatisch** bevorzugt das LAN. Sobald der LAN-Katalog nicht mehr erreichbar ist, kann der Client zum bereits gekoppelten Internetzugang desselben Servers wechseln. Bei der nächsten erfolgreichen LAN-Prüfung kehrt er zurück. Laufende Downloads werden nicht umgeschaltet. Beide Adressen müssen zum selben Zertifikat gehören. **Nur LAN** und **Nur Internet** legen den Weg fest. Für die Erstkopplung oder zum Test über einen Hotspot wähle **Nur Internet**, anschließend bei Bedarf wieder **Automatisch**. Mit **Verbinden** speicherst du die Einstellungen nach erfolgreicher Prüfung.
 

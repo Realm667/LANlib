@@ -36,7 +36,6 @@ if (args is ["lancade", var packageFolder])
     {
         using var import = new Catalog(Path.GetFullPath(packageFolder), "", TimeSpan.FromSeconds(15));
         using var client = LancadeFeed.Client();
-        import.EnableLancade(true);
         await import.ImportLancade(client, default);
         Console.WriteLine(import.LancadeMessage);
         return 0;
@@ -214,10 +213,10 @@ static class Hosting
             return Results.Json(new
             {
                 host = Environment.MachineName, catalog.Message, catalog.Errors, catalog.Ready,
-                network, external = external.Enabled, backup = catalog.BackupStatus, desktop, service, fingerprint = desktop ? pin : null, version = Updates.Current.ToString(), client = ClientDistribution.Available,
+                network, external = external.Enabled, externalLink = external.PublicLink, backup = catalog.BackupStatus, desktop, service, fingerprint = desktop ? pin : null, version = Updates.Current.ToString(), client = ClientDistribution.Available,
                 update = updateCheck?.Status,
                 profiles = desktop ? network.Clients.Select(c => new { c.Id, c.RealName, c.Computer, c.PlayerColor, c.Avatar }) : null,
-                lancade = new { enabled = catalog.LancadeEnabled, message = catalog.LancadeMessage,
+                lancade = new { message = catalog.LancadeMessage,
                     accessDenied = catalog.LancadeAccessDenied },
                 releases = catalog.Current().OrderBy(item => item.Game.Title).Select(item => new
                 {
@@ -231,26 +230,6 @@ static class Hosting
         admin.MapPost("/policy", IResult (Policy policy) => hub.Change(policy) ? Results.Ok() : Results.BadRequest());
         admin.MapPost("/lancade/retry", IResult () =>
             catalog.RetryLancade() ? Results.Ok() : Results.Conflict());
-        admin.MapPost("/lancade", IResult (LancadeSetting setting) =>
-        {
-            try
-            {
-                catalog.EnableLancade(setting.Enabled);
-                var enabled = catalog.LancadeEnabled;
-                if (enabled != setting.Enabled)
-                    return Results.Text("Einstellung nicht übernommen. Bitte den Paketordner prüfen.", statusCode: 409);
-                return Results.Json(new { enabled, message = catalog.LancadeMessage });
-            }
-            catch (UnauthorizedAccessException)
-            {
-                catalog.ReportLancadeAccessDenied();
-                return Results.Text("Speichern fehlgeschlagen. Dem Server fehlen Änderungsrechte im Unterordner lancade-github.", statusCode: 403);
-            }
-            catch (IOException)
-            {
-                return Results.Text("Speichern fehlgeschlagen. Prüfe den Ordner lancade-github und die Datei github.disabled auf Sperren oder Verknüpfungen.", statusCode: 409);
-            }
-        });
         MapLibrary(app, catalog, hub);
         if (testRun)
         {
@@ -305,12 +284,14 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
 
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> dirty = new(StringComparer.OrdinalIgnoreCase);
 
+    // Continue serving existing archives from earlier LANlib installations.
+    string ImportsFolder => Path.Combine(root, "imports");
     string ComponentsFolder => Path.Combine(root, "components");
     bool InComponents(string path) =>
         string.Equals(Path.GetDirectoryName(path), ComponentsFolder, StringComparison.OrdinalIgnoreCase);
     bool AllowedPackage(string path) =>
         string.Equals(Path.GetDirectoryName(path), Path.TrimEndingDirectorySeparator(root), StringComparison.OrdinalIgnoreCase)
-        || string.Equals(Path.GetDirectoryName(path), WizardFolder, StringComparison.OrdinalIgnoreCase) && !Linked(WizardFolder)
+        || string.Equals(Path.GetDirectoryName(path), ImportsFolder, StringComparison.OrdinalIgnoreCase) && !Linked(ImportsFolder)
         || ManagedPath(path) || InComponents(path) && !Linked(ComponentsFolder);
 
     void PackageChanged(object sender, FileSystemEventArgs change)
@@ -399,8 +380,8 @@ partial class Catalog(string root, string data, TimeSpan interval) : BackgroundS
         IEnumerable<FileInfo> archives = new DirectoryInfo(root).GetFiles("*.lanlib.zip").OrderBy(f => f.Name);
         try
         {
-            if (Directory.Exists(WizardFolder) && !Linked(WizardFolder))
-                archives = archives.Concat(new DirectoryInfo(WizardFolder).GetFiles("*.lanlib.zip").OrderBy(f => f.Name));
+            if (Directory.Exists(ImportsFolder) && !Linked(ImportsFolder))
+                archives = archives.Concat(new DirectoryInfo(ImportsFolder).GetFiles("*.lanlib.zip").OrderBy(f => f.Name));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

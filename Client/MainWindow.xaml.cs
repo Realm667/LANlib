@@ -69,6 +69,15 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         WindowPlacement.Attach(this, data);
+        DataObject.AddPastingHandler(ExternalAddress, (_, e) =>
+        {
+            if (!ServerAddresses.TrySplitPublicLink(e.DataObject.GetData(DataFormats.UnicodeText) as string, out var uri)
+                || uri == null) return;
+            e.CancelCommand();
+            ExternalAddress.Text = uri.Host;
+            ExternalAddress.CaretIndex = ExternalAddress.Text.Length;
+            ExternalPort.Text = uri.Port.ToString();
+        });
         Title = "LANlib · " + Updates.Current;
         HeaderVersion.Text = "Client " + Updates.Current;
         room = GameArt.Source;

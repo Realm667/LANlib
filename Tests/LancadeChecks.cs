@@ -15,6 +15,7 @@ internal static class LancadeChecks
     {
         internal int Downloads;
         internal bool Preview;
+        internal bool Legacy;
         internal string Digest = digest;
         internal string Version = version;
 
@@ -26,12 +27,16 @@ internal static class LancadeChecks
                 {
                     tag_name = "desktop-" + Version, draft = false, prerelease = Preview,
                     published_at = DateTimeOffset.UtcNow,
-                    assets = new[] { new { name = $"LANcade-{Version}-Desktop.zip", state = "uploaded",
-                        size = new FileInfo(archive).Length, digest = "sha256:" + Digest } }
+                    assets = new[] {
+                        new { name = $"LANcade-{Version}-Desktop.zip", state = "uploaded",
+                            size = Legacy ? new FileInfo(archive).Length : 36263L, digest = "sha256:" + Digest },
+                        new { name = $"Windows-LANcade-{Version}-Desktop.zip", state = "uploaded",
+                            size = new FileInfo(archive).Length, digest = "sha256:" + Digest }
+                    }.Take(Legacy ? 1 : 2)
                 });
             else
             {
-                if (request.RequestUri.AbsoluteUri != $"{LancadeRelease.Website}/releases/download/desktop-{Version}/LANcade-{Version}-Desktop.zip")
+                if (request.RequestUri.AbsoluteUri != $"{LancadeRelease.Website}/releases/download/desktop-{Version}/Windows-LANcade-{Version}-Desktop.zip")
                     throw new Exception("Falsche Downloadquelle");
                 Downloads++;
                 content = new StreamContent(File.OpenRead(archive));
@@ -82,6 +87,10 @@ internal static class LancadeChecks
                 try { await catalog.ImportLancade(http, default); throw new Exception("Fehlerhaftes Release angenommen"); }
                 catch (InvalidDataException) { }
             }
+            github.Legacy = true;
+            Check((await LancadeRelease.LatestAsync(http, default)).Download.EndsWith($"/LANcade-{version}-Desktop.zip"),
+                "Kompatibel mit bisherigem Desktop-Dateinamen");
+            github.Legacy = false;
             github.Preview = true;
             await Reject();
             github.Preview = false;
@@ -123,14 +132,9 @@ internal static class LancadeChecks
                     Sidecar.Load(catalog.LancadePath).Element("Title")!.Value == "LANcade Test" &&
                     !Directory.EnumerateFiles(catalog.LancadeFolder, "*.part*").Any(),
                     "Falsche Prüfsumme und EXE-Version lassen Paket und Metadaten unverändert");
-            catalog.EnableLancade(false);
-            await catalog.ImportLancade(http, default);
-            Check(github.Downloads == 3 && !catalog.LancadeEnabled && File.Exists(catalog.LancadePath),
-                "Import stoppen behält das Paket");
+            File.WriteAllText(Path.Combine(catalog.LancadeFolder, "github.disabled"), "");
             using var restart = new Catalog(packages, data, TimeSpan.FromSeconds(15));
-            Check(!restart.LancadeEnabled, "Auswahl bleibt nach Neustart erhalten");
-            restart.EnableLancade(true);
-            Check(catalog.LancadeEnabled, "Automatischer Import wieder eingeschaltet");
+            Check(restart.LancadeEnabled, "Automatischer Import trotz früherer Deaktivierung");
         }
         finally { stop.Cancel(); await host; }
     }

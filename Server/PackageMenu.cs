@@ -48,8 +48,6 @@ partial class Catalog
                 if (side.Exists) CheckSideFolder(side);
             }
 
-            // Explicit deletion must not be undone by the next automatic fetch.
-            if (confirmed.Any(t => ManagedPath(t.Path))) EnableLancade(false);
             // Stage on the same volume. A locked archive must not cost the game its metadata.
             string staging = Path.Combine(directory, ".lanlib-delete-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(staging);

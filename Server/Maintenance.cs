@@ -84,8 +84,6 @@ partial class Catalog
             if (path == null || File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) return Results.NotFound();
             return Results.File(path, "application/zip", name);
         });
-        admin.MapPost("/wizard", (Func<HttpContext, Task<IResult>>)CreatePackage)
-            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(256L * 1024 * 1024 * 1024));
     }
 
     internal async Task<bool> Backup(CancellationToken token)
@@ -110,7 +108,7 @@ partial class Catalog
                     await input.CopyToAsync(target, token);
                 }
                 using (var config = zip.CreateEntry("server.json").Open())
-                    await JsonSerializer.SerializeAsync(config, new { packageRoot = root, lancade = LancadeEnabled }, Package.Json, token);
+                    await JsonSerializer.SerializeAsync(config, new { packageRoot = root }, Package.Json, token);
                 foreach (var name in new[] { "network.json", "versions.json" })
                 {
                     var path = Path.Combine(data, name);

@@ -7,12 +7,12 @@ using System.Text.Json.Serialization;
 using LANlib;
 
 // A single fixed upstream. No administrator-supplied URLs or launch commands.
-internal record LancadeRelease(Version Version, long Size, string Digest, DateTimeOffset Published)
+internal record LancadeRelease(Version Version, long Size, string Digest, DateTimeOffset Published, bool WindowsAsset)
 {
     internal const string Repository = "Bibedibabedibuh/LANcade";
     internal const string Website = "https://github.com/" + Repository;
     internal const string Latest = "https://api.github.com/repos/" + Repository + "/releases/latest";
-    internal string Download => $"{Website}/releases/download/desktop-{Version}/LANcade-{Version}-Desktop.zip";
+    internal string Download => $"{Website}/releases/download/desktop-{Version}/{(WindowsAsset ? "Windows-" : "")}LANcade-{Version}-Desktop.zip";
 
     record Asset(string Name, long Size, string State, string? Digest);
     record ReleaseData([property: JsonPropertyName("tag_name")] string Tag, bool Draft, bool Prerelease,
@@ -26,11 +26,14 @@ internal record LancadeRelease(Version Version, long Size, string Digest, DateTi
             !Version.TryParse(data.Tag[8..], out var version) || version.Build < 0 || version.Revision >= 0 ||
             data.Tag != $"desktop-{version}")
             throw new InvalidDataException("Kein stabiles LANcade-Desktop-Release gefunden.");
-        var assets = data.Assets.Where(a => a.Name == $"LANcade-{version}-Desktop.zip").ToArray();
+        // New releases also contain a smaller ZIP under the legacy name.
+        var name = $"LANcade-{version}-Desktop.zip";
+        bool windows = data.Assets.Any(a => a.Name == "Windows-" + name);
+        var assets = data.Assets.Where(a => a.Name == (windows ? "Windows-" + name : name)).ToArray();
         if (assets is not [{ State: "uploaded", Size: > 0 and <= 536870912, Digest: { Length: 71 } digest } asset] ||
             !digest.StartsWith("sha256:", StringComparison.Ordinal) || !digest[7..].All(char.IsAsciiHexDigit))
             throw new InvalidDataException("Eindeutiges Desktop-Paket mit SHA-256 fehlt.");
-        return new(version, asset.Size, digest[7..], data.Published);
+        return new(version, asset.Size, digest[7..], data.Published, windows);
     }
 
     internal async Task Fetch(HttpClient client, string path, Action<int> progress, CancellationToken stop)

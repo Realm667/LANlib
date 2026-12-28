@@ -108,6 +108,12 @@ static class InternetChecks
             Check((routes with { Mode = ConnectionMode.Internet }).LocalAlternative(one,[new("lokal",lan)]) == null &&
                 (routes with { Mode = ConnectionMode.Lan }).ExternalAlternative(lan,one.InternetToken) == null &&
                 routes.ExternalAlternative(lan,null)==null, "Erzwungener Modus und fehlende Freigabe verhindern Wechsel");
+            var publicUrl = ServerAddresses.PublicLink("games.example.org",10443);
+            Check(publicUrl == "https://games.example.org:10443" &&
+                ServerAddresses.TrySplitPublicLink(publicUrl, out var link) &&
+                link is {Port:10443, Host:"games.example.org"} &&
+                !ServerAddresses.TrySplitPublicLink("https://user@example.org:8745/",out _),
+                "Externer Link übernimmt Host und Port ohne Zugangsdaten");
             var https = ServerAddresses.Parse("example.lan","example.org","443",ConnectionMode.Automatic);
             Check(Connection.Endpoint(https.Internet!).Port==443 && Connection.Endpoint(https.Lan!).Port==8743, "Externer HTTPS-Standardport bleibt erhalten");
             foreach(string invalidPort in new[]{"0","65536","abc"})
@@ -119,6 +125,8 @@ static class InternetChecks
             var saved=File.ReadAllText(Path.Combine(root,"internet-access.json"));
             Check(!saved.Contains(one.InternetToken!)&&!saved.Contains(new string('b',64)),"Keine Zugangsdaten im Klartext");
             using var client=one.Open();
+            Check((await client.PostAsJsonAsync("internet/link",new {host="test.invalid",port=8745})).StatusCode
+                == HttpStatusCode.NotFound,"Keine Änderung des externen Links über das Internet");
             foreach(var path in new[]{"","status","login","internet","backups","events"})
                 Check((await client.GetAsync(path)).StatusCode==HttpStatusCode.NotFound,"Keine Verwaltung extern · /"+path);
             var catalog=await one.Catalog();

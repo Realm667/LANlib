@@ -8,8 +8,8 @@
 [hidden]{display:none!important}
 body{margin:0;color:#f5f4ff;background:var(--bg);font:15px/1.35 "Segoe UI",sans-serif}
 main{max-width:1800px;min-height:100vh;padding:20px 24px;display:flex;flex-direction:column;gap:14px}
-header,footer,.row,.actions,label,.profile,.bar{display:flex;align-items:center;gap:10px}
-header,.bar,footer,.row{flex-wrap:wrap}
+header,footer,.row,.actions,label,.profile{display:flex;align-items:center;gap:10px}
+header,footer,.row{flex-wrap:wrap}
 h1,h2,p{margin:0}h1{font-size:27px;letter-spacing:-.7px}h1 strong{color:var(--pink)}h1 span,h2 span,.accent{color:var(--mint)}
 h2{font-size:19px;letter-spacing:-.3px}h2 span{font-size:14px;font-weight:600;background:#292844;border-radius:20px;padding:2px 9px;margin-left:4px;vertical-align:2px}
 small,.muted{color:var(--muted);font-size:13px}small{display:block}#host{color:var(--green);font-weight:600}
@@ -20,8 +20,7 @@ button:hover{background:#403f65}button:disabled{opacity:.52;cursor:default}
 .danger,.warn{color:var(--red)}button.danger:hover{background:#55283e}
 input[type=checkbox]{accent-color:var(--mint);width:16px;height:16px;flex-shrink:0;margin:0}
 :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
-.bar,.panel,#imports,dialog,.menu{background:var(--panel);border-radius:11px;border:1px solid #242340}
-.bar{padding:10px 14px;gap:12px 20px}.bar input[type=number]{width:75px}#lancadeInfo{max-width:265px}
+.panel,#imports,dialog,.menu{background:var(--panel);border-radius:11px;border:1px solid #242340}
 .columns{display:grid;grid-template-columns:minmax(0,2fr) minmax(305px,1fr);gap:14px;flex:1}
 .panel{display:flex;flex-direction:column;overflow:hidden}
 .panel>.row{padding:14px 14px 12px;min-height:64px}
@@ -65,9 +64,9 @@ dialog footer{position:sticky;bottom:0;background:#201f3a;padding:14px 20px}
 #shots button,.tiny{padding:4px 10px;margin-right:3px;font-size:13px}#shotDrop{aspect-ratio:auto;padding:16px}
 #deletion{width:min(540px,94vw)}#versionList{overflow-wrap:anywhere;white-space:pre-line}
 @media(min-width:901px){main{height:100vh}}
-@media(max-width:1100px){main{padding:14px;gap:10px}table{font-size:13px}th,td{padding:7px 4px}.bar{gap:10px}#lancadeInfo{max-width:170px}}
+@media(max-width:1100px){main{padding:14px;gap:10px}table{font-size:13px}th,td{padding:7px 4px}}
 @media(max-width:900px){.columns{display:flex;flex-direction:column}.scroll{height:auto;max-height:55vh;flex:auto}#importRows>div{grid-template-columns:1fr auto}#importRows b{grid-column:1/-1}#importRows small{grid-area:2/2}#importRows progress{grid-area:3/1}#importRows span{grid-area:3/2}.fields,.flags{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:620px){main{padding:9px}.media{grid-template-columns:1fr 1fr}#gamesTable :is(th,td):nth-child(3),#gamesTable :is(th,td):nth-child(5){display:none}#gamesTable th:nth-child(2){width:66px!important}#gamesTable th:nth-child(4){width:78px!important}button{padding:8px}#host{order:4;width:100%}.bar>.row{margin-left:0}#editor .body{padding:12px}.panel>.row{padding:10px}#search{width:110px}}
+@media(max-width:620px){main{padding:9px}.media{grid-template-columns:1fr 1fr}#gamesTable :is(th,td):nth-child(3),#gamesTable :is(th,td):nth-child(5){display:none}#gamesTable th:nth-child(2){width:66px!important}#gamesTable th:nth-child(4){width:78px!important}button{padding:8px}#host{order:4;width:100%}#editor .body{padding:12px}.panel>.row{padding:10px}#search{width:110px}}
 @font-face{font-family:Chakra;src:url('/fonts/body') format('truetype');font-weight:500;font-display:swap}
 @font-face{font-family:Chakra;src:url('/fonts/bold') format('truetype');font-weight:700;font-display:swap}
 @font-face{font-family:Display;src:url('/fonts/display') format('truetype');font-weight:800;font-display:swap}
@@ -82,9 +81,9 @@ small,.muted{font-size:14px;color:#b0afd1}
 #host{font-size:14px;background:#102d32;border:1px solid #245153;padding:6px 12px;border-radius:30px}
 #games td b,.profile b{font-size:15px}td small{font-size:13px}
 th{font-size:14px}
-.bar,.panel,#imports,dialog,.menu{border-color:#353451}
+.panel,#imports,dialog,.menu{border-color:#353451}
 #editor .media p{min-height:32px}.fields .video{grid-column:span 3}
-@media(max-width:1100px){h1{font-size:34px}button{font-size:14px}th,#games td b,.profile b{font-size:13px}.bar{font-size:14px}.bar button{padding:8px 10px}}
+@media(max-width:1100px){h1{font-size:34px}button{font-size:14px}th,#games td b,.profile b{font-size:13px}}
 .packageTabs{display:flex;gap:4px;padding:4px;background:#0e0e24;border-radius:10px}
 .packageTabs button{color:var(--muted);background:transparent;padding:6px 10px}
 .packageTabs button[aria-pressed=true]{background:#2c2b4a;color:white}
@@ -97,7 +96,14 @@ th{font-size:14px}
 #availability thead tr>:first-child{z-index:2}#availability td span{display:inline-block;padding:4px 8px;border-radius:6px;background:#ffffff09;font-size:13px;font-weight:bold}
 #graph{background:#0d0e22;width:100%;height:140px;border-block:1px solid var(--line)}
 #history p,#backupFiles{padding:10px 16px}#backupFiles a{color:var(--mint);display:block;padding:12px 0;border-bottom:1px solid var(--line)}
-#wizardStatus{overflow-wrap:anywhere;color:#ffda80}#wizard select{min-width:0}#wizard .fields>*{min-width:0}
+#distribution{margin:0 16px 10px;padding:12px 0 16px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center}
+#distribution #limit{width:80px}
+#feedStatus{margin-left:auto;text-align:right;max-width:400px}
+#feedStatus small{overflow-wrap:anywhere}
+#feedStatus button{margin-top:5px}
+#internet .internetHelp{padding-bottom:0}
+#internet details{margin-top:10px}
+#internet summary{cursor:pointer;color:var(--mint)}
 #matrix,#transfers,#journal,#history,#internet{flex:1}
 .internetHelp{padding:0 16px 12px;color:var(--muted);max-width:980px}
 .internetHelp p{margin:8px 0}.internetHelp code{overflow-wrap:anywhere;color:var(--mint);user-select:all}
@@ -109,6 +115,15 @@ th{font-size:14px}
 #reach input{accent-color:var(--mint);margin:0;width:16px;height:16px}
 #tools #settings{background:#242341;color:white}
 #tools #settings[aria-pressed=true]{background:#103033;color:var(--mint)}
+#linkDialog{width:min(540px,95vw)}
+#linkDialog label{display:grid;gap:6px;min-width:0}
+#linkDialog .addressFields{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:12px}
+#linkDialog footer{flex-wrap:wrap}
+#linkError{color:var(--red)}
+#linkFallback{width:100%;user-select:all;color:var(--mint)}
+#externalLink{display:inline-flex;align-items:center;gap:7px}
+#externalLink svg{color:currentColor;flex:none}
+#linkPreview{overflow-wrap:anywhere;user-select:all;color:var(--mint)}
 #internetLabel{pointer-events:none;color:var(--mint);font-size:13px}
 </style></head>
 <body><main>
@@ -117,7 +132,8 @@ th{font-size:14px}
  <h1><span>LAN</span>lib <strong>Server</strong></h1><small id="version"></small>
  <button id="checkUpdate" hidden title="Neue Serverversionen werden direkt installiert.">Nach Updates suchen</button>
  <span class="push" id="host">Verbinde …</span>
- <button id="clientLink" hidden>Client-Link kopieren</button><button id="logout" hidden>Abmelden</button>
+ <button id="clientLink" hidden title="Client-Download im LAN">Client-Link kopieren</button>
+ <button id="logout" hidden>Abmelden</button>
 </header>
 <div id="updateStatus" class="accent" role="status" hidden></div>
 <nav class="row" id="tools" aria-label="Serververwaltung">
@@ -127,10 +143,18 @@ th{font-size:14px}
  <button data-panel="journal">Ereignisse</button>
  <button data-panel="history">Sicherungen</button>
  <button id="settings" data-panel="internet">Einstellungen <span id="internetLabel"></span></button>
- <button class="push primary" id="newPackage">+ Paket erstellen</button>
+ <button id="externalLink" class="push primary" disabled><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.5.5l4-4a5 5 0 0 0-7-7l-2.2 2.2M14 11a5 5 0 0 0-7.5-.5l-4 4a5 5 0 0 0 7 7l2.2-2.2"/></svg>Externen Link kopieren</button>
 </nav>
 <section id="internet" class="panel" hidden>
- <div class="row"><h2>Einstellungen · Erreichbarkeit</h2><small id="internetState"></small>
+ <div class="row"><h2>Verteilung</h2></div>
+ <div id="distribution">
+  <label><input id="enabled" type="checkbox" checked>P2P aktivieren</label>
+  <div class="row"><label>Serverlimit (MB/s) <input id="limit" type="number" min="0" max="10000" required></label>
+   <button id="save">Übernehmen</button></div>
+  <div id="feedStatus"><small id="lancadeInfo" role="status"></small>
+   <button id="repairLancade" class="primary" hidden>Ordnerzugriff reparieren</button></div>
+ </div>
+ <div class="row"><h2>Erreichbarkeit</h2><small id="internetState"></small>
   <button class="push" id="internetFirewall" hidden>Windows-Firewall einrichten</button></div>
  <div id="reach" role="radiogroup" aria-label="Erreichbarkeit des Servers">
   <label><input id="localOnly" name="reach" type="radio" disabled>Nur LAN</label>
@@ -138,10 +162,13 @@ th{font-size:14px}
   <button class="primary" id="internetSwitch" disabled>Speichern</button>
  </div>
  <div class="internetHelp">
-  <p>Im LAN bleibt der Server immer erreichbar. Über das Internet dürfen nur freigeschaltete LANdash-Profile alle Pakete abrufen. Die Verwaltung bleibt im LAN.</p>
-  <p>Am Router ausschließlich <b>TCP 8745</b> an diesen Server weiterleiten. Den externen Hostnamen und diesen Fingerabdruck über einen vertrauenswürdigen Weg weitergeben.</p>
-  <code id="externalPin"></code>
-  <p>Internet-P2P verwendet WebRTC zwischen freigeschalteten externen PCs. Die PCs können dabei die öffentliche IP-Adresse des Gegenübers sehen. Ohne Direktverbindung liefert der Server die Daten.</p>
+  <div class="row"><button id="editLink">Externen Link einrichten</button><span id="linkPreview"></span></div>
+  <details><summary>Verbindungshinweise und Fingerabdruck</summary>
+   <p>Die Verwaltung bleibt im LAN. Nur freigeschaltete LANdash-Profile können extern alle Pakete abrufen.</p>
+   <p>Den externen Port am Router auf <b>TCP 8745</b> dieses Servers weiterleiten. Den Fingerabdruck unabhängig vergleichen.</p>
+   <code id="externalPin"></code>
+   <p>Bei WebRTC sehen die beteiligten PCs die öffentliche IP-Adresse des Gegenübers. Ohne Direktverbindung liefert der Server die Daten.</p>
+  </details>
  </div>
  <div class="row"><h2>LANdash-Konten</h2><small>Anfragen erst nach persönlichem Abgleich freigeben.</small></div>
  <div class="scroll"><table><thead><tr><th>Profil</th><th>Angefragt am</th><th>Status</th><th>Aktionen</th></tr></thead>
@@ -169,33 +196,6 @@ th{font-size:14px}
  <p class="muted">Täglich werden Metadaten, Grafiken und Einstellungen ohne Spielearchive und Zugangsdaten gesichert. Eine manuelle Sicherung ersetzt den heutigen Stand. Die letzten sieben Tagesstände bleiben erhalten.</p>
  <div class="scroll" id="backupFiles"></div>
 </section>
-<dialog id="wizard"><form id="createGame">
- <div class="body">
- <h2>Spielpaket erstellen</h2>
- <p>Wähle einen spielfertigen Ordner ohne persönliche Daten. Alle enthaltenen Dateien außer der bisherigen lanlib.json werden an den Server übertragen und in einem neuen Paket unter imports gespeichert.</p>
- <div class="fields">
- <label class="wide">Spielordner<input type="file" id="gameFolder" webkitdirectory multiple required></label>
- <label class="span2">Spielname<input id="newTitle" required maxlength="140"></label>
- <label>Spiel-ID<input id="newId" required pattern="[a-z0-9][a-z0-9_\-]{0,59}" maxlength="60"></label>
- <label>Version<input id="newVersion" required value="1.0.0"></label>
- <label class="wide">Startdatei<select id="newExe" required></select></label>
- <label class="span2">Spielstände · ein Pfad pro Zeile<textarea id="savePaths" placeholder="saves"></textarea></label>
- <label class="span2">Einstellungen · ein Pfad pro Zeile<textarea id="settingPaths" placeholder="config/settings.ini"></textarea></label>
- </div><small>Alle Pfade relativ zum Spielordner angeben. Bilder und Beschreibung ergänzt du nach dem Import im Metadaten-Editor.</small>
- <div id="wizardStatus" role="status"></div><progress id="creating" hidden></progress></div>
- <footer><button type="button" id="cancelPackage">Schließen</button><button type="submit" class="push primary" id="createButton">Paket erstellen</button></footer>
-</form></dialog>
-<section class="bar">
- <label><input id="enabled" type="checkbox">P2P aktivieren</label>
- <div class="row"><label>Serverlimit (MB/s) <input id="limit" type="number" min="0" max="10000" required></label>
- <button id="save">Übernehmen</button></div>
- <div class="row push">
-  <label><input id="lancade" type="checkbox" disabled>LANcade automatisch von GitHub laden</label>
-  <button id="saveLancade" disabled>Speichern</button>
-  <button id="repairLancade" class="primary" hidden>Ordnerzugriff reparieren</button>
-  <small id="lancadeInfo" role="status"></small>
- </div>
-</section>
 <section id="imports" hidden><div class="row"><strong class="accent" id="importTitle">Paketimport</strong></div><div id="importRows"></div></section>
 <div class="columns">
  <section class="panel">
@@ -218,6 +218,22 @@ th{font-size:14px}
  <div class="push"><small id="notice" role="status"></small></div>
  <button id="copyUrl">Webadresse kopieren</button><button id="stop" hidden>Server stoppen</button></footer>
 </main>
+<dialog id="linkDialog" aria-labelledby="linkTitle">
+ <form id="linkForm">
+  <div class="body">
+   <h2 id="linkTitle">Externer Link für den Client</h2>
+   <p>Trage den öffentlichen Hostnamen der FRITZ!Box und den externen Port der LANlib-Freigabe ein. Der Link enthält keine Zugangsdaten.</p>
+   <div class="addressFields">
+    <label>Hostname oder IP-Adresse<input id="linkHost" required maxlength="300" autocomplete="off" spellcheck="false" placeholder="beispiel.myfritz.net"></label>
+    <label>Port<input id="linkPort" required type="number" min="1" max="65535" value="8745"></label>
+   </div>
+   <small id="linkHint"></small>
+   <div id="linkError" role="alert" hidden></div>
+   <input id="linkFallback" aria-label="Link zum manuellen Kopieren" readonly hidden>
+  </div>
+  <footer><button type="button" id="linkCancel">Abbrechen</button><button id="linkSave" class="primary push">Speichern und kopieren</button></footer>
+ </form>
+</dialog>
 <div id="menu" class="menu" hidden>
  <button data-action="edit">Metadaten bearbeiten</button>
  <div id="local" hidden><button data-action="reveal">Paket im Explorer zeigen</button><button data-action="side">Side-Ordner öffnen</button><button data-action="path">Paketpfad kopieren</button></div>
@@ -257,7 +273,6 @@ const node=(tag,text)=>{const el=document.createElement(tag);if(text!=null)el.te
 const size=n=>n>=2**30?(n/2**30).toLocaleString('de',{maximumFractionDigits:2})+' GB':
  n>=2**20?(n/2**20).toLocaleString('de',{maximumFractionDigits:1})+' MB':Math.ceil(n/1024)+' KB';
 let data,menuId,editing,dirty=false,serial=0;
-let lancadeDirty=false,lancadeSaving=false;
 function tell(msg){$('notice').textContent=msg}
 async function request(path,body){
  const opts={cache:'no-store'};
@@ -376,7 +391,7 @@ function showUpdate(status){
 }
 $('checkUpdate').onclick=async()=>{
  if(requestingUpdate||data?.update?.busy)return;
- if(dirty||lancadeDirty||lancadeSaving||reachDirty||changingInternet){tell('Bitte erst die geänderten Einstellungen speichern.');return}
+ if(dirty||reachDirty||changingInternet){tell('Bitte erst die geänderten Einstellungen speichern.');return}
  requestingUpdate=true;
  showUpdate({busy:true,message:'Suche nach Updates …'});
  try{
@@ -391,13 +406,14 @@ async function refresh(){
   const fresh=await (await request('/status')).json();
   if(ticket!==serial)return;
   if(fresh.version && fresh.version!==document.documentElement.dataset.version){
-   if(!editing&&!dirty&&!lancadeDirty&&!lancadeSaving&&!reachDirty&&!changingInternet&&!document.querySelector('dialog[open]')){
+   if(!editing&&!dirty&&!reachDirty&&!changingInternet&&!document.querySelector('dialog[open]')){
     location.reload();return
    }
    tell('Server aktualisiert. Nach dem Speichern oder Schließen wird die Ansicht neu geladen.')
   }
   const previous=data;data=fresh;
   $('internetLabel').textContent=data.external?'· LAN + Internet':'· Nur LAN';
+  showExternalLink();
   samples.push(data.network.clients.reduce((n,c)=>n+Math.max(0,c.down),0));if(samples.length>60)samples.shift();
   renderPanel();
   $('version').textContent=(data.service?'Dienst ':'v')+data.version;$('host').textContent='● Online  ·  '+data.host+':'+(location.port||8743);
@@ -406,7 +422,7 @@ async function refresh(){
   $('state').textContent=data.message;$('traffic').textContent=size(data.network.saved)+' über P2P';
   $('logout').hidden=data.desktop;$('local').hidden=$('stop').hidden=!data.desktop;$('clientLink').hidden=!data.client;
   if(!dirty){$('limit').value=data.network.policy.serverLimit;$('enabled').checked=data.network.policy.enabled}
-  if(!lancadeDirty&&!lancadeSaving)renderLancade();
+  renderLancade();
   $('errors').hidden=!data.errors.length;$('errors').textContent=data.errors.join(' · ');
   const changed=JSON.stringify(previous?.network.clients)!==JSON.stringify(data.network.clients);
   if(changed||JSON.stringify(previous?.profiles)!==JSON.stringify(data.profiles))clients();
@@ -420,54 +436,70 @@ $('clientLink').onclick=async()=>{
  try{await navigator.clipboard.writeText('https://'+data.host+':'+location.port+'/updates/LANlib.exe');tell('Client-Link kopiert.')}
  catch{tell('https://'+data.host+':'+location.port+'/updates/LANlib.exe')}
 };
+function showExternalLink(){
+ const url=data.externalLink;
+ $('externalLink').disabled=false;
+ $('externalLink').title=url?(url+(data.external?'':' · Nur LAN aktiv')):'Externe Adresse einmalig einrichten';
+ $('editLink').textContent=url?'Externen Link ändern':'Externen Link einrichten';
+ $('linkPreview').textContent=url||'';
+}
+function editExternalLink(){
+ const url=data.externalLink?new URL(data.externalLink):null;
+ $('linkHost').value=url?.hostname||'';
+ $('linkPort').value=url?(url.port||443):8745;
+ $('linkError').hidden=$('linkFallback').hidden=true;
+ $('linkHint').textContent=data.external?'In LANlib Client unter „Externe Adresse“ einfügen.':'Nur LAN ist aktiv. Speichern schaltet den Internetzugang nicht ein.';
+ $('linkCancel').textContent='Abbrechen';
+ $('linkDialog').showModal();$('linkHost').focus();message('editing')
+}
+let savingLink=false;
+async function copyExternalLink(url){
+ try{
+  await navigator.clipboard.writeText(url);
+  if($('linkDialog').open)$('linkDialog').close();
+  tell(data.external?'Externer Link kopiert.':'Externer Link kopiert. Internetzugriff ist ausgeschaltet.')
+ }catch{
+  if(!$('linkDialog').open)editExternalLink();
+  $('linkHint').textContent='Automatisches Kopieren nicht verfügbar. Mit Strg+C kopieren.';
+  $('linkCancel').textContent='Schließen';
+  const field=$('linkFallback');field.value=url;field.hidden=false;field.focus();field.select()
+ }
+}
+$('externalLink').onclick=()=>data.externalLink?copyExternalLink(data.externalLink):editExternalLink();
+$('editLink').onclick=editExternalLink;
+$('linkCancel').onclick=()=>$('linkDialog').close();
+$('linkDialog').oncancel=e=>{if(savingLink)e.preventDefault()};
+$('linkDialog').onclose=()=>message('idle');
+$('linkForm').oninput=()=>{$('linkFallback').hidden=$('linkError').hidden=true};
+$('linkForm').onsubmit=async e=>{
+ e.preventDefault();
+ if(savingLink)return;
+ const setting={host:$('linkHost').value.trim(),port:$('linkPort').valueAsNumber};
+ savingLink=true;$('linkSave').disabled=$('linkCancel').disabled=true;
+ try{
+  const {url}=await(await request('/internet/link',setting)).json();
+  data.externalLink=url;showExternalLink();await copyExternalLink(url)
+ }catch(error){$('linkError').textContent=error.message;$('linkError').hidden=false}
+ finally{savingLink=false;$('linkSave').disabled=$('linkCancel').disabled=false}
+};
 $('limit').oninput=$('enabled').onchange=()=>dirty=true;
 $('save').onclick=async()=>{
  if(!$('limit').reportValidity())return;
  if(await send('/policy',{enabled:$('enabled').checked,serverLimit:Number($('limit').value)},'Einstellungen gespeichert.'))dirty=false
 };
-function renderLancade(message='',failed=false){
- const box=$('lancade'),save=$('saveLancade'),info=$('lancadeInfo');
- if(!lancadeDirty&&!lancadeSaving)box.checked=data.lancade.enabled;
- box.disabled=lancadeSaving;
- save.disabled=lancadeSaving||!lancadeDirty;
- save.classList.toggle('primary',lancadeDirty);
- const denied=data.lancade.accessDenied;
+function renderLancade(){
+ const info=$('lancadeInfo'),denied=data.lancade.accessDenied;
  const repair=denied&&data.service&&window.chrome?.webview;
- $('repairLancade').hidden=!repair||lancadeSaving;
- info.classList.toggle('warn',failed||!!denied);
- const hint=data.service&&!repair?' Im Serverprogramm auf dem Dienst-PC reparieren.':'';
- info.textContent=message||(denied?data.lancade.message+hint:lancadeDirty?'Noch nicht gespeichert':data.lancade.enabled?data.lancade.message||'Aktiv':'Deaktiviert')
+ $('repairLancade').hidden=!repair;
+ info.classList.toggle('warn',denied);
+ info.textContent=(data.lancade.message||'LANcade · Automatischer GitHub-Import')+
+  (denied&&data.service&&!repair?' Im Serverprogramm auf dem Dienst-PC reparieren.':'')
 }
 $('repairLancade').onclick=()=>message('repair-lancade');
 window.chrome?.webview?.addEventListener('message',async event=>{
- if(event.data!=='lancade-access-repaired'||!data?.service)return;
- if(lancadeDirty){tell('Ordnerzugriff angepasst. Bitte die geänderte Auswahl speichern.');return}
- if(!data.lancade.enabled){tell('Ordnerzugriff angepasst. Der Import ist deaktiviert.');return}
- await send('/lancade/retry',{},'Ordnerzugriff angepasst. LANcade wird erneut geprüft.')
+ if(event.data==='lancade-access-repaired'&&data?.service)
+  await send('/lancade/retry',{},'Ordnerzugriff angepasst. LANcade wird erneut geprüft.')
 });
-$('lancade').onchange=()=>{
- lancadeDirty=$('lancade').checked!==data.lancade.enabled;
- renderLancade()
-};
-$('saveLancade').onclick=async()=>{
- if(!lancadeDirty||lancadeSaving)return;
- const enabled=$('lancade').checked;
- lancadeSaving=true;
- renderLancade('Speichern …');
- try{
-  const saved=await (await request('/lancade',{enabled})).json();
-  if(saved.enabled!==enabled)throw Error('Einstellung nicht übernommen. Bitte erneut speichern.');
-  ++serial;
-  data.lancade=saved;
-  lancadeDirty=lancadeSaving=false;
-  renderLancade('Gespeichert');
-  tell('LANcade-Import '+(enabled?'aktiviert.':'deaktiviert.'))
- }catch(e){
-  lancadeSaving=false;
-  if(e.status===403)data.lancade.accessDenied=true;
-  renderLancade(e.message,true)
- }
-};
 $('copyUrl').onclick=async()=>{
  const url='https://'+data.host+':'+location.port+'/';
  try{await navigator.clipboard.writeText(url);tell('Webadresse kopiert.')}catch{tell(url)}
@@ -638,7 +670,7 @@ async function internetPanel(){
 function selectPanel(value){
  panel=value;
  for(const id of panels)$(id).hidden=id!==value;
- document.querySelectorAll('main>.bar,main>.columns').forEach(el=>el.hidden=value!=='overview');
+ document.querySelectorAll('main>.columns').forEach(el=>el.hidden=value!=='overview');
  for(const b of document.querySelectorAll('#tools [data-panel]'))b.setAttribute('aria-pressed',String(b.dataset.panel===value));
  renderPanel();
 }
@@ -706,31 +738,5 @@ async function renderPanel(){
  }catch(e){tell(e.message)}
 }
 $('backupNow').onclick=async()=>{const b=$('backupNow');b.disabled=true;try{await send('/backup',{},'Sicherung erstellt.')}finally{b.disabled=false}};
-let sourceFiles=[];
-const relative=file=>file.webkitRelativePath.split('/').slice(1).join('/');
-$('newPackage').onclick=()=>{$('wizard').showModal();message('editing')};
-$('wizard').onclose=()=>message('idle');
-$('cancelPackage').onclick=()=>$('wizard').close();
-$('gameFolder').onchange=()=>{
- const files=Array.from($('gameFolder').files),title=files[0]?.webkitRelativePath.split('/')[0]||'';
- sourceFiles=files.filter(f=>relative(f).toLowerCase()!=='lanlib.json');
- $('newTitle').value=title;$('newId').value=title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60);
- $('newExe').replaceChildren(...sourceFiles.map(relative).filter(f=>/\.(exe|cmd|bat)$/i.test(f)).sort().map(f=>new Option(f,f)));
- $('wizardStatus').textContent=sourceFiles.length+' Dateien · '+size(sourceFiles.reduce((sum,f)=>sum+f.size,0))+($('newExe').value?'':' · Keine Startdatei gefunden');
-};
-$('createGame').onsubmit=async e=>{
- e.preventDefault();const button=$('createButton');if(button.disabled)return;
- const paths=id=>$(id).value.split(/\r?\n/).map(s=>s.trim().replaceAll('\\','/')).filter(Boolean);
- const game={title:$('newTitle').value.trim(),id:$('newId').value,version:$('newVersion').value.trim(),exe:$('newExe').value,
-  saves:paths('savePaths'),settings:paths('settingPaths')};
- const form=new FormData();form.append('game',JSON.stringify(game));
- for(const f of sourceFiles)form.append('file',f,encodeURIComponent(relative(f)));
- button.disabled=true;$('creating').hidden=false;$('wizardStatus').textContent='Übertragung und Paketprüfung laufen …';
- try{
-  await request('/wizard',form);$('wizardStatus').textContent='Paket erstellt. Es erscheint nach der Prüfung im Katalog.';
-  $('createGame').reset();$('newExe').replaceChildren();sourceFiles=[];selectPanel('overview');await refresh()
- }catch(err){$('wizardStatus').textContent=err.message}
- finally{button.disabled=false;$('creating').hidden=true}
-};
 refresh();setInterval(refresh,2000);imports();
 </script></body></html>

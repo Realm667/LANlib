@@ -190,7 +190,7 @@ static class WindowChecks
             Console.WriteLine("OK  Fehlende, ungültige, gleiche, ältere und neuere Dienstversion");
         }
         var folder = Directory.CreateDirectory(Path.Combine(root, "games")).FullName;
-        var path = Path.Combine(folder, "demo.lanlib.zip");
+        var path = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "imports")).FullName, "demo.lanlib.zip");
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
         {
             using (var manifest = zip.CreateEntry(Package.Manifest).Open())
@@ -253,12 +253,21 @@ static class WindowChecks
             foreach (var endpointName in new[] { "events", "backups", "internet" })
                 if ((await guest.GetAsync(endpointName)).StatusCode != System.Net.HttpStatusCode.Unauthorized)
                     throw new Exception("Unberechtigter Zugriff auf " + endpointName);
-            foreach (var endpointName in new[] { "backup", "wizard" })
+            foreach (var endpointName in new[] { "backup", "internet/link" })
                 if ((await guest.PostAsJsonAsync(endpointName, new {})).StatusCode != System.Net.HttpStatusCode.Unauthorized ||
                     (await local.PostAsJsonAsync(endpointName, new {})).StatusCode != System.Net.HttpStatusCode.Forbidden)
                     throw new Exception("Unberechtigter Aufruf von " + endpointName);
             Console.WriteLine("OK  Wartungsfunktionen nur für Administratoren");
             local.DefaultRequestHeaders.Add("X-LANlib", "1");
+            foreach (var removed in new[] { "wizard", "lancade" })
+                if ((await local.PostAsJsonAsync(removed, new { enabled=false })).StatusCode != System.Net.HttpStatusCode.NotFound)
+                    throw new Exception("Veralteter Endpunkt ist aktiv: " + removed);
+            Console.WriteLine("OK  Kein Upload-Assistent oder LANcade-Schalter am Server");
+            foreach (var invalid in new[]{ new { host="admin@example.org", port=8745 }, new { host="example.org/updates", port=8745 },
+                new { host="example.org", port=65536 } })
+                if ((await local.PostAsJsonAsync("internet/link", invalid)).StatusCode != System.Net.HttpStatusCode.BadRequest)
+                    throw new Exception("Ungültiger Link akzeptiert");
+            Console.WriteLine("OK  Link ohne Zugangsdaten, Pfade oder ungültigen Port");
             foreach (var body in new[] { new Catalog.Confirmation(catalog.Revision, [hash], false),
                         new Catalog.Confirmation("stale", [hash], true), new Catalog.Confirmation(catalog.Revision, [], true) })
             {
@@ -286,7 +295,7 @@ static class WindowChecks
                         page.DOMContentLoaded += (_, _) => Console.WriteLine(page.Source);
                         Task<string> Js(string js) => page.ExecuteScriptAsync(js);
                         Task Until(string js, string name) => Wait(async () => await Js(js) == "true", name);
-                        await Until("document.querySelectorAll('#games tr').length===1", "Lokale Verwaltung ohne Internet");
+                        await Until("document.querySelectorAll('#games tr').length===1", "Lokale Verwaltung zeigt bestehendes Paket aus imports ohne Internet");
                         await Until($"$('version').textContent==='v{Updates.Current}'", "Laufende Serverversion im eigenständigen Betrieb");
                         var pc = new Presence(Guid.NewGuid(), "Spieler", 0, "", [], null, 0, 0, 0, "");
                         foreach (var client in new[] { pc, pc with { Id = Guid.NewGuid(), Name = "Alex", ClientVersion = "0.4.2" },
@@ -296,7 +305,23 @@ static class WindowChecks
                             "document.querySelector('#clients .current')?.textContent==='Aktuell' && $('clients').textContent.includes('Client-Version unbekannt')",
                             "Clientversion, Update und Altclient in der PC-Tabelle");
                         (await local.PostAsJsonAsync("presence", pc with { Outdated = [hash], Down = 9000000 })).EnsureSuccessStatusCode();
-                        await Js("$('settings').click()");
+                        await Until("!$('externalLink').disabled && !$('newPackage') && !$('wizard') && !$('lancade') && !$('distribution').getClientRects().length",
+                            "Übersicht ohne Assistent und Verteilung");
+                        await Js("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async s=>window.copied=s}});$('externalLink').click()");
+                        await Until("$('linkDialog').open && $('linkPort').value==='8745'", "Erste Einrichtung des externen Links");
+                        await Js("$('linkHost').value='games.example.org';$('linkPort').value='10443';$('linkSave').click()");
+                        await Until("window.copied==='https://games.example.org:10443' && !$('linkDialog').open && !data.external", "Link gespeichert und kopiert, Server bleibt intern");
+                        await Js("window.copied='';$('externalLink').click()");
+                        await Until("window.copied==='https://games.example.org:10443'", "Externer Link per Klick");
+                        await Js("navigator.clipboard.writeText=async()=>{throw Error()};$('externalLink').click()");
+                        await Until("$('linkDialog').open && !$('linkFallback').hidden && $('linkFallback').value===window.copied", "Manuelles Kopieren bei gesperrter Zwischenablage");
+                        await Js("delete navigator.clipboard;$('linkDialog').close();$('settings').click()");
+                        await Until("$('enabled').checked && !!$('limit').getClientRects().length && $('limit').value==='0'", "P2P standardmäßig aktiv und Serverlimit in Einstellungen");
+                        await Js("$('limit').value='4';$('limit').dispatchEvent(new Event('input'));refresh()");
+                        await Task.Delay(250);
+                        await Until("dirty && $('limit').value==='4'", "Serverlimit bleibt bis zur Übernahme erhalten");
+                        await Js("$('save').click()");
+                        await Until("!dirty && data.network.policy.serverLimit===4", "Serverlimit übernommen");
                         await Until("$('localOnly').checked && !$('localOnly').disabled && $('internetSwitch').disabled && $('externalPin').textContent.length===64",
                             "Einstellungen zeigen Nur LAN und Fingerabdruck");
                         await Js("$('allowExternal').click(); renderPanel()");
@@ -338,14 +363,6 @@ static class WindowChecks
                         if (!(await connection.Catalog()).Any(r => r.Game.Id == "runtime-test") || !File.Exists(Sidecar.Xml(setup)))
                             throw new Exception("Setup oder Metadaten fehlen");
                         await Js("$('gameTab').click()");
-                        await Js("$('lancade').click();refresh()");
-                        await Task.Delay(2300);
-                        await Until("!$('lancade').checked && !$('saveLancade').disabled && lancadeDirty", "Ungespeicherte Änderung übersteht Statusabruf");
-                        if (!catalog.LancadeEnabled) throw new Exception("Vor Bestätigung gespeichert");
-                        await Js("$('saveLancade').click()");
-                        await Until("!lancadeDirty && !$('lancade').checked && $('saveLancade').disabled", "LANcade im Programm abgeschaltet");
-                        using (var afterSave = new Catalog(folder, root, TimeSpan.FromSeconds(15)))
-                            if (afterSave.LancadeEnabled) throw new Exception("Auswahl verloren");
                         await Js("$('checkUpdate').click()");
                         await Until("$('checkUpdate').disabled && $('updateStatus').textContent.includes('Suche')", "Serverprüfung im Programm");
                         await Wait(() => Task.FromResult(updates.Status.Busy), "Prüfung beim Server angekommen");
@@ -406,18 +423,7 @@ static class WindowChecks
                         Console.WriteLine("OK  Versionsvergleich über angemeldete Webverwaltung für ältere Dienste");
                         await Until("$('componentCount').textContent==='1' && $('games').textContent.includes('Neuer Titel')",
                             "Browser zeigt getrennte Paketarten");
-                        await Until("!$('lancade').checked && !$('lancade').disabled", "Gespeicherte Einstellung im Browser");
-                        catalog.ReportLancadeAccessDenied();
-                        if (catalog.RetryLancade() || catalog.LancadeEnabled) throw new Exception("Abgeschalteter Import reaktiviert");
-                        Console.WriteLine("OK  Reparatur reaktiviert keinen abgeschalteten Import");
-                        using (var block = File.Open(Path.Combine(catalog.LancadeFolder, "github.disabled"), FileMode.Open, FileAccess.Read, FileShare.None))
-                        {
-                            await Js("$('lancade').click();$('saveLancade').click()");
-                            await Until("$('lancadeInfo').classList.contains('warn') && $('lancade').checked && !$('saveLancade').disabled",
-                                "Speicherfehler bleibt sichtbar und Häkchen erhalten");
-                        }
-                        await Js("$('saveLancade').click()");
-                        await Until("!lancadeDirty && $('lancade').checked && $('saveLancade').disabled", "LANcade als Admin erneut aktiviert");
+                        await Until("!$('lancade') && !!$('lancadeInfo') && $('limit').value==='4'", "Browser zeigt LANcade-Status und Serverlimit");
                         catalog.ReportLancadeAccessDenied();
                         await Js("refresh()");
                         await Until("$('lancadeInfo').textContent.includes('Änderungszugriff') && $('repairLancade').hidden",
@@ -449,25 +455,6 @@ static class WindowChecks
                         await Js("document.querySelector('#confirm').click()");
                         await Wait(() => Task.FromResult(!File.Exists(path) && !Directory.Exists(Sidecar.Folder(path))),
                             "Bestätigte Löschung des isolierten Testpakets und Side-Ordners");
-                        await Js("""
-                          $('newPackage').click();
-                          const file=new File(['sample'],'Start.exe');
-                          Object.defineProperty(file,'webkitRelativePath',{value:'Spiel/bin/Start.exe'});
-                          const dt=new DataTransfer();dt.items.add(file);$('gameFolder').files=dt.files;
-                          $('gameFolder').onchange();$('createButton').click()
-                          """);
-                        await Until("$('wizardStatus').textContent.includes('Paket erstellt')", "Ordner im Paket-Assistenten übertragen");
-                        await Wait(() => Task.FromResult(catalog.Current().Any(g => g.Game.Id == "spiel" && g.Game.Exe == "bin/Start.exe")),
-                            "Neues Spiel direkt im Katalog");
-                        using (var duplicate = new MultipartFormDataContent())
-                        {
-                            duplicate.Add(new StringContent(JsonSerializer.Serialize(new Game("spiel", "Anderes Spiel", "2.0.0", "test.exe"))), "game");
-                            duplicate.Add(new ByteArrayContent([1]), "file", "test.exe");
-                            var result = await local.PostAsync("wizard", duplicate);
-                            if (result.IsSuccessStatusCode || catalog.Current().Single(g => g.Game.Id == "spiel").Game.Version != "1.0.0")
-                                throw new Exception("Doppelte Spiel-ID angenommen");
-                            Console.WriteLine("OK  Paket-Assistent überschreibt bestehende Spiel-ID nicht");
-                        }
                         window.Content = null;
                         remote.Dispose();
                         stop.Cancel();
@@ -486,6 +473,7 @@ static class WindowChecks
                             page = reopened.CoreWebView2;
                             await Until("typeof data==='object' && !!data?.version && !data.desktop",
                                 "Admin bleibt nach Server- und Fensterneustart angemeldet");
+                            await Until("data.externalLink==='https://games.example.org:10443' && $('limit').value==='4'", "Link und Serverlimit nach Neustart erhalten");
                             await Js("$('logout').click()");
                             await Until("!!document.querySelector('#login')", "Abmelden nach Neustart");
                             if ((await page.CookieManager.GetCookiesAsync(endpoint.AbsoluteUri)).Any(c => c.Name == "__Host-LANlib"))

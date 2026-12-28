@@ -4,8 +4,6 @@ using System.Windows.Media.Imaging;
 using System.Windows.Interop;
 using System.Windows;
 
-internal sealed record LancadeSetting(bool Enabled);
-
 internal sealed class LancadeFeed(Catalog catalog) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -43,7 +41,6 @@ partial class Catalog
     // Keep write permissions separate from the server's read-only manual packages.
     internal string LancadeFolder => Path.Combine(root, "lancade-github");
     internal string LancadePath => Path.Combine(LancadeFolder, "lancade.lanlib.zip");
-    string DisabledMarker => Path.Combine(LancadeFolder, "github.disabled");
     readonly SemaphoreSlim lancadeCheck = new(0, 1);
     internal volatile string LancadeMessage = "";
     internal volatile bool LancadeAccessDenied;
@@ -55,7 +52,6 @@ partial class Catalog
         LancadeAccessDenied = true;
     }
 
-    // Retrying must never undo a concurrent decision to disable the feed.
     internal bool RetryLancade()
     {
         lock (catalogLock)
@@ -79,34 +75,13 @@ partial class Catalog
         return dir.Exists && dir.Attributes.HasFlag(FileAttributes.ReparsePoint);
     }
     bool SafeFolder => !Linked(LancadeFolder) && !Linked(Sidecar.Folder(LancadePath));
-    internal bool LancadeEnabled => Directory.Exists(root) && SafeFolder && !File.Exists(DisabledMarker);
+    internal bool LancadeEnabled => Directory.Exists(root) && SafeFolder;
 
     internal bool ManagedPath(string path) =>
         string.Equals(path, LancadePath, StringComparison.OrdinalIgnoreCase) && SafeFolder;
 
     internal Task WaitForLancade(CancellationToken token) =>
         lancadeCheck.WaitAsync(TimeSpan.FromMinutes(15), token);
-
-    internal void EnableLancade(bool enabled)
-    {
-        lock (catalogLock)
-        {
-            if (!Directory.Exists(root) || !SafeFolder)
-                throw new IOException("LANcade-Paketordner nicht verfügbar oder verknüpft.");
-            Directory.CreateDirectory(LancadeFolder);
-            if (enabled)
-            {
-                if (File.Exists(DisabledMarker)) File.Delete(DisabledMarker);
-                RequestLancade();
-            }
-            else
-            {
-                if (!File.Exists(DisabledMarker)) File.Open(DisabledMarker, FileMode.CreateNew).Dispose();
-                LancadeAccessDenied = false;
-                LancadeMessage = "";
-            }
-        }
-    }
 
     static Version InstalledVersion(string file)
     {
