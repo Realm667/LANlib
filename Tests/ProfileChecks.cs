@@ -21,6 +21,8 @@ static class ProfileChecks
         var old = Profile(previous);
         var oldConfig = Touch(Path.Combine(test, PortableSettings.TestName(previous) + ".json"));
         var oldWindow = Touch(Path.Combine(test, PortableSettings.TestName(previous) + ".window.json"));
+        var oldLogin = Touch(Path.Combine(SessionFolder.For(test, previous), "landash.bin"));
+        var oldAccess = Touch(Path.Combine(SessionFolder.For(test, previous), "internet.bin"));
         var oldLibrary = Path.Combine(test, "games", previous.ToString());
         var settings = Touch(Path.Combine(old, "settings.json"));
         var archive = Touch(Path.Combine(oldLibrary, "sample", "package.zip"));
@@ -28,6 +30,9 @@ static class ProfileChecks
         var preserved = new[]
         {
             Touch(Path.Combine(test, "LANlib.Client.json")),
+            Touch(Path.Combine(SessionFolder.For(test), "landash.bin")),
+            Touch(Path.Combine(SessionFolder.For(test, current), "internet.bin")),
+            Touch(Path.Combine(SessionFolder.For(test, previous), "other.txt")),
             Touch(Path.Combine(test, PortableSettings.TestName(current) + ".json")),
             Touch(Path.Combine(data, "Client", "settings.json")),
             Touch(Path.Combine(data, "Client-Test-0000000000000000-1.2.2", "settings.json")),
@@ -51,6 +56,7 @@ static class ProfileChecks
         Cleanup();
         check(!Directory.Exists(old) && !Directory.Exists(oldLibrary), "Altes Testprofil mit Download und Installation entfernt");
         check(!File.Exists(oldConfig) && !File.Exists(oldWindow), "Nur veraltete portable Testeinstellungen entfernt");
+        check(!File.Exists(oldLogin) && !File.Exists(oldAccess), "Alte Testsitzungen entfernt");
         Cleanup();
         check(preserved.All(File.Exists), "Aktuelle, neuere und fremde Profile sowie andere Spieleordner bleiben erhalten");
         Portable(root, check);
@@ -61,6 +67,14 @@ static class ProfileChecks
         var first = Directory.CreateDirectory(Path.Combine(root,"portable")).FullName;
         var moved = Directory.CreateDirectory(Path.Combine(root,"moved")).FullName;
         var legacy = Directory.CreateDirectory(Path.Combine(root,"legacy")).FullName;
+        string Account(string path) => Path.Combine(SessionFolder.For(path), "landash.bin");
+        SessionStore.Write(Account(first), "test-account-token");
+        check(SessionStore.Read<string>(Account(first)) == "test-account-token" &&
+            !File.ReadAllText(Account(first)).Contains("test-account-token"), "Sitzung verschlüsselt neben dem Programm");
+        check(SessionStore.Read<string>(Account(moved)) == null, "Neue EXE-Kopie ohne Profil bleibt abgemeldet");
+        var different = Path.Combine(SessionFolder.For(first), "internet.bin");
+        File.Copy(Account(first), different);
+        check(SessionStore.Read<string>(different) == null, "Sitzungen sind an ihren Verwendungszweck gebunden");
         var games = Directory.CreateDirectory(Path.Combine(first,"games")).FullName;
         var file = Path.Combine(first,"LANlib.Client.json");
         var address = new Connection("https://example.test:8745/",new string('A',64),"secret-token");

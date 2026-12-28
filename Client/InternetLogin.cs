@@ -2,8 +2,6 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
-using System.Security.Cryptography;
-using System.Text.Json;
 
 namespace LANlib;
 
@@ -12,29 +10,17 @@ public partial class MainWindow
     record ExternalLogin(Guid Id, string Fingerprint, string Profile, string Token);
     record AccessResult(Guid Id, string Token, string ProfileId);
 
-    static T? LocalSecret<T>(string file) where T : class
-    {
-        if (!File.Exists(file)) return null;
-        return JsonSerializer.Deserialize<T>(ProtectedData.Unprotect(File.ReadAllBytes(file), null,
-            DataProtectionScope.CurrentUser), Package.Json);
-    }
-    static void StoreSecret<T>(string file, T value)
-    {
-        byte[] bytes = ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(value, Package.Json),
-            null, DataProtectionScope.CurrentUser);
-        File.WriteAllBytes(file + ".tmp", bytes);
-        File.Move(file + ".tmp", file, true);
-    }
+    static string InternetPath => Path.Combine(ClientProfile.Sessions, "internet.bin");
 
-    static ExternalLogin? SavedLogin(string folder, Connection server)
+    static ExternalLogin? SavedLogin(Connection server)
     {
-        var login = LocalSecret<ExternalLogin>(Path.Combine(folder, "internet.bin"));
-        var account = LocalSecret<Account>(Path.Combine(folder, "landash.bin"));
+        var login = SessionStore.Read<ExternalLogin>(InternetPath);
+        var account = ReadProfile();
         return login != null && login.Fingerprint == server.Fingerprint &&
             login.Profile == account?.Profile.ProfileId ? login : null;
     }
 
-    internal static Preferences LoadSettings(string path, string profileDirectory)
+    internal static Preferences LoadSettings(string path)
     {
         var config = Package.Read<Preferences>(path);
         var addresses = config.Addresses ?? ServerAddresses.FromLegacy(config.Server);
@@ -42,7 +28,7 @@ public partial class MainWindow
         if (config.Server is not {} server || server.Address != addresses.Internet) return config;
         try
         {
-            if (SavedLogin(profileDirectory, server) is {} saved)
+            if (SavedLogin(server) is {} saved)
                 return config with { Server = server with { InternetToken = saved.Token } };
         }
         catch (Exception) { }
@@ -52,7 +38,7 @@ public partial class MainWindow
 
     async Task<Connection?> ConnectExternal(Connection server)
     {
-        var saved = SavedLogin(data, server);
+        var saved = SavedLogin(server);
         if (saved != null)
         {
             var existing = server with { InternetToken = saved.Token };
@@ -63,7 +49,7 @@ public partial class MainWindow
                 throw new IOException("Internetzugang am Server prüfen und den Server auf 0.4.27 oder neuer aktualisieren.");
             if (response.StatusCode != HttpStatusCode.Unauthorized) response.EnsureSuccessStatusCode();
             // Only reconnect on an explicit click. Old pending PC requests have no valid token.
-            File.Delete(Path.Combine(data, "internet.bin"));
+            File.Delete(InternetPath);
         }
         return await LoginExternal(server);
     }
@@ -98,7 +84,7 @@ public partial class MainWindow
             throw new IOException("Für den direkten Zugang bitte den Server auf 0.4.27 oder neuer aktualisieren.");
         response.EnsureSuccessStatusCode();
         if (prefs.Server is { InternetToken: not null } previous) DisconnectExternal(previous);
-        StoreSecret(Path.Combine(data, "internet.bin"), saved);
+        SessionStore.Write(InternetPath, saved);
         return external;
     }
 

@@ -88,7 +88,7 @@ public partial class MainWindow : Window
         try
         {
             PortableSettings.InitializeClient(SettingsPath, data, Library.DefaultFolder);
-            prefs = LoadSettings(SettingsPath, data);
+            prefs = LoadSettings(SettingsPath);
             library = new Library(prefs.Location);
             if (prefs.Server != null) cache = ReadCache(prefs.Server);
             catalog = cache?.Games ?? [];

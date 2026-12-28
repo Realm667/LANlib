@@ -8,7 +8,7 @@ sealed partial class ExternalGateway
     sealed record Access(Guid Id, string Profile, string Name, string Digest, bool Approved, DateTimeOffset Created);
     record Decision(Guid Id, bool Approve);
     readonly object gate = new();
-    readonly string accessPath = Path.Combine(data, "internet-access.json");
+    readonly string accessPath = Path.Combine(sessions, "internet-access.bin");
     readonly Dictionary<Guid, CancellationTokenSource> connected = [];
     readonly Dictionary<Guid, Queue<RtcSignal>> inboxes = [];
     readonly FixedWindowRateLimiter logins = new(new FixedWindowRateLimiterOptions
@@ -21,7 +21,7 @@ sealed partial class ExternalGateway
         {
             if (saved == null)
             {
-                var records = File.Exists(accessPath) ? Package.Read<Access[]>(accessPath) : [];
+                var records = SessionStore.Read<Access[]>(accessPath) ?? [];
                 // Pending requests from older versions must present a fresh LANdash ticket.
                 saved = records.Where(a => a.Approved).ToArray();
             }
@@ -30,7 +30,7 @@ sealed partial class ExternalGateway
     }
     void Save(Access[] next)
     {
-        Package.Write(accessPath, next);
+        SessionStore.Write(accessPath, next);
         saved = next;
     }
 

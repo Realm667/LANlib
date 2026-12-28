@@ -113,7 +113,7 @@ public partial class MainWindow
         if (addresses.LocalAlternative(previous, found) is {} lan && await Switch(lan)) return true;
         if (!Idle() || previous.InternetToken != null || addresses.Internet == null ||
             addresses.Mode != ConnectionMode.Automatic) return false;
-        var secret = SavedLogin(data, previous);
+        var secret = SavedLogin(previous);
         return addresses.ExternalAlternative(previous, secret?.Token) is {} external && await Switch(external);
     }
 }

@@ -58,7 +58,7 @@ public partial class App : Application
         try
         {
             PortableSettings.InitializeClient(path, ClientData, Library.DefaultFolder);
-            server = LANlib.MainWindow.LoadSettings(path, ClientData).Server;
+            server = LANlib.MainWindow.LoadSettings(path).Server;
         }
         catch (Exception) { } // MainWindow reports damaged settings.
         if (!StartupUpdate.Allow(Updates.Client, e.Args, server)) { Shutdown(); return; }

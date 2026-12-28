@@ -2,7 +2,7 @@ using LANlib;
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
 
-sealed partial class ExternalGateway(string data, Catalog catalog, NetworkHub hub,
+sealed partial class ExternalGateway(string sessions, Catalog catalog, NetworkHub hub,
     X509Certificate2 certificate, bool localOnly, Func<HttpMessageHandler>? dashboard = null,
     Func<HttpMessageHandler>? ipLookup = null) : IHostedService
 {

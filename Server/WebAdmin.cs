@@ -10,7 +10,7 @@ sealed class WebAdmin(AdminSessions sessions, Func<HttpMessageHandler>? handler 
         ctx.Connection.RemoteIpAddress is { } address && IPAddress.IsLoopback(address) &&
         ctx.Request.Headers[WindowHeader] == windowKey;
 
-    const string Cookie = "__Host-LANlib";
+    internal const string Cookie = "__Host-LANlib";
     const string Dashboard = "https://landash.dg-media.com/?api&admin";
 
     public static void Configure(IServiceCollection services) => services.AddRateLimiter(options =>

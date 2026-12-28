@@ -18,7 +18,7 @@ public static class PortableSettings
         return relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar) ? full : relative;
     }
 
-    // Import only known preferences. Credentials, catalog snapshots and play history stay in the Windows profile.
+    // Import only preferences. Never migrate sessions from another installation.
     public static void InitializeClient(string file, string profile, string defaultGames)
     {
         if (File.Exists(file)) return;

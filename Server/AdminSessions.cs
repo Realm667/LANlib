@@ -3,12 +3,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-// Only the browser has the bearer token. Server updates keep the data directory
-// and TLS identity, so a valid session can resume without storing credentials.
+// Only the browser has the bearer token. The server stores certificate-bound digests.
 sealed class AdminSessions
 {
-    // Keep the 0.4.17 file format. Only an unexpired legacy cookie presented
-    // by its owner can be upgraded to a session without a time limit.
     static readonly DateTimeOffset Permanent = DateTimeOffset.MaxValue;
     readonly string file, fingerprint;
     readonly object gate = new();
@@ -20,10 +17,10 @@ sealed class AdminSessions
     {
         this.fingerprint = fingerprint;
         this.clock = clock ?? TimeProvider.System;
-        file = Path.Combine(data, "admin-sessions.json");
+        file = Path.Combine(data, "admin-sessions.bin");
         try
         {
-            entries = File.Exists(file) ? Package.Read<Dictionary<string, DateTimeOffset>>(file) : [];
+            entries = SessionStore.Read<Dictionary<string, DateTimeOffset>>(file) ?? [];
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
@@ -78,7 +75,7 @@ sealed class AdminSessions
         if (previous != null) next.Remove(previous);
         if (key != null) next[key] = Permanent;
         // Replace the on-disk snapshot before acknowledging login or logout.
-        Package.Write(file, next);
+        SessionStore.Write(file, next);
         entries = next;
         if (previous != null) refreshed.Remove(previous);
     }

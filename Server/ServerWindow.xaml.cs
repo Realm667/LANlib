@@ -231,7 +231,7 @@ public partial class ServerWindow : Window
         Viewport.Children.Add(current);
         try
         {
-            await current.Connect(Origin, pin, key, Path.Combine(data, "WebView2"));
+            await current.Connect(Origin, pin, key, SessionFolder.For(AppContext.BaseDirectory));
             if (view == current) Welcome.Visibility = Visibility.Collapsed;
         }
         catch (Exception ex)

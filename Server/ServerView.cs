@@ -2,6 +2,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using LANlib;
 
 sealed class ServerView : WebView2
 {
@@ -53,18 +54,60 @@ sealed class ServerView : WebView2
             or System.Runtime.InteropServices.COMException) { return null; }
     }
 
+    sealed record WindowSession(string Fingerprint, string Token);
+
+    void BindSession(CoreWebView2 web, Uri origin, string pin, string profile)
+    {
+        string file = Path.Combine(profile, "server-window.bin");
+        var saved = SessionStore.Read<WindowSession>(file);
+        var cookies = web.CookieManager;
+        if (saved?.Fingerprint == pin && saved.Token is { Length: 64 } && saved.Token.All(char.IsAsciiHexDigit))
+        {
+            var cookie = cookies.CreateCookie(WebAdmin.Cookie, saved.Token, origin.Host, "/");
+            cookie.IsHttpOnly = cookie.IsSecure = true;
+            cookie.SameSite = CoreWebView2CookieSameSiteKind.Strict;
+            cookies.AddOrUpdateCookie(cookie);
+        }
+        web.NavigationCompleted += async (_, e) =>
+        {
+            if (!e.IsSuccess) return;
+            try
+            {
+                if (web.Source == new Uri(origin, "/login").AbsoluteUri)
+                {
+                    if (File.Exists(file)) File.Delete(file);
+                    saved = null;
+                    return;
+                }
+                if (web.Source != origin.AbsoluteUri) return;
+                var cookie = (await cookies.GetCookiesAsync(origin.AbsoluteUri)).FirstOrDefault(c =>
+                    c.Name == WebAdmin.Cookie && c.IsSecure && c.IsHttpOnly && c.Path == "/");
+                if (web.Source != origin.AbsoluteUri || cookie?.Value is not { Length: 64 } token ||
+                    !token.All(char.IsAsciiHexDigit) || token == saved?.Token) return;
+                SessionStore.Write(file, new WindowSession(pin, token));
+                saved = new(pin, token);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+            {
+                Failed?.Invoke("Die Sitzung konnte nicht gespeichert werden. Prüfe die Schreibrechte im Ordner profile.");
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+            { System.Diagnostics.Debug.WriteLine(ex.Message); }
+        };
+    }
+
     internal async Task Connect(Uri origin, string pin, string? windowKey, string profile)
     {
         if (origin.Scheme != "https" || origin.Host != "127.0.0.1") throw new ArgumentException(nameof(origin));
         DefaultBackgroundColor = System.Drawing.Color.FromArgb(9, 9, 26);
-        var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: profile);
+        var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(profile, "WebView2"));
         var options = environment.CreateCoreWebView2ControllerOptions();
-        // The service window keeps its persistent cookie in this Windows user's
-        // WebView profile. Standalone access still uses only the window key.
-        options.IsInPrivateModeEnabled = windowKey != null;
+        // Only the explicit, encrypted window session survives closing WebView2.
+        options.IsInPrivateModeEnabled = true;
         if (windowKey == null) options.ProfileName = pin;
         await EnsureCoreWebView2Async(environment, options);
         var web = CoreWebView2;
+        if (windowKey == null) BindSession(web, origin, pin, profile);
         web.Settings.AreHostObjectsAllowed = false;
         web.Settings.AreDevToolsEnabled = false;
         web.Settings.AreDefaultContextMenusEnabled = false;

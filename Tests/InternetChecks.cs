@@ -67,7 +67,8 @@ static class InternetChecks
         var profile = new string('1',32);
         static string Hash(string token) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(token)));
         var created = DateTimeOffset.UtcNow;
-        File.WriteAllText(Path.Combine(root,"internet-access.json"),JsonSerializer.Serialize(new[] {
+        var accessFile = Path.Combine(SessionFolder.For(root), "internet-access.bin");
+        SessionStore.Write(accessFile, JsonSerializer.SerializeToElement(new[] {
             new {id=oldId,profile,name="Bestehend",digest=Hash(oldToken),approved=true,created},
             new {id=Guid.NewGuid(),profile,name="Offen",digest=Hash(pendingToken),approved=false,created}
         }));
@@ -168,8 +169,11 @@ static class InternetChecks
                 catch(ArgumentException) { }
             }
             Check(true,"Ungültige Ports zurückgewiesen");
-            var saved=File.ReadAllText(Path.Combine(root,"internet-access.json"));
-            Check(!saved.Contains(one.InternetToken!)&&!saved.Contains(new string('b',64)),"Keine Zugangsdaten im Klartext");
+            var saved=File.ReadAllText(accessFile);
+            Check(!saved.Contains(one.InternetToken!)&&!saved.Contains(new string('b',64))&&!saved.Contains("digest") &&
+                SessionStore.Read<JsonElement[]>(accessFile)?.Any(e => e.GetProperty("digest").GetString() == Hash(one.InternetToken!)) == true &&
+                !File.Exists(Path.Combine(root,"internet-access.json")),
+                "Internet-Anmeldungen verschlüsselt im Serverprofil");
             using var client=one.Open();
             Check((await client.PostAsJsonAsync("internet/link",new {host="test.invalid",port=8745})).StatusCode
                 == HttpStatusCode.NotFound,"Keine Änderung des externen Links über das Internet");

@@ -163,10 +163,12 @@ static class Hosting
         builder.WebHost.ConfigureKestrel(options =>
             options.Listen(args.Contains("--local") ? IPAddress.Loopback : IPAddress.Any, testRun ? 0 : 8743,
                 endpoint => endpoint.UseHttps(certificate)));
-        var settings = ServerSettings.Open(testRun ? data : AppContext.BaseDirectory, data, root);
+        var applicationFolder = testRun ? data : AppContext.BaseDirectory;
+        var sessions = SessionFolder.For(applicationFolder);
+        var settings = ServerSettings.Open(applicationFolder, data, root);
         var catalog = new Catalog(root, data, TimeSpan.FromSeconds(15), settings);
         var hub = new NetworkHub(catalog);
-        var external = new ExternalGateway(data, catalog, hub, certificate, args.Contains("--local"), dashboard, ipLookup);
+        var external = new ExternalGateway(sessions, catalog, hub, certificate, args.Contains("--local"), dashboard, ipLookup);
         builder.Services.AddHostedService(_ => external);
         builder.Services.AddHostedService(_ => catalog);
         builder.Services.AddHostedService(_ => new Maintenance(catalog, hub));
@@ -208,7 +210,7 @@ static class Hosting
         });
         if (args.Contains("--service-child"))
             _ = Task.Run(async () => { await Console.In.ReadLineAsync(); app.Lifetime.StopApplication(); });
-        var access = new WebAdmin(new AdminSessions(data, pin), dashboard, service ? null : windowKey);
+        var access = new WebAdmin(new AdminSessions(sessions, pin), dashboard, service ? null : windowKey);
         var admin = access.Map(app);
         bool watchUpdates = ready == null && !testRun && (!service || args.Contains("--restartable"));
         if (watchUpdates) updateCheck = new UpdateCheck();

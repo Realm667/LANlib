@@ -29,7 +29,15 @@ Starte LANlib in einem beschreibbaren Ordner. Beim ersten Start übernimmt jede 
 
 Kopiere beim Umzug die JSON-Dateien und die Spieleordner zusammen mit den Programmen. `games` und andere Unterordner beziehen sich auf das Verzeichnis der jeweiligen EXE. Pfade außerhalb bleiben absolut. Prüfe vor dem Start auf einem anderen PC die Serveradresse und die Internetfreigabe. Die Einstellungen können persönliche Angaben wie den Spielernamen enthalten.
 
-Kontodaten, Sitzungen, private Schlüssel, Kataloge, Bewertungen, Favoriten und Spielverlauf bleiben im Windows-Datenverzeichnis. Auf einem neuen PC ist eine erneute Anmeldung erforderlich. Bei einer neuen Serveridentität den Fingerabdruck erneut prüfen.
+### Anmeldungen ab 0.4.35
+
+Client und Server speichern ihre Sitzungen verschlüsselt im Unterordner `profile\<Windows-SID>\` neben der jeweiligen EXE. Die SID ist die Kennung des Windows-Kontos. Der Windows-Datenschutz (DPAPI) bindet die Dateien an dieses Konto. Kopiere für eine neue Installation nur die EXE. Beim Update im selben Ordner bleibt die Anmeldung erhalten. Gib den Ordner `profile` nicht weiter.
+
+Beim Wechsel von 0.4.34 oder älter ist eine neue Anmeldung nötig. LANlib ignoriert frühere zentrale Sitzungen. Die alten Dateien bleiben für ältere Installationen erhalten. Private Schlüssel, Kataloge, Bewertungen, Favoriten und Spielverlauf bleiben im Windows-Datenverzeichnis. Bei einer neuen Serveridentität den Fingerabdruck erneut prüfen.
+
+- Der Client verwendet `landash.bin` und `internet.bin`. Das isolierte Testprofil hat innerhalb des Profilordners einen eigenen Unterordner `test-<Version>`.
+- Das Serverfenster speichert die Anmeldung am Windows-Dienst in `server-window.bin`. Die eigene lokale Serverinstanz lässt sich weiterhin direkt offline verwalten.
+- Der Server speichert die Sitzungsprüfdaten in `admin-sessions.bin` und `internet-access.bin`. Beim Windows-Dienst liegt sein Profil neben der laufenden Server-EXE unter `%ProgramData%\LANlib\Server\Updates\Runtime\profile`. Ein externer Browser verwaltet sein Cookie weiterhin selbst.
 
 Der Windows-Dienst verwendet die Datei neben seinem laufenden Serverprogramm unter `%ProgramData%\LANlib\Server\Updates\Runtime\LANlib.Server.json`. Zum Bearbeiten den Dienst stoppen. Für den Paketordner hat der bei der Dienstinstallation angegebene Pfad Vorrang. Beim isolierten Testclient enthalten die Dateinamen zusätzlich `.test-<Version>`, damit der Versionswechsel das normale Profil unberührt lässt.
 
@@ -180,7 +188,7 @@ Für die Anmeldung über **landash.dg-media.com** verwendest du den Nickname ode
 
 Ab Version 0.4.18 bleibt die Admin-Anmeldung in diesem Browserprofil oder Dienstfenster über Updates und Neustarts hinweg gültig, bis du auf **Abmelden** klickst. Melde dich auf gemeinsam genutzten PCs vor dem Verlassen ab. Andere Browserprofile bleiben unabhängig angemeldet.
 
-Der Server speichert in **admin-sessions.json** nur an sein Zertifikat gebundene Prüfsummen. Eine noch gültige Sitzung aus 0.4.17 wird beim nächsten Zugriff übernommen. Bei einem Zertifikatswechsel oder wenn der Browser das geschützte Cookie löscht, musst du dich erneut anmelden. Die Windows-Clients können weiter ohne Webanmeldung Pakete laden.
+Die Prüfsummen für Admin-Sitzungen sind an das Serverzertifikat gebunden. Bei einem Zertifikatswechsel oder wenn der Browser das geschützte Cookie löscht, musst du dich erneut anmelden. Die Windows-Clients können weiter ohne Webanmeldung Pakete im LAN laden.
 
 ## Office-PC als dauerhafter Server
 
@@ -285,14 +293,14 @@ Im Client unter **Spielername** einen gemeinsamen Namen eingeben und **Übernehm
 
 ## Profil aus LANdash
 
-Ab 0.4.27 genügt ein freigegebenes LANdash-Konto für den Internetzugang. Bereits gespeicherte aktive Anmeldungen bleiben gültig. Neue LANdash-Konten müssen zuerst durch die Spielleitung aktiviert werden.
+Ab 0.4.27 genügt ein freigegebenes LANdash-Konto für den Internetzugang. Neue LANdash-Konten müssen zuerst durch die Spielleitung aktiviert werden.
 
 - **LANdash verbinden** öffnet die Anmeldung direkt im Client. Gib deinen Benutzernamen oder deine E-Mail und dein Passwort ein. Drücke die Eingabetaste oder klicke **LANlib verbinden**. LANlib übermittelt das Passwort ausschließlich per HTTPS an landash.dg-media.com und speichert es nicht. Auch Admins melden sich hier als Spieler an. Über **Konto wechseln** in den Verbindungseinstellungen kannst du die lokale Anmeldung ersetzen.
 - Per Rechtsklick auf **LANdash verbinden** erreichst du **Als Gast spielen**. Der Gastname gilt für diese Sitzung im LAN.
 
 LANlib und LANcade können mit demselben LANdash-Konto gleichzeitig angemeldet bleiben. Jede App hat einen eigenen Zugang. LANcade behält seine eigene Namensfreigabe. Eine neue LANlib-Kopplung ersetzt nur die vorherige LANlib-Kopplung. Bei einem Profil aus einer älteren LANlib-Version wählst du einmal **LANlib separat verbinden**, bevor du dich neu bei LANcade anmeldest. Die bisherige Kopplung bleibt bis dahin über die ältere Schnittstelle abrufbar.
 
-Die Kopplung bleibt ohne regelmäßige Erneuerung bestehen. LANlib speichert sie verschlüsselt für das aktuelle Windows-Konto und legt das Bild separat ab. **Profil aktualisieren** übernimmt Änderungen aus LANdash und schließt bei Erfolg das Profilfenster. Bei Verbindungsfehlern bleibt die Kopplung gespeichert. **Auf diesem PC abmelden** entfernt die lokale Zuordnung. Unter **LANdash → Profil → LANlib verbinden** kannst du den LANlib-Zugang unabhängig von LANcade widerrufen.
+Die Kopplung bleibt ohne regelmäßige Erneuerung bestehen. LANlib speichert sie verschlüsselt für das aktuelle Windows-Konto und legt das Bild separat ab. **Profil aktualisieren** übernimmt Änderungen aus LANdash und schließt bei Erfolg das Profilfenster. Bei Verbindungsfehlern bleibt die Kopplung gespeichert. **In dieser Installation abmelden** entfernt die lokale Zuordnung. Unter **LANdash → Profil → LANlib verbinden** kannst du den LANlib-Zugang unabhängig von LANcade widerrufen.
 
 Oben links im Client und unter **Verbundene PCs** auf dem Server steht neben dem LANdash-Avatar der Nickname in der Spielerfarbe. Darunter erscheint der vollständige Name aus LANdash. Bei bestehenden eigenständigen LANlib-Profilen ohne Namen ruft der Client ihn beim Start automatisch ab. Änderungen aus LANdash übernimmst du im Client mit **Profil aktualisieren**. Die Avatar-Vorschau, Spielerfarbe und der vollständige Name werden weder in der öffentlichen Webansicht noch an P2P-Partner weitergegeben.
 

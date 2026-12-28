@@ -135,7 +135,7 @@ static class WindowChecks
         var folder = Directory.CreateDirectory(Path.Combine(root, "sessions")).FullName;
         AdminSessions Load() => new(folder, "pin", clock);
         var first = Load().Login(null);
-        var file = Path.Combine(folder, "admin-sessions.json");
+        var file = Path.Combine(folder, "admin-sessions.bin");
         if (File.ReadAllText(file).Contains(first) || !Load().Valid(first, out _) ||
             new AdminSessions(folder, "other", clock).Valid(first, out _))
             throw new Exception("Sitzungsbindung");
@@ -155,13 +155,17 @@ static class WindowChecks
         if (!Load().Valid(third, out _)) throw new Exception("Dauerhafte Sitzung");
         Console.WriteLine("OK  Dauerhafte Anmeldung nach fünf Stunden und zwölf Jahren, Cookie bei Nutzung erneuert");
 
-        // Recreate the 0.4.17 file with one live and one expired session.
-        var old = Package.Read<Dictionary<string, DateTimeOffset>>(file);
+        // Check expiry rules inside the encrypted session store.
+        var old = SessionStore.Read<Dictionary<string, DateTimeOffset>>(file)!;
+        if (File.ReadAllText(file).Contains(old.Keys.Single()) ||
+            new AdminSessions(Path.Combine(root, "other-install"), "pin", clock).Valid(third, out _))
+            throw new Exception("Admin-Sitzung nicht isoliert");
+        Console.WriteLine("OK  Sitzungsprüfsummen verschlüsselt und getrennt je Programmordner");
         old[old.Keys.Single()] = clock.Now.AddMinutes(10);
         var expired = Load().Login(null);
-        var both = Package.Read<Dictionary<string, DateTimeOffset>>(file);
+        var both = SessionStore.Read<Dictionary<string, DateTimeOffset>>(file)!;
         old[both.Keys.Except(old.Keys).Single()] = clock.Now.AddMinutes(-1);
-        Package.Write(file, old);
+        SessionStore.Write(file, old);
         var migrated = Load();
         if (migrated.Valid(expired, out _) || !migrated.Valid(third, out refresh) || !refresh)
             throw new Exception("Übernahme der alten Sitzung");
@@ -169,7 +173,7 @@ static class WindowChecks
         if (!Load().Valid(third, out _) || Load().Valid(expired, out _)) throw new Exception("Migration nach Neustart");
         Load().Logout(third);
         if (Load().Valid(third, out _)) throw new Exception("Abmeldung nach Migration");
-        Console.WriteLine("OK  Gültige Sitzung aus 0.4.17 übernommen, abgelaufene abgewiesen, Abmeldung dauerhaft");
+        Console.WriteLine("OK  Gültige Sitzung verlängert, abgelaufene abgewiesen, Abmeldung dauerhaft");
         var active = Load().Login(null);
         File.WriteAllText(file, "{");
         if (Load().Valid(active, out _)) throw new Exception("Beschädigte Sitzungsdatei");
@@ -451,6 +455,9 @@ static class WindowChecks
                         if (cookie.IsSession || !cookie.IsHttpOnly || !cookie.IsSecure || cookie.Expires.ToUniversalTime() < DateTime.UtcNow.AddDays(30))
                             throw new Exception("Kein geschütztes dauerhaftes Cookie");
                         Console.WriteLine("OK  WebView2 behält das geschützte Admin-Cookie über die Browsersitzung hinaus");
+                        string sessionFile = Path.Combine(root, "web", "server-window.bin");
+                        await Wait(() => Task.FromResult(File.Exists(sessionFile)), "Verschlüsselte Sitzung des Serverfensters gespeichert");
+                        if (File.ReadAllText(sessionFile).Contains(cookie.Value)) throw new Exception("Admin-Cookie im Klartext");
                         await Until(iconLoaded, "Favicon in der Webverwaltung verlinkt");
                         if (await remote.DashboardVersion(origin) != Updates.Current) throw new Exception("Versionsabruf der Webverwaltung");
                         Console.WriteLine("OK  Versionsvergleich über angemeldete Webverwaltung für ältere Dienste");
@@ -492,6 +499,14 @@ static class WindowChecks
                             "Bestätigte Löschung des isolierten Testpakets und Side-Ordners");
                         window.Content = null;
                         remote.Dispose();
+                        using (var copy = new ServerView())
+                        {
+                            window.Content = copy;
+                            await copy.Connect(origin, pin, null, Path.Combine(root, "other-web"));
+                            page = copy.CoreWebView2;
+                            await Until("!!document.querySelector('#login')", "Serverfenster aus anderem Ordner startet abgemeldet");
+                            window.Content = null;
+                        }
                         stop.Cancel();
                         await host;
                         using var nextStop = new CancellationTokenSource();
@@ -511,6 +526,7 @@ static class WindowChecks
                             await Until("data.externalLink==='https://games.example.org:10443' && $('limit').value==='4'", "Link und Serverlimit nach Neustart erhalten");
                             await Js("$('logout').click()");
                             await Until("!!document.querySelector('#login')", "Abmelden nach Neustart");
+                            await Wait(() => Task.FromResult(!File.Exists(sessionFile)), "Abmeldung entfernt die verschlüsselte Fenstersitzung");
                             if ((await page.CookieManager.GetCookiesAsync(endpoint.AbsoluteUri)).Any(c => c.Name == "__Host-LANlib"))
                                 throw new Exception("Cookie nach Abmeldung vorhanden");
                         }

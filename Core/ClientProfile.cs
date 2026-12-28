@@ -1,11 +1,30 @@
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 
 namespace LANlib;
 
+public static class SessionFolder
+{
+    static readonly string User = CurrentUser();
+    static string CurrentUser()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        return identity.User?.Value ?? throw new InvalidOperationException("Windows-Konto nicht ermittelbar.");
+    }
+
+    public static string For(string directory, Version? test = null)
+    {
+        string folder = Path.Combine(directory, "profile", User);
+        return test == null ? folder : Path.Combine(folder, "test-" + test);
+    }
+}
+
 public sealed record ClientProfile(string Suffix, string Games)
 {
     public static readonly ClientProfile Current = For(AppContext.BaseDirectory, Updates.Current);
+    public static string Sessions => SessionFolder.For(AppContext.BaseDirectory,
+        Current.Suffix.Length == 0 ? null : Updates.Current);
 
     internal static ClientProfile For(string folder, Version version)
     {
@@ -56,6 +75,13 @@ public sealed record ClientProfile(string Suffix, string Games)
             {
                 if (!DirectPath(games) || InUse(games.FullName)) continue;
                 games.Delete(recursive: true);
+            }
+            var sessions = new DirectoryInfo(SessionFolder.For(folder, old));
+            if (sessions.Exists && DirectPath(sessions))
+            {
+                foreach (string sessionFile in new[] { "landash.bin", "internet.bin" })
+                    File.Delete(Path.Combine(sessions.FullName, sessionFile));
+                if (!sessions.EnumerateFileSystemInfos().Any()) sessions.Delete();
             }
             foreach (var suffix in new[] { ".json", ".window.json" })
             {

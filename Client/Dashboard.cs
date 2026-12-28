@@ -21,14 +21,8 @@ public partial class MainWindow
     string? guest;
     string? PlayerName => profile?.Nickname ?? guest;
     CancellationTokenSource? loginCancel;
-    string ProfilePath => Path.Combine(data, "landash.bin");
-
-    Account? ReadProfile()
-    {
-        if (!File.Exists(ProfilePath)) return null;
-        var bytes = ProtectedData.Unprotect(File.ReadAllBytes(ProfilePath), null, DataProtectionScope.CurrentUser);
-        return JsonSerializer.Deserialize<Account>(bytes, Package.Json);
-    }
+    static string ProfilePath => Path.Combine(ClientProfile.Sessions, "landash.bin");
+    static Account? ReadProfile() => SessionStore.Read<Account>(ProfilePath);
 
     void LoadProfile()
     {
@@ -123,7 +117,7 @@ public partial class MainWindow
         }
         AddParagraph("Dauerhaft verbunden. Mit „Profil aktualisieren“ übernimmst du Änderungen aus LANdash.");
         ContentList.Children.Add(ActionButton("Profil aktualisieren", () => ConnectProfile(), !legacyProfile));
-        ContentList.Children.Add(ActionButton("Auf diesem PC abmelden", () =>
+        ContentList.Children.Add(ActionButton("In dieser Installation abmelden", () =>
         {
             try { ForgetProfile(); CloseOverlay(sender, args); }
             catch (Exception ex) { ShowError(ex); }
@@ -171,7 +165,7 @@ public partial class MainWindow
     void ForgetProfile()
     {
         if (prefs.Server is { InternetToken: not null } previous) DisconnectExternal(previous);
-        File.Delete(Path.Combine(data, "internet.bin"));
+        File.Delete(InternetPath);
         File.Delete(ProfilePath);
         if (profile != null) File.Delete(Path.Combine(data, "avatar-" + profile.ProfileId + ".img"));
         LoadProfile();
@@ -185,9 +179,9 @@ public partial class MainWindow
         if (account.Profile.ProfileId != profile?.ProfileId)
         {
             if (prefs.Server is { InternetToken: not null } previous) DisconnectExternal(previous);
-            File.Delete(Path.Combine(data, "internet.bin"));
+            if (File.Exists(InternetPath)) File.Delete(InternetPath);
         }
-        StoreSecret(ProfilePath, account);
+        SessionStore.Write(ProfilePath, account);
         LoadProfile();
         _ = LoadSignedInAvatar(account.Profile);
         return account;
@@ -220,7 +214,7 @@ public partial class MainWindow
                 { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 32768 };
             var refreshed = await new DashboardApi(http).Refresh(current, default);
             if (!IsLoaded || refreshed.Profile.RealName == null || ReadProfile() != current) return;
-            StoreSecret(ProfilePath, refreshed);
+            SessionStore.Write(ProfilePath, refreshed);
             LoadProfile();
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or
@@ -248,7 +242,7 @@ public partial class MainWindow
                     { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 2 * 1024 * 1024 };
                 var account = await new DashboardApi(http).Refresh(ReadProfile() ?? throw new IOException("Profil fehlt."), cancel);
                 cancel.ThrowIfCancellationRequested();
-                StoreSecret(ProfilePath, account);
+                SessionStore.Write(ProfilePath, account);
                 LoadProfile();
                 await UpdateAvatar(http, account.Profile, cancel);
                 if (!cancel.IsCancellationRequested) LoadProfile();
