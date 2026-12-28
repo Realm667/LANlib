@@ -417,6 +417,8 @@ public partial class MainWindow : Window
             }).Where(g => g.Game.Title.Contains(Search.Text, StringComparison.CurrentCultureIgnoreCase))
             .Where(g => tab == LibraryTab.Downloads || filter.Matches(g, installed.ContainsKey(g.Game.Id),
                 filter.Storage > 1 && NextAction(g) == GameAction.Install)).ToList();
+        if (sort == "Bewertung" && tab != LibraryTab.Downloads)
+            games = ClientCatalog.ByRating(games, cache, descending);
         GameCount.Text = games.Count.ToString();
         // A download or installation can move the game out of the active filter.
         // Keep its detail view open so the next action is still available.

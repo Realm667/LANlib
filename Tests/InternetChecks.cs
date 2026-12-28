@@ -199,6 +199,26 @@ static class InternetChecks
             Check(submitted.All(s=>s==HttpStatusCode.OK) && ratings.Length==5 && ratings.Average(v=>v.Stars)==4.2 &&
                 cat.Revision!=beforeRating && ratings.SequenceEqual(localRatings),
                 "Fünf gleichzeitige LAN- und Internetstimmen ergeben 4,2 Sterne auf beiden Wegen");
+            async Task<PlayerRating[]> AdminVotes()
+            {
+                var releases=(await admin.GetFromJsonAsync<JsonElement>("status")).GetProperty("releases");
+                var votes=releases.EnumerateArray().Single(r=>r.GetProperty("hash").GetString()==item.Hash).GetProperty("ratings");
+                Check(votes.EnumerateArray().All(v=>v.EnumerateObject().All(p=>p.Name is "nickname" or "stars")),
+                    "Admin sieht ausschließlich Nickname und Sterne je Stimme");
+                return votes.Deserialize<PlayerRating[]>(Package.Json)!;
+            }
+            Check((await AdminVotes()).SequenceEqual(ratings),"Serverübersicht zeigt dieselben Stimmen wie der Client");
+            var alpha=item with { Game=item.Game with { Id="alpha",Title="Alpha" } };
+            var beta=item with { Game=item.Game with { Id="beta",Title="Beta" } };
+            var unrated=item with { Game=item.Game with { Id="unrated",Title="A" } };
+            Release[] candidates=[unrated,beta,alpha,item];
+            var scores=CatalogCache.Refresh(null,candidates);
+            scores.Ratings[item.Game.Id]=ratings;
+            scores.Ratings["alpha"]=[new("Test",4)];
+            scores.Ratings["beta"]=[new("Test",3),new("Zwei",5)];
+            Check(ClientCatalog.ByRating(candidates,scores,true).SequenceEqual([item,alpha,beta,unrated]) &&
+                ClientCatalog.ByRating(candidates,scores,false).SequenceEqual([alpha,beta,item,unrated]),
+                "Sortierung nach Schnitt in beide Richtungen, Gleichstand alphabetisch und ohne Stimmen zuletzt");
             var persisted = new Catalog(games, root, TimeSpan.FromSeconds(15)) { Files=cat.Files };
             persisted.LoadRatings();
             Check(persisted.Listing().Ratings[item.Game.Id].SequenceEqual(ratings) &&
@@ -218,6 +238,7 @@ static class InternetChecks
             (await admin.PostAsJsonAsync(visibility,new {visible=false})).EnsureSuccessStatusCode();
             Check(await Vote(guest,2,'1')==HttpStatusCode.NotFound && !(await two.Listing()).Ratings.ContainsKey(item.Game.Id),
                 "Versteckte Spiele verraten keine Bewertungen und akzeptieren keine Stimme");
+            Check((await AdminVotes()).Length==4,"Server sieht aktualisierte Stimmen auch für ausgeblendete Spiele");
             Check((await client.GetAsync(tile)).StatusCode==HttpStatusCode.NotFound &&
                 (await admin.GetAsync(tile)).StatusCode==HttpStatusCode.NotFound,
                 "Ausgeblendete Vorschau bleibt auch nach Cache-Treffer gesperrt");

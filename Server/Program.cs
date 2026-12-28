@@ -242,6 +242,7 @@ static class Hosting
                     item.Hash, item.Label, item.Bytes, item.Game.Title, item.Game.Version, genre = item.Details?.Genre,
                     component = item.Game.Id.StartsWith("runtime-", StringComparison.Ordinal),
                     visible = catalog.Visible(item.Game.Id),
+                    ratings = catalog.AdminRatings(item.Game.Id),
                     status = item.Status.ToString(), color = item.Status.ColorHex()
                 })
             });

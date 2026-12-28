@@ -30,6 +30,10 @@ Der Server kombiniert Titelgrafik und Logo zu einer JPEG-Vorschau mit 630 × 345
 
 ## Spiele bewerten
 
+Über **★ Bewertung** neben dem Filter sortierst du die Kacheln oder die Liste nach dem Durchschnitt. Der erste Klick zeigt die besten Spiele zuerst, der zweite die niedrigsten Bewertungen und der dritte stellt die Standardreihenfolge wieder her. In der Liste funktioniert das auch über den Spaltenkopf **Bewertung**. Bei gleichem Schnitt entscheidet der Titel. Spiele ohne Stimmen stehen in beiden Richtungen am Ende.
+
+Die Serverübersicht zeigt unter **Spielepakete** den Durchschnitt und in Klammern die Anzahl der Stimmen. Zeige mit der Maus auf die Bewertung oder wähle sie mit der Tabulatortaste aus, um die Nicknames und die vergebenen Sterne zu sehen. Ausgeblendete Spiele bleiben für die Serververwaltung sichtbar.
+
 Ab 0.4.31 zeigen die Sterne unten auf einer Kachel den Durchschnitt aller Stimmen für dieses Spiel auf deinem LANlib-Server. Graue Sterne bedeuten, dass noch keine Bewertung vorliegt. In der Spielansicht zeigt die Maus über den Sternen, wer wie abgestimmt hat. Ein Klick auf den Durchschnitt öffnet die vollständige Liste.
 
 Mit einem angemeldeten LANdash-Konto kannst du einen bis fünf Sterne anklicken. Ein weiterer Klick ändert deine Stimme. Über den Durchschnitt und **Eigene Bewertung entfernen** nimmst du sie zurück. Auch im LAN müssen Client und Server dafür LANdash erreichen können. Ohne Anmeldung kannst du Bewertungen lesen.

@@ -31,6 +31,9 @@ partial class Catalog
     static PlayerRating[] PublicVotes(Dictionary<string, PlayerRating> votes) =>
         votes.Values.OrderBy(v => v.Nickname, StringComparer.CurrentCultureIgnoreCase).ToArray();
 
+    internal PlayerRating[] AdminRatings(string id) =>
+        ratings.TryGetValue(id, out var votes) ? PublicVotes(votes) : [];
+
     Dictionary<string, PlayerRating[]> RatingsFor(Release[] games)
     {
         var snapshot = ratings;

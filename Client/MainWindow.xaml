@@ -97,6 +97,7 @@
     <Button Name="BatchButton" DockPanel.Dock="Right" Content="Auswahl" Click="SelectBatch" Padding="10,7" Margin="6,0,0,0"/>
     <TextBox x:Name="Search" Margin="6,0,0,0" DockPanel.Dock="Right" Width="124" TextChanged="SearchChanged" ToolTip="Titel suchen" AutomationProperties.Name="Titel suchen"/>
     <Button Name="FilterButton" DockPanel.Dock="Right" Content="Filter" Click="OpenFilter" Padding="12,9"/>
+    <Button Name="RatingSort" DockPanel.Dock="Right" Content="★ Bewertung" Click="SortByRating" Padding="9,7" Margin="0,0,6,0"/>
     <Border DockPanel.Dock="Right" Width="6"/>
     <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left"><StackPanel Orientation="Horizontal" VerticalAlignment="Center">
      <TextBlock x:Name="Section" Style="{StaticResource Heading}" FontSize="32" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>

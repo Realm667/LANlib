@@ -35,6 +35,20 @@ th:first-child,td:first-child{padding-left:14px}
 #games .visibility[aria-pressed=false],#games .concealed small{color:#ffda80}
 #games .concealed{background:#211e35}
 #games .concealed:hover{background:#292641}
+.packageScroll{container-type:inline-size}
+#ratingHeader{width:98px}
+#games .score{background:transparent;color:#ffda80;font-size:15px;white-space:nowrap;padding:3px 4px;cursor:help}
+#games .score:hover,#games .score:focus-visible{background:#353451}
+#games .score span{font-size:12px;color:var(--muted);font-weight:500}
+#ratingTip{position:fixed;z-index:20;width:min(310px,95vw);max-height:min(350px,45vh);overflow:auto;
+ padding:14px 16px;background:#201e3b;border:1px solid #494669;border-radius:11px;box-shadow:0 10px 32px #0008}
+#ratingTip strong,#ratingTip .stars{color:#ffda80}
+#ratingTip div{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;overflow-wrap:anywhere}
+#ratingTip .stars{white-space:nowrap;letter-spacing:1px}
+#ratingTip .stars span{color:#716e92}
+@container (max-width:690px){#gamesTable :is(th,td):nth-child(3){display:none}}
+@container (max-width:510px){#gamesTable :is(th,td):nth-child(2){display:none}#ratingHeader{width:84px}}
+@container (max-width:410px){#gamesTable :is(th,td):nth-child(4){display:none}}
 td button{padding:2px 7px;font-size:17px}
 td b{font-weight:600}td small{font-size:12px;margin-top:3px}
 #search{width:clamp(110px,16vw,245px);padding:6px 10px}
@@ -209,8 +223,8 @@ th{font-size:14px}
    <button id="gameTab" aria-pressed="true">Spielepakete <span id="count"></span></button>
    <button id="componentTab" aria-pressed="false" title="Windows-Komponenten für den Systemcheck">Komponenten <span id="componentCount"></span></button>
   </div><input id="search" class="push" type="search" placeholder="Spiele suchen" aria-label="Pakete suchen"></div>
-  <div class="scroll"><table id="gamesTable"><thead><tr>
-   <th id="packageTitle">Spiel / Version</th><th style="width:14%">Größe</th><th style="width:17%">Genre</th><th style="width:15%">Status</th><th style="width:10%">Bereit</th><th id="visibilityHeader" style="width:60px">Client</th><th style="width:44px"></th>
+  <div class="scroll packageScroll"><table id="gamesTable"><thead><tr>
+   <th id="packageTitle">Spiel / Version</th><th style="width:13%">Größe</th><th style="width:15%">Genre</th><th style="width:14%">Status</th><th style="width:58px">Bereit</th><th id="ratingHeader">Bewertung</th><th id="visibilityHeader" style="width:60px">Client</th><th style="width:44px"></th>
   </tr></thead><tbody id="games"></tbody></table><div class="empty" id="noGames"></div></div>
  </section>
  <section class="panel">
@@ -224,6 +238,7 @@ th{font-size:14px}
  <div class="push"><small id="notice" role="status"></small></div>
  <button id="copyUrl">Webadresse kopieren</button><button id="stop" hidden>Server stoppen</button></footer>
 </main>
+<div id="ratingTip" role="tooltip" hidden></div>
 <dialog id="linkDialog" aria-labelledby="linkTitle">
  <form id="linkForm">
   <div class="body">
@@ -348,14 +363,57 @@ function selectPackages(value){
  $('search').value='';
  $('search').placeholder=value?'Komponenten suchen':'Spiele suchen';
  $('packageTitle').textContent=value?'Komponente / Version':'Spiel / Version';
- $('visibilityHeader').hidden=value;
+ $('ratingHeader').hidden=$('visibilityHeader').hidden=value;
  games()
 }
 $('gameTab').onclick=()=>selectPackages(false);
 $('componentTab').onclick=()=>selectPackages(true);
+const ratingTip=$('ratingTip');
+let ratingTimer;
+function hideRating(){clearTimeout(ratingTimer);ratingTip.hidden=true}
+function leaveRating(){clearTimeout(ratingTimer);ratingTimer=setTimeout(hideRating,160)}
+ratingTip.onmouseenter=()=>clearTimeout(ratingTimer);
+ratingTip.onmouseleave=leaveRating;
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hideRating()});
+document.addEventListener('scroll',e=>{if(e.target!==ratingTip)hideRating()},true);
+window.addEventListener('resize',hideRating);
+function ratingCell(cell,votes){
+ if(!votes?.length){cell.textContent='–';cell.title='Noch keine Bewertung';return}
+ const score=(votes.reduce((sum,v)=>sum+v.stars,0)/votes.length).toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1});
+ const summary=score+' von 5 · '+votes.length+(votes.length===1?' Stimme':' Stimmen');
+ const button=node('button','★ '+score+' ');
+ button.append(node('span','('+votes.length+')'));
+ button.className='score';button.title='';button.setAttribute('aria-label',summary);
+ button.setAttribute('aria-describedby','ratingTip');
+ button.onmouseenter=button.onfocus=button.onclick=()=>{
+  clearTimeout(ratingTimer);
+  ratingTip.replaceChildren(node('strong',summary));
+  for(const vote of votes){
+   const row=node('div'),stars=node('span','★'.repeat(vote.stars));
+   stars.className='stars';stars.append(node('span','★'.repeat(5-vote.stars)));
+   stars.setAttribute('role','img');stars.setAttribute('aria-label',vote.stars+' von 5');
+   row.append(node('span',vote.nickname),stars);ratingTip.append(row)
+  }
+  ratingTip.hidden=false;ratingTip.scrollTop=0;
+  const rect=button.getBoundingClientRect(),width=ratingTip.offsetWidth,height=ratingTip.offsetHeight;
+  ratingTip.style.left=Math.max(6,Math.min(innerWidth-width-6,rect.left+(rect.width-width)/2))+'px';
+  ratingTip.style.top=(rect.bottom+height+12<=innerHeight?rect.bottom+5:Math.max(6,rect.top-height-5))+'px'
+ };
+ button.onmouseleave=button.onblur=leaveRating;
+ cell.append(button)
+}
+function refreshReady(){
+ const clients=data.network.clients;
+ for(const cell of $('games').querySelectorAll('[data-ready]')){
+  const count=key=>clients.filter(c=>c[key]?.includes(cell.dataset.ready)).length;
+  cell.textContent=count('ready')+'/'+clients.length;
+  cell.title=count('installed')+' installiert · '+count('complete')+' Archive'
+ }
+}
 function games(){
  if(!data)return;
- const q=$('search').value.toLowerCase().trim(),clients=data.network.clients;
+ hideRating();
+ const q=$('search').value.toLowerCase().trim();
  const packages=data.releases.filter(r=>!!r.component===components);
  const list=packages.filter(r=>(r.label+' '+(r.genre||'')).toLowerCase().includes(q));
  $(components?'componentCount':'count').textContent=q?list.length+' / '+packages.length:list.length;
@@ -370,17 +428,18 @@ function games(){
   name.append(node('b',r.title),node('small',r.version+(hidden?' · Ausgeblendet':'')));
   tr.insertCell().textContent=size(r.bytes);tr.insertCell().textContent=r.genre||'–';
   const status=tr.insertCell();status.textContent=r.status;status.style.color=r.color;
-  const count=key=>clients.filter(c=>c[key]?.includes(r.hash)).length;
   tr.title=r.label+' · '+size(r.bytes)+(r.genre?' · '+r.genre:'');
-  const ready=tr.insertCell();ready.textContent=count('ready')+'/'+clients.length;
-  ready.title=count('installed')+' installiert · '+count('complete')+' Archive';
-  if(!r.component)tr.insertCell().append(visibilityButton(r));
+  tr.insertCell().dataset.ready=r.hash;
+  if(!r.component){
+   ratingCell(tr.insertCell(),r.ratings);
+   tr.insertCell().append(visibilityButton(r))
+  }
   const button=node('button','⋯');button.setAttribute('aria-label','Aktionen für '+r.title);
   button.onclick=()=>{const rect=button.getBoundingClientRect();showMenu(r.hash,rect.left,rect.bottom)};
   tr.oncontextmenu=e=>{e.preventDefault();showMenu(r.hash,e.clientX,e.clientY)};
   tr.insertCell().append(button);return tr
  }));
-
+ refreshReady()
 }
 function clients(){
  const list=data.network.clients;
@@ -462,7 +521,8 @@ async function refresh(){
   $('errors').hidden=!data.errors.length;$('errors').textContent=data.errors.join(' · ');
   const changed=JSON.stringify(previous?.network.clients)!==JSON.stringify(data.network.clients);
   if(changed||JSON.stringify(previous?.profiles)!==JSON.stringify(data.profiles))clients();
-  if(changed||previous?.ready!==data.ready||JSON.stringify(previous?.releases)!==JSON.stringify(data.releases))games();
+  if(previous?.ready!==data.ready||JSON.stringify(previous?.releases)!==JSON.stringify(data.releases))games();
+  else if(changed)refreshReady();
 
  }catch(e){if(ticket===serial)$('host').textContent='Verbindung unterbrochen'}
 }

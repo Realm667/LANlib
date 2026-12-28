@@ -143,13 +143,26 @@ public partial class MainWindow
         SavePersonal(); Render();
     }
 
+    void SortByRating(object sender, RoutedEventArgs e)
+    {
+        if (sort != "Bewertung") { sort = "Bewertung"; descending = true; }
+        else if (descending) descending = false;
+        else sort = "";
+        Render();
+        LibraryScroll.ScrollToTop();
+    }
+
     void RenderLibrary(List<Release> games)
     {
         visibleGames = games;
         TransferList.Children.Clear(); TableView.Children.Clear();
         bool transfers = tab == LibraryTab.Downloads;
-        LayoutToggle.Visibility = BatchButton.Visibility = Search.Visibility = FilterButton.Visibility =
+        LayoutToggle.Visibility = BatchButton.Visibility = Search.Visibility = FilterButton.Visibility = RatingSort.Visibility =
             transfers ? Visibility.Collapsed : Visibility.Visible;
+        bool rated = sort == "Bewertung";
+        RatingSort.Content = "★ Bewertung" + (rated ? descending ? " ↓" : " ↑" : "");
+        RatingSort.Foreground = (Brush)FindResource(rated ? "Gold" : "Muted");
+        RatingSort.ToolTip = !rated ? "Beste Bewertung zuerst" : descending ? "Niedrigste Bewertung zuerst" : "Standardsortierung wiederherstellen";
         BatchButton.IsEnabled = !updateRequired && (job == null || queueRunning);
         LayoutToggle.Content = personal.List ? "Kacheln" : "Liste";
         if (transfers) { GameCount.Text = (pending.Count + (active != null ? 1 : 0)).ToString(); RenderQueue(); return; }
@@ -157,11 +170,11 @@ public partial class MainWindow
         Grid Row()
         {
             var grid = new Grid();
-            foreach (var width in new[] { 2.8, 1.65, 1.1, 1.1, 1.05, 1.2 })
+            foreach (var width in new[] { 2.8, 1.65, 1.55, 1.1, 1.15, .85, 1.2 })
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width, GridUnitType.Star) });
             return grid;
         }
-        string[] columns = ["Titel", "Status", "Spieler", "Archiv", "Jahr", "Spielzeit"];
+        string[] columns = ["Titel", "Status", "Bewertung", "Spieler", "Archiv", "Jahr", "Spielzeit"];
         string State(Release r) => Update(r) ? "Update" : NextAction(r) switch
         { GameAction.Play => "Installiert", GameAction.Install => "Heruntergeladen", _ => "Verfügbar" };
         IComparable Key(Release r) => sort switch {
@@ -172,20 +185,28 @@ public partial class MainWindow
         {
             var b = new Button { Content = column + (sort == column ? descending ? " ↓" : " ↑" : ""),
                 Padding = new Thickness(2,7,2,7), FontSize = 13, Foreground = (Brush)FindResource("Mint") };
-            b.Click += (_, _) => { descending = sort == column && !descending; sort = column; Render(); };
+            if (column == "Bewertung") b.Click += SortByRating;
+            else b.Click += (_, _) => { descending = sort == column && !descending; sort = column; Render(); };
             Grid.SetColumn(b, header.Children.Count); header.Children.Add(b);
         }
         TableView.Children.Add(header);
-        IEnumerable<Release> ordered = sort == "" ? games : descending ? games.OrderByDescending(Key) : games.OrderBy(Key);
+        IEnumerable<Release> ordered = sort == "" || rated ? games : descending ? games.OrderByDescending(Key) : games.OrderBy(Key);
         foreach (var r in ordered)
         {
             var row = Row();
+            var votes = Ratings(r);
             foreach (var text in new[] { (IsFavorite(r) ? "★  " : "") + r.Game.Title, State(r),
+                votes.Length > 0 ? $"★ {Score(votes)}" : "–",
                 r.Details?.PlayersMax?.ToString() ?? "–", Size(r.Bytes), r.Details?.Year?.ToString() ?? "–", Duration(Stats(r).Seconds) })
             {
                 var cell = new TextBlock { Text = text, Margin = new Thickness(7,11,4,11), FontSize = 13,
                     TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = text,
                     TextAlignment = row.Children.Count == 0 ? TextAlignment.Left : TextAlignment.Center };
+                if (row.Children.Count == 2)
+                {
+                    cell.Foreground = (Brush)FindResource(votes.Length > 0 ? "Gold" : "Muted");
+                    cell.ToolTip = RatingLabel(votes);
+                }
                 Grid.SetColumn(cell, row.Children.Count); row.Children.Add(cell);
             }
             var button = new Button { Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch,
