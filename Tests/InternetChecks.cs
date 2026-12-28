@@ -333,6 +333,9 @@ static class InternetChecks
             await target.Install(item,two,false,_=>{},default,b,true);
             Console.WriteLine($"WebRTC {b.FromPeers} / Server {b.FromServer}");
             Check(b.FromPeers==item.Bytes&&b.FromServer==0,"Paket vollständig über WebRTC geladen und verifiziert");
+            Check((await ConnectedPcs()).Single(c=>c.Id==secondId).Sources is { ServerBytes:0, Peers:[var source] } &&
+                source.Id==id && source.Bytes==item.Bytes && !source.Active,
+                "WebRTC-Download meldet tatsächliche Quell-ID und Bytezahl für den Empfänger");
             (await admin.PostAsJsonAsync("internet/decision",new {id,approve=false})).EnsureSuccessStatusCode();
             Check((await client.GetAsync("games")).StatusCode==HttpStatusCode.Unauthorized,"Individueller Entzug");
             Check((await old.GetAsync("access")).IsSuccessStatusCode,"Anderer PC desselben Kontos bleibt angemeldet");
@@ -343,6 +346,8 @@ static class InternetChecks
             File.Delete(target.Archive(item));
             await target.Install(item,two,false,_=>{},default,b,true);
             Check(b.FromServer==item.Bytes,"Server-Fallback");
+            Check((await ConnectedPcs()).Single(c=>c.Id==secondId).Sources is { Peers:[], ServerBytes:var direct } &&
+                direct==item.Bytes, "Neuer Download setzt frühere WebRTC-Beiträge zurück");
             (await admin.PostAsJsonAsync("policy",new Policy(false))).EnsureSuccessStatusCode();
             Check((await ConnectedPcs()).All(c=>c.PeerStatus==PeerState.ServerDisabled),
                 "Serverweit deaktiviertes P2P überschreibt frühere Prüfergebnisse");

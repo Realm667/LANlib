@@ -49,9 +49,30 @@ sealed class NetworkHub
         text is { Length: >= 5 and <= 32 } && Version.TryParse(text, out var version) &&
         version.Build >= 0 && version.Revision < 0 && version.ToString() == text ? version : null;
 
+    // Display data only. Client reports never supply names, addresses or routing targets.
+    TransferSources? Sources(Presence info, bool external)
+    {
+        if (info.Sources is not { Hash.Length: 64, Peers.Length: <= 512 } report ||
+            !catalog.Files.TryGetValue(report.Hash, out var item)) return null;
+        bool live = info.ActiveHash != null;
+        if (live && info.ActiveHash != report.Hash || !live && (info.Active != null || report.ServerActive)) return null;
+        long remaining = live ? info.CompletedBytes : item.Info.Bytes;
+        if (remaining < 0 || remaining > item.Info.Bytes || report.ServerBytes < 0 || report.ServerBytes > remaining) return null;
+        remaining -= report.ServerBytes;
+        var ids = new HashSet<Guid>();
+        foreach (var peer in report.Peers)
+        {
+            if (peer == null || peer.Id == Guid.Empty || peer.Id == info.Id || !ids.Add(peer.Id) ||
+                peer.Bytes < 0 || peer.Bytes > remaining || (!live && peer.Active) ||
+                members.TryGetValue(peer.Id, out var source) && source.External != external) return null;
+            remaining -= peer.Bytes;
+        }
+        return report;
+    }
+
     public IResult Register(Presence info, IPAddress? remote, bool external = false)
     {
-        if (remote == null || !external && !Lan.Private(remote) || info.Port is < 0 or > 65535 ||
+        if (remote == null || !external && !Lan.Private(remote) || info.Id == Guid.Empty || info.Port is < 0 or > 65535 ||
             info.Name is not { Length: > 0 and <= 80 } || info.Pin is not { Length: 0 or 64 } ||
             info.Offers == null || info.Offers.Any(x => x?.Hash == null) ||
             info.Received < 0 || info.Received > 1L << 52) return Results.BadRequest();
@@ -78,7 +99,7 @@ sealed class NetworkHub
                 else if (incoming.Pixels?.Length == PlayerAvatar.ByteCount) avatar = incoming;
             }
             info = info with { RealName = DisplayName(info.RealName), Computer = DisplayName(info.Computer),
-                PlayerColor = color, Avatar = avatar, ClientVersion = running?.ToString(),
+                PlayerColor = color, Avatar = avatar, ClientVersion = running?.ToString(), Sources = Sources(info, external),
                 UpdateVersion = running != null && target > running ? target.ToString() : null };
             var offers = info.Offers.Where(x => catalog.Files.TryGetValue(x.Hash, out var entry) &&
                 catalog.Visible(entry.Info.Game.Id)).ToArray();
@@ -195,7 +216,7 @@ sealed class NetworkHub
                     info.Status,
                     info.Installed, info.Ready, info.Offers.Where(o => o.Map == null).Select(o => o.Hash).ToArray(),
                     info.ClientVersion, info.UpdateVersion, info.Outdated, info.ActiveHash, info.CompletedBytes, m.External,
-                    m.External ? true : info.LandashSignedIn, PeerStatus(m, rtcCount, cutoff), info.ServerOnly)
+                    m.External ? true : info.LandashSignedIn, PeerStatus(m, rtcCount, cutoff), info.ServerOnly, info.Sources)
                     { RealName = info.RealName, Computer = info.Computer, PlayerColor = info.PlayerColor, Avatar = info.Avatar };
             }).ToArray());
         }

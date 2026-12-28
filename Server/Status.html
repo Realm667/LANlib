@@ -52,20 +52,46 @@ th:first-child,td:first-child{padding-left:14px}
 td button{padding:2px 7px;font-size:17px}
 td b{font-weight:600}td small{font-size:12px;margin-top:3px}
 #search{width:clamp(110px,16vw,245px);padding:6px 10px}
-.profile canvas{border-radius:50%;width:35px;height:35px;flex:none}
-.profile>div{min-width:0}
-.playerName{display:flex;align-items:center;gap:3px 7px;flex-wrap:wrap}
-.connectionType{font-size:12px;font-weight:700;border-radius:5px;padding:2px 6px;background:#103033;color:var(--mint)}
+#connected{container-type:inline-size}
+#connected>.row{border-bottom:1px solid var(--line);justify-content:space-between}
+#showLive{display:flex;align-items:center;gap:6px;padding:5px 7px;background:transparent;color:var(--mint);font-size:13px}
+#showLive:hover{background:#103033}
+#showLive svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8}
+#clients td{padding:14px 15px;border-color:#32314d}
+.profile{gap:10px}
+.profile canvas,.initials{border-radius:12px;width:40px;height:40px;flex:none}
+.initials{display:grid;place-items:center;font-size:16px;font-weight:700;border:1px solid #49456c;
+ background:linear-gradient(140deg,#38385d,#252343);color:#e0dcff}
+.profile>div{min-width:0;flex:1}
+.profile b,.profile small,.pcActivity b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#clients .profile b{font-size:16px;line-height:1.25}
+#clients .profile small{margin-top:1px;font-size:12px}
+.connectionType{align-self:flex-start;flex:none;font-size:12px;font-weight:700;border-radius:6px;padding:3px 8px;background:#103033;color:var(--mint)}
 .connectionType.external{background:#33284c;color:#e0bbff}
-.clientLogin{margin-top:5px;font-size:13px;font-weight:600}
-.clientVersion{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;margin-top:5px;font-size:13px;font-weight:600}
+.pcMeta{display:grid;grid-template-columns:1fr 1.15fr 1fr;margin-top:12px;color:var(--muted);font-size:12px;line-height:1.4}
+.pcMeta>div{min-width:0;padding:0 6px}
+.pcMeta>div:first-child{padding-left:0}
+.pcMeta>div:last-child{padding-right:0}
+.pcMeta>div+div{border-left:1px solid #393854;padding-left:10px}
+.pcMeta span{display:block;margin-top:2px;font-weight:700;font-size:13px}
+.pcMeta .muted,.pcMeta small{font-size:inherit;margin:0}
+.pcMeta .muted span{font-size:13px}
 .clientVersion .current{color:var(--green)}
 .clientVersion .pending{color:#ffda80}
-.peerStatus{margin-top:8px;font-size:12px;line-height:1.4;color:var(--muted);cursor:help}
-.peerStatus span{display:block;font-weight:600}
-.peerStatus span:before{content:'';display:inline-block;width:7px;height:7px;margin-right:5px;border-radius:50%;background:currentColor;vertical-align:1px}
+.peerStatus{cursor:help}
+.peerStatus span:not([class=""]):before{content:'';display:inline-block;width:7px;height:7px;margin-right:5px;border-radius:50%;background:currentColor;vertical-align:1px}
 .peerStatus .ok{color:var(--green)}
 .peerStatus .waiting{color:#ffda80}
+.pcActivity{display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;font-size:12px;background:#101026;
+ border-radius:7px;margin-top:10px;padding:7px 9px;font-variant-numeric:tabular-nums}
+.pcActivity b{flex:1 1 74px;font-size:13px}
+.pcActivity span{white-space:nowrap}
+.upRate{color:#d5b6ff}
+@container (max-width:339px){
+ #clients td{padding:12px 10px}.pcMeta>div+div{padding-left:6px}.pcMeta>div{padding-right:3px}
+ .pcMeta .muted span,.pcMeta span{font-size:12px}#connected h2{font-size:23px}
+ #showLive{font-size:12px;padding:4px}#showLive svg{display:none}
+}
 .empty{padding:30px 12px;color:var(--muted);text-align:center}
 
 footer{padding:0 2px}#notice,#errors,#formError,#deleteError{color:#ffda80;overflow-wrap:anywhere}
@@ -148,7 +174,35 @@ th{font-size:14px}
 #availability{table-layout:auto}#availability td,#availability th{min-width:132px;text-align:center}
 #availability tr>:first-child{position:sticky;left:0;min-width:210px;text-align:left;background:#201f3a;z-index:1}
 #availability thead tr>:first-child{z-index:2}#availability td span{display:inline-block;padding:4px 8px;border-radius:6px;background:#ffffff09;font-size:13px;font-weight:bold}
-#graph{background:#0d0e22;width:100%;height:140px;border-block:1px solid var(--line)}
+#graph{background:#0d0e22;width:100%;height:104px;border-block:1px solid var(--line)}
+#transfers{--peer:#cfadff;font-variant-numeric:tabular-nums}
+#transfers .row{justify-content:space-between}
+#totals{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14px}
+#live td{padding:15px 12px;vertical-align:middle}
+#liveTable th{padding:10px 12px}
+#liveTable th:last-child,#live td:last-child{text-align:right}
+#live td b{font-size:15px}
+#live progress{display:block;width:100%;height:7px;margin:9px 0 5px}
+#live small{font-size:12px}
+#live .speed{white-space:nowrap;margin-block:3px}
+.sourceLine{display:flex;justify-content:space-between;align-items:baseline;gap:4px 10px;flex-wrap:wrap;font-size:13px}
+.sourceLine+.sourceLine{margin-top:5px}
+.sourceLine>span:last-child{white-space:nowrap}
+.sourceLine .sending:before,.sourceHint:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:6px;vertical-align:1px}
+.peerInk{color:var(--peer)}
+.sourceMeter{display:flex;height:6px;margin-top:8px;overflow:hidden;border-radius:5px;background:#353451}
+.sourceMeter i{background:var(--mint)}.sourceMeter i+i{background:var(--peer)}
+.sourceHint{padding:9px 14px;border-top:1px solid var(--line);font-size:12px}
+@media(max-width:850px){
+ #liveTable,#live{display:block}
+ #liveTable thead{display:none}
+ #live tr{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);padding:10px 12px;gap:12px 20px}
+ #live td{padding:0;min-width:0;border:0}
+ #live td:nth-child(2){grid-column:span 2}
+ #live td:nth-child(5){grid-area:1/2}
+ #live td:nth-child(3):before,#live td:nth-child(4):before{content:attr(data-label);display:block;color:var(--muted);font-size:12px;margin-bottom:5px}
+}
+@media(max-width:480px){#live td:nth-child(3),#live td:nth-child(4){grid-column:span 2}}
 #tools .toolActions{margin-left:auto;display:flex;gap:7px;flex-wrap:wrap}
 #tools .toolActions button:not(.primary){background:#211e3e;color:inherit;border-color:var(--line)}
 #tools .toolActions button:hover:not(.primary){border-color:var(--mint)}
@@ -281,8 +335,9 @@ th{font-size:14px}
 <section id="transfers" class="panel" hidden>
  <div class="row"><h2>Live-Transfers</h2><small id="totals"></small></div>
  <canvas id="graph" width="1200" height="140" aria-label="Downloadrate aller Clients in den letzten zwei Minuten"></canvas>
- <div class="scroll"><table><thead><tr><th>PC</th><th>Paket</th><th>Fortschritt</th><th>Download</th><th>P2P-Upload</th></tr></thead><tbody id="live"></tbody></table>
+ <div class="scroll"><table id="liveTable"><thead><tr><th style="width:17%">Spieler / PC</th><th style="width:24%">Paket &amp; Fortschritt</th><th style="width:23%">Datenanteile</th><th style="width:23%">P2P-Quellen</th><th>Tempo</th></tr></thead><tbody id="live"></tbody></table>
  <div id="noTransfer" class="empty">Keine laufenden Übertragungen</div></div>
+ <small class="sourceHint">Aktive Quelle · Die Anteile beziehen sich auf neu geladene Daten. Abgeschlossene Übertragungen bleiben kurz sichtbar.</small>
 </section>
 <section id="journal" class="panel" hidden>
  <div class="row"><h2>Ereignisse</h2><small>Letzte 300 Meldungen</small>
@@ -300,9 +355,11 @@ th{font-size:14px}
    <th id="packageTitle">Spiel / Version</th><th style="width:13%">Größe</th><th style="width:15%">Genre</th><th style="width:14%">Status</th><th style="width:58px">Bereit</th><th id="ratingHeader">Bewertung</th><th id="visibilityHeader" style="width:60px">Client</th><th style="width:44px"></th>
   </tr></thead><tbody id="games"></tbody></table><div class="empty" id="noGames"></div></div>
  </section>
- <section class="panel">
-  <div class="row"><h2>Verbundene PCs <span id="pcs"></span></h2></div>
-  <div class="scroll"><table><thead><tr><th>Spieler / PC</th><th style="width:38%">Aktivität</th></tr></thead><tbody id="clients"></tbody></table><div class="empty" id="noClients">Keine PCs verbunden</div></div>
+ <section id="connected" class="panel">
+  <div class="row"><h2>Verbundene PCs <span id="pcs"></span></h2>
+   <button id="showLive" aria-label="Live-Transfers anzeigen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12h5l4-9 4 18 4-9h5"/></svg>Transfers</button>
+  </div>
+  <div class="scroll"><table aria-label="Verbundene PCs und Verbindungsstatus"><tbody id="clients"></tbody></table><div class="empty" id="noClients">Keine PCs verbunden</div></div>
  </section>
 </div>
 <div id="errors" hidden></div>
@@ -517,19 +574,23 @@ function games(){
 function clientProfile(c){
   const p=data.profiles?.find(x=>x.id===c.id),who=node('div'),text=node('div'),name=node('b',c.name);
   who.className='profile';
-  const line=node('div'),badge=node('span',c.external?'Internet':'LAN');
-  line.className='playerName';badge.className=c.external?'connectionType external':'connectionType';
-  line.append(name,badge);text.append(line);
+  const badge=node('span',c.external?'Internet':'LAN');
+  badge.className=c.external?'connectionType external':'connectionType';
+  name.title=c.name;text.append(name);
   if(p?.playerColor)name.style.color=p.playerColor;
   if(p?.avatar?.pixels){
    const canvas=node('canvas');canvas.width=canvas.height=64;
    const ctx=canvas.getContext('2d'),img=ctx.createImageData(64,64),bgra=atob(p.avatar.pixels);
    for(let i=0;i<bgra.length;i++)img.data[i]=bgra.charCodeAt((i%2===0)?i^2:i);
    ctx.putImageData(img,0,0);who.append(canvas)
+  }else{
+   const initials=node('span',Array.from(c.name.trim()).slice(0,2).join('').toUpperCase());
+   initials.className='initials';initials.setAttribute('aria-hidden','true');who.append(initials)
   }
-  if(p?.realName)text.append(node('small',p.realName));
-  text.append(node('small',[p?.computer,c.address].filter(Boolean).join(' · ')));
-  who.append(text);return who
+  for(const detail of [p?.realName,[p?.computer,c.address].filter(Boolean).join(' · ')]){
+   if(detail){const line=node('small',detail);line.title=detail;text.append(line)}
+  }
+  who.append(text,badge);return who
 }
 function lanDashStatus(c){
  const status=node('span',c.landashSignedIn==null?'Keine Angabe':c.landashSignedIn?'Angemeldet':'Gast');
@@ -567,22 +628,30 @@ function clients(){
  $('pcs').textContent=list.length;$('noClients').hidden=!!list.length;
  $('clients').replaceChildren(...list.map(c=>{
   const tr=node('tr');
-  const identity=tr.insertCell(),version=node('div');
+  const identity=tr.insertCell(),version=node('div'),meta=node('div');
+  meta.className='pcMeta';
   version.className='clientVersion';
   if(c.clientVersion){
-   version.append(node('span','Client '+c.clientVersion));
-   const state=node('span',c.updateVersion?'Update auf '+c.updateVersion+' ausstehend':'Aktuell');
+   version.append('Client '+c.clientVersion);
+   const state=node('span',c.updateVersion?'Update '+c.updateVersion:'Aktuell');
+   if(c.updateVersion)state.title='Update auf '+c.updateVersion+' ausstehend';
    state.className=c.updateVersion?'pending':'current';
    version.append(state)
   }else{
-   version.append(node('small','Client-Version unbekannt'));
+   version.append('Client',node('span','Unbekannt'));
    version.title='Dieser Client meldet keine Version. Der Update-Status ist unbekannt.'
   }
-  const login=node('div','LANdash · ');
-  login.className='clientLogin muted';login.append(lanDashStatus(c));
-  identity.append(clientProfile(c),login,version);
-  const rate=n=>(n/1048576).toLocaleString('de',{maximumFractionDigits:1});
-  tr.insertCell().append(node('div',c.activity||c.status||'Verbunden'),node('small','↓ '+rate(c.down)+' ↑ '+rate(c.up)+' MB/s'),peerStatus(c));
+  const login=node('div','LANdash');
+  login.className='clientLogin';login.append(lanDashStatus(c));
+  meta.append(login,peerStatus(c),version);
+  identity.append(clientProfile(c),meta);
+  if(c.activity||c.status||c.down>0||c.up>0){
+   const strip=node('div'),activity=node('b',c.activity||c.status||(c.up>0?'P2P-Upload':'Download'));
+   strip.className='pcActivity';activity.title=activity.textContent;strip.append(activity);
+   if(c.down>0){const down=node('span','↓ '+mb(c.down));down.className='accent';strip.append(down)}
+   if(c.up>0){const up=node('span','↑ '+mb(c.up));up.className='upRate';strip.append(up)}
+   identity.append(strip)
+  }
   tr.title=c.games.join('\n');return tr
  }))
 }
@@ -927,6 +996,7 @@ function selectPanel(value){
  renderPanel();
 }
 $('tools').onclick=e=>{if(e.target.dataset.panel)selectPanel(e.target.dataset.panel)};
+$('showLive').onclick=()=>selectPanel('transfers');
 function stateFor(pc,r){
  const has=key=>pc[key]?.includes(r.hash);
  if(pc.activeHash===r.hash||(!pc.activeHash&&pc.activity===r.label))return ['Lädt …','#87caff'];
@@ -949,21 +1019,89 @@ function matrix(){
  $('matrixEmpty').textContent=pcs.length?'Keine Spiele gefunden':'Keine PCs verbunden';
 }
 $('matrixFilter').oninput=matrix;
-function mb(rate){return (Math.max(0,rate)/1048576).toLocaleString('de',{maximumFractionDigits:2})+' MB/s'}
+function mb(rate){
+ if(rate>0&&rate<104858)return size(rate)+'/s';
+ return (Math.max(0,rate)/1048576).toLocaleString('de',{maximumFractionDigits:2})+' MB/s'
+}
+function volume(bytes){return bytes<1024?bytes+' B':size(bytes)}
+function sourceLine(cell,label,value,active,style=''){
+ const line=node('div'),name=node('span',label);
+ line.className='sourceLine '+style;
+ if(active){name.className='sending';name.title='Aktive Quelle'}
+ line.append(name,node('span',value));cell.append(line);
+ return line
+}
+function showSources(pc,split,peers,byId,duplicates){
+ const src=pc.sources;
+ if(!src){
+  split.append(node('small',pc.activity?'Keine Quellenangabe':'–'));peers.textContent='–';return
+ }
+ const sources=src.peers,shared=sources.reduce((sum,p)=>sum+p.bytes,0),total=shared+src.serverBytes;
+ const ratio=total?100*src.serverBytes/total:0,percent=Math.round(ratio*10)/10;
+ const amount=(bytes,p)=>volume(bytes)+(total?' · '+p.toLocaleString('de',{maximumFractionDigits:1})+' %':'');
+ sourceLine(split,'Server',amount(src.serverBytes,percent),src.serverActive,'accent');
+ sourceLine(split,'P2P',amount(shared,100-percent),sources.some(p=>p.active),'peerInk');
+ const meter=node('div');meter.className='sourceMeter';meter.setAttribute('aria-hidden','true');
+ if(total)for(const width of [ratio,100-ratio]){const bar=node('i');bar.style.width=width+'%';meter.append(bar)}
+ split.append(meter);
+ if(!sources.length)peers.append(node('small',src.serverActive||total?'Nur Server':'Noch keine Daten'));
+ for(const p of [...sources].sort((a,b)=>Number(b.active)-Number(a.active)||b.bytes-a.bytes)){
+  const other=byId.get(p.id);
+  const name=other?other.name:'Offline · '+p.id.slice(0,8);
+  const line=sourceLine(peers,name,volume(p.bytes),p.active);
+  if(other){
+   const host=data.profiles?.find(x=>x.id===p.id)?.computer||other.address;
+   line.title=[host,other.external?'WebRTC':'LAN',p.active?'Aktive Quelle':'Bereits übertragen'].filter(Boolean).join(' · ');
+   if(duplicates.has(name))
+    line.firstChild.append(node('small',host+' · '+p.id.slice(0,6)))
+  }
+ }
+}
 function transfers(){
- const pcs=data.network.clients,peak=Math.max(1,...samples);
- $('totals').textContent='↓ '+mb(samples.at(-1))+' gesamt   ·   ↑ '+mb(pcs.reduce((n,c)=>n+c.up,0))+' P2P   ·   Spitze '+mb(peak)+' in 2 Min.';
+ const pcs=data.network.clients,byId=new Map(pcs.map(pc=>[pc.id,pc])),peak=Math.max(0,...samples);
+ const destinations=new Map(),names=new Set(),duplicates=new Set();
+ for(const pc of pcs){
+  if(names.has(pc.name))duplicates.add(pc.name);
+  names.add(pc.name);
+  for(const p of pc.sources?.peers||[])if(p.active){
+   if(!destinations.has(p.id))destinations.set(p.id,[]);
+   destinations.get(p.id).push(pc)
+  }
+ }
+ const down=node('span','↓ '+mb(samples.at(-1)||0)+' gesamt'),up=node('span','↑ '+mb(pcs.reduce((n,c)=>n+c.up,0))+' P2P');
+ down.className='accent';up.className='peerInk';
+ $('totals').replaceChildren(down,up,node('span','Spitze '+mb(peak)+' · 2 Min.'));
  const c=$('graph').getContext('2d');c.clearRect(0,0,1200,140);
  c.fillStyle='#242540';for(let i=1;i<5;i++)c.fillRect(0,i*28,1200,1);
- c.fillStyle='#5bf4ea';samples.forEach((v,i)=>{let h=Math.max(2,Math.min(126,v/peak*126));c.fillRect(1200-20*(samples.length-i),134-h,17,h)});
+ c.fillStyle='#5bf4ea';samples.forEach((v,i)=>{let h=Math.max(2,Math.min(126,v/Math.max(1,peak)*126));c.fillRect(1200-20*(samples.length-i),134-h,17,h)});
  const list=$('live');list.replaceChildren();
- for(const pc of pcs.filter(p=>p.activity||p.up>0||p.down>0)){
-  const row=list.insertRow(),game=data.releases.find(r=>r.hash===pc.activeHash);
-  row.insertCell().textContent=pc.name;row.insertCell().textContent=pc.activity||'Übertragung';
-  const col=row.insertCell();
-  if(game){let p=node('progress');p.max=game.bytes;p.value=pc.completedBytes||0;col.append(p,node('small',Math.floor(100*p.position)+' % · '+size(p.value)+' / '+size(p.max)))}
-  else col.textContent='–';
-  row.insertCell().textContent=mb(pc.down);row.insertCell().textContent=mb(pc.up);
+ for(const pc of pcs.filter(p=>p.activity||p.sources||p.up>0||p.down>0||destinations.has(p.id)).sort((a,b)=>Number(!!b.activity)-Number(!!a.activity))){
+  const row=list.insertRow(),game=data.releases.find(r=>r.hash===(pc.activeHash||pc.sources?.hash));
+  const player=row.insertCell(),col=row.insertCell(),split=row.insertCell(),peers=row.insertCell(),speed=row.insertCell();
+  split.dataset.label='Datenanteile';peers.dataset.label='P2P-Quellen';
+  const profile=data.profiles?.find(x=>x.id===pc.id);
+  player.append(node('b',pc.name),node('small',[profile?.computer,pc.address,duplicates.has(pc.name)?pc.id.slice(0,6):null].filter(Boolean).join(' · ')));
+  const targets=destinations.get(pc.id);
+  if(targets){
+   const note=node('small','Sendet an '+targets.map(p=>p.name+(duplicates.has(p.name)?' · '+p.id.slice(0,6):'')).join(', '));
+   note.className='peerInk';player.append(note)
+  }
+  if(pc.activity||pc.sources){
+   col.append(node('b',game?.title||pc.activity||'Paket'));
+   if(!pc.activity)col.append(node('small','Übertragen'+(game?' · '+size(game.bytes):'')));
+   else if(game){
+    const p=node('progress');p.max=game.bytes;p.value=pc.completedBytes||0;p.setAttribute('aria-label',game.title);
+    col.append(p,node('small',Math.floor(100*p.position)+' % · '+volume(p.value)+' / '+volume(p.max)))
+   }
+   showSources(pc,split,peers,byId,duplicates)
+  }else{
+   col.textContent=targets?[...new Set(targets.map(p=>p.activity))].join(', '):pc.up>0?'P2P-Upload':'Übertragung';
+   if(targets)col.append(node('small','P2P-Upload'));
+   split.textContent='–';peers.textContent='–'
+  }
+  const incoming=node('div','↓ '+mb(pc.down)),outgoing=node('div','↑ '+mb(pc.up));
+  incoming.className='speed accent';incoming.title='Download';outgoing.className='speed peerInk';outgoing.title='P2P-Upload';
+  speed.append(incoming,outgoing);
  }
  $('noTransfer').hidden=list.rows.length>0;
 }

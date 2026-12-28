@@ -328,8 +328,8 @@ static class WindowChecks
                             pc with { Id = Guid.NewGuid(), Name = "Kim", ClientVersion = Updates.Current.ToString(), LandashSignedIn = false,
                                 Port = 8744, Pin = new string('A',64), PeerStatus = PeerState.Reachable } })
                             (await local.PostAsJsonAsync("presence", client)).EnsureSuccessStatusCode();
-                        await Until($"document.querySelector('#clients .pending')?.textContent==='Update auf {Updates.Current} ausstehend' && " +
-                            "document.querySelector('#clients .current')?.textContent==='Aktuell' && $('clients').textContent.includes('Client-Version unbekannt')",
+                        await Until($"document.querySelector('#clients .pending')?.title==='Update auf {Updates.Current} ausstehend' && " +
+                            "document.querySelector('#clients .current')?.textContent==='Aktuell' && $('clients').textContent.includes('Unbekannt')",
                             "Clientversion, Update und Altclient in der PC-Tabelle");
                         await Until("['Spieler|Angemeldet','Kim|Gast','Alex|Keine Angabe'].every(pair=>Array.from($('clients').rows).some(r=>" +
                             "r.querySelector('.connectionType')?.textContent==='LAN' && r.querySelector('b').textContent+'|'+r.querySelector('.clientLogin span')?.textContent===pair))",
@@ -351,13 +351,14 @@ static class WindowChecks
                         await Until("""
                             (()=>{
                               const list=data.network.clients;
-                              list.push({...list[0],id:'external-test',name:'Sam',external:true,landashSignedIn:true,clientVersion:data.version,updateVersion:null,peerStatus:'Reachable'});
+                              list.push({...list[0],id:'external-test',name:'Sam',external:true,landashSignedIn:true,clientVersion:data.version,updateVersion:null,peerStatus:'Reachable',activity:'Testspiel',down:8257536,up:524288});
                               try { clients() } finally { list.pop() }
                               const row=$('clients').lastElementChild;
                               return row.querySelector('.connectionType')?.textContent==='Internet' &&
                                 row.querySelector('.peerStatus')?.textContent.includes('WebRTC') &&
                                 row.querySelector('.peerStatus .ok')?.textContent==='Erreichbar' &&
-                                row.querySelector('.clientLogin')?.textContent==='LANdash · Angemeldet' &&
+                                row.querySelector('.clientLogin span')?.textContent==='Angemeldet' &&
+                                row.querySelector('.pcActivity')?.textContent.includes('Testspiel') &&
                                 row.querySelector('.profile').textContent.split('Internet').length===2 &&
                                 Array.from($('clients').rows).every(r=>Array.from(r.cells).every(c=>c.scrollWidth<=c.clientWidth))
                             })()
@@ -437,8 +438,33 @@ static class WindowChecks
                         await Js("selectPanel('matrix')");
                         await Until("$('availability').textContent.includes('Update nötig')", "Matrix zeigt veraltete Installation");
                         (await local.PostAsJsonAsync("presence", pc with { ActiveHash = hash, Active = "Testspiel", CompletedBytes = 10, Down = 1024 })).EnsureSuccessStatusCode();
-                        await Js("selectPanel('transfers')");
-                        await Until("!!$('live').querySelector('progress')", "Live-Transfer mit Paketfortschritt");
+                        await Js("$('showLive').click()");
+                        await Until("!!$('live').querySelector('progress') && $('live').textContent.includes('Keine Quellenangabe')",
+                            "Direktlink zu Live-Transfers und Paketfortschritt ohne Quellendaten bei Altclients");
+                        var source1 = pc with { Id = Guid.NewGuid(), Name = "Robin", Up = 4200000 };
+                        var source2 = pc with { Id = Guid.NewGuid(), Name = "Chris", Up = 0 };
+                        var receiver = pc with { ActiveHash = hash, Active = "Testspiel", CompletedBytes = 100, Down = 9000000,
+                            Sources = new(hash, 30, true, [new(source1.Id, 40, true),new(source2.Id, 10, false)]) };
+                        foreach (var member in new[] { source1, source2, receiver })
+                            (await local.PostAsJsonAsync("presence", member)).EnsureSuccessStatusCode();
+                        await Until("""
+                            (() => {
+                              const row=$('live').rows[0];
+                              return row?.cells[0].textContent.includes('Spieler') &&
+                               row.cells[2].textContent.includes('30 B · 37,5 %') &&
+                               row.cells[2].textContent.includes('50 B · 62,5 %') &&
+                               row.cells[3].querySelector('.sending')?.textContent==='Robin' &&
+                               $('live').textContent.includes('Sendet an Spieler') &&
+                               row.cells[3].textContent.includes('Chris10 B') &&
+                               row.cells[3].querySelectorAll('.sending').length===1
+                            })()
+                            """, "Live-Transfer trennt aktuell liefernde und bisherige PCs, Server und P2P ohne lokale Bytes");
+                        using (var image = File.Create(".test/server-transfers.png"))
+                            await page.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, image);
+                        (await local.PostAsJsonAsync("presence", receiver with {
+                            Sources = new(hash, 30, true, [new(source1.Id, 100, true)]) })).EnsureSuccessStatusCode();
+                        await Until("$('live').textContent.includes('Keine Quellenangabe') && !$('live').querySelector('.sourceMeter')",
+                            "Zu hohe gemeldete Datenmenge verworfen");
                         await Js("selectPanel('journal')");
                         await Until("$('events').textContent.includes('Spieler')", "Verbindungsprotokoll");
                         await Js("selectPanel('overview')");

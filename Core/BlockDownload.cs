@@ -8,14 +8,29 @@ public sealed partial class PeerSession
     public async Task Download(Release release, string file, Action<long> progress, CancellationToken token)
     {
         Connection.Validate(release);
-        active = release.Label;
-        activeHash = release.Hash;
-        void Report(long bytes) { Interlocked.Exchange(ref completedBytes, bytes); progress(bytes); }
+        var meter = new TransferMeter(release);
+        download = meter;
+        bool complete = false;
         try
         {
             if (release.Blocks == null)
             {
-                await server.Download(release, file, Report, token);
+                long previous = -1;
+                meter.Reading(Guid.Empty, true);
+                await server.Download(release, file, position =>
+                {
+                    if (previous < 0) meter.Resume(position);
+                    else
+                    {
+                        int count = checked((int)(position - previous));
+                        meter.Credit(Guid.Empty, count);
+                        Interlocked.Add(ref received, count);
+                    }
+                    previous = position;
+                    progress(position);
+                }, token);
+                meter.Reading(Guid.Empty, false);
+                complete = true;
                 return;
             }
 
@@ -42,7 +57,8 @@ public sealed partial class PeerSession
                 else pending.Add(i);
                 token.ThrowIfCancellationRequested();
             }
-            Report(done);
+            meter.Resume(done);
+            progress(done);
             shares[release.Hash] = new(release, file, new(release.Hash, map));
             await Announce();
             var order = pending.ToArray();
@@ -55,7 +71,7 @@ public sealed partial class PeerSession
             {
                 var bytes = new byte[release.Length(index)];
                 long offset = (long)index * Release.BlockSize;
-                bool fromPeer = false;
+                Guid? fromPeer = null;
                 var snapshot = directory;
                 if (Enabled && !options.ServerOnly && snapshot != null)
                 {
@@ -64,6 +80,7 @@ public sealed partial class PeerSession
                         .OrderBy(_ => Random.Shared.Next()).Take(3);
                     foreach (var peer in choices)
                     {
+                        meter.Reading(peer.Id, true);
                         try
                         {
                             if (IsExternal)
@@ -71,7 +88,7 @@ public sealed partial class PeerSession
                                 if (internet == null || !CanShare(peer.Id)) continue;
                                 await internet.Read(peer.Id, release.Hash, index, bytes, ct);
                                 await down.Wait(bytes.Length, ct);
-                                if (CanShare(peer.Id) && release.Matches(index, bytes)) { fromPeer = true; break; }
+                                if (CanShare(peer.Id) && release.Matches(index, bytes)) { fromPeer = peer.Id; break; }
                                 throw new IOException("Ungültiger oder abgelaufener Peer-Block.");
                             }
                             if (!IPAddress.TryParse(peer.Address, out var address) || !Lan.Local(address)) continue;
@@ -80,35 +97,44 @@ public sealed partial class PeerSession
                             using var request = new HttpRequestMessage(HttpMethod.Get, $"piece/{release.Hash}/{index}");
                             request.Headers.Add("X-LANlib", snapshot.Key);
                             await ReadBlock(source, request, bytes, true, ct);
-                            if (release.Matches(index, bytes)) { fromPeer = true; break; }
+                            if (release.Matches(index, bytes)) { fromPeer = peer.Id; break; }
                         }
                         catch (Exception e) when (e is IOException or HttpRequestException or OperationCanceledException)
                         {
                             ct.ThrowIfCancellationRequested();
                         }
+                        finally { meter.Reading(peer.Id, false); }
                         failed.TryAdd(peer.Id, 0);
                     }
                 }
-                if (!fromPeer)
+                if (fromPeer == null)
                 {
                     using var request = new HttpRequestMessage(HttpMethod.Get, "packages/" + release.Hash);
                     request.Headers.Range = new RangeHeaderValue(offset, offset + bytes.Length - 1);
-                    await ReadBlock(origin, request, bytes, false, ct);
+                    meter.Reading(Guid.Empty, true);
+                    try { await ReadBlock(origin, request, bytes, false, ct); }
+                    finally { meter.Reading(Guid.Empty, false); }
                     if (!release.Matches(index, bytes)) throw new InvalidDataException("Serverblock beschädigt.");
                 }
                 await RandomAccess.WriteAsync(output, bytes, offset, ct);
                 lock (map)
                 {
                     map[index / 8] |= (byte)(1 << (index % 8));
-                    if (fromPeer) Interlocked.Add(ref peerBytes, bytes.Length);
+                    meter.Credit(fromPeer ?? Guid.Empty, bytes.Length);
+                    if (fromPeer != null) Interlocked.Add(ref peerBytes, bytes.Length);
                     Interlocked.Add(ref received, bytes.Length);
                     done += bytes.Length;
-                    Report(done);
+                    progress(done);
                 }
                 if (order.Length > 1 && Interlocked.Exchange(ref announced, 1) == 0) await Announce();
             });
+            complete = true;
         }
-        finally { active = activeHash = null; Interlocked.Exchange(ref completedBytes, 0); }
+        finally
+        {
+            if (complete) meter.Finish();
+            else Interlocked.CompareExchange(ref download, null, meter);
+        }
     }
 
     async Task ReadBlock(HttpClient source, HttpRequestMessage request, byte[] bytes, bool peer, CancellationToken token)

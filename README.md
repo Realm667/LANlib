@@ -219,7 +219,9 @@ Das Windows-Programm verwendet dieselbe Oberfläche wie **https://RECHNERNAME:87
 
 Unter **Übersicht → Verbundene PCs** steht neben dem Spielernamen **LAN** oder **Internet**. Die Zeile **LANdash** zeigt **Angemeldet**, **Gast** oder **Keine Angabe**, wenn der Client keinen Anmeldestatus meldet. Das gilt im Serverfenster und im Browser.
 
-Ab 0.4.42 zeigt die Spalte **Aktivität** unter der Übertragungsrate den P2P-Status. Fahre für eine Erklärung mit der Maus über die Anzeige.
+Unter jedem Profil stehen LANdash-Anmeldung, P2P-Status und Clientversion nebeneinander. Fahre für eine Erklärung mit der Maus über den P2P-Status. Bei Aktivität erscheinen das Paket und die Übertragungsraten darunter.
+
+**Transfers** öffnet die Live-Ansicht. Sie zeigt für jeden Download, wie viele Daten der Server und welche anderen PCs geliefert haben. Ein grüner Punkt kennzeichnet die aktuell verwendeten Quellen. Bei den liefernden PCs steht der Empfänger. Die Datenanteile zählen erfolgreich geladene Blöcke nach der Prüfung und dem Schreiben. Beim Fortsetzen bereits vorhandene Blöcke zählen nur zum Paketfortschritt. Die letzte Aufteilung bleibt bis zu zehn Sekunden oder bis zum nächsten Download sichtbar. Bei älteren Clients ohne Aufteilung steht „Keine Quellenangabe“.
 
 - **P2P · LAN** meldet **Erreichbar**, wenn der Server den Client über TCP 8744 erreicht hat. Der Client fordert den Rücktest beim Verbinden und danach etwa alle 45 Sekunden an. **Lokal bereit** bedeutet, dass beide Programme auf demselben PC laufen und der Empfang aus dem LAN noch ungeprüft ist.
 - **P2P · WebRTC** meldet **Erreichbar** nach einem direkten Datenaustausch mit mindestens einem anderen Internet-Client. Der Server bildet dafür bei aktivem P2P Testpaare. Sie tauschen auch ohne Download kurze Nachrichten über den Datenkanal aus. Eine erfolgreiche Prüfung gilt für diese Verbindung. **Kein Gegenüber** bedeutet, dass ein zweiter Client mit aktivem WebRTC fehlt.

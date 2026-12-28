@@ -33,8 +33,7 @@ public sealed partial class PeerSession : IAsyncDisposable
     long sent, received, peerBytes, lastContact;
     long lastTime = Environment.TickCount64, lastSent, lastDown;
     string pin = "";
-    volatile string? active, activeHash;
-    long completedBytes;
+    volatile TransferMeter? download;
     public volatile string[] OutdatedHashes = [];
     public string Message { get; set; } = "";
     public string UploadError { get; private set; } = "";
@@ -149,13 +148,14 @@ public sealed partial class PeerSession : IAsyncDisposable
             var identity = player;
             var avatar = identity?.Avatar;
             if (avatar != null && directory?.AvatarId == avatar.Id) avatar = avatar with { Pixels = null };
-            var presence = new Presence(id, identity?.Nickname ?? Environment.MachineName, listening, pin, available, active,
+            var transfer = download?.Snapshot() ?? default;
+            var presence = new Presence(id, identity?.Nickname ?? Environment.MachineName, listening, pin, available, transfer.Label,
                 DownloadRate, UploadRate, FromPeers,
                 UploadError != "" ? UploadError : Message, InstalledHashes, ReadyHashes,
                 identity?.RealName, identity == null ? null : Environment.MachineName, identity?.Color, avatar,
-                Updates.Current.ToString(), updates?.RequiredVersion, OutdatedHashes, activeHash, Interlocked.Read(ref completedBytes),
+                Updates.Current.ToString(), updates?.RequiredVersion, OutdatedHashes, transfer.Hash, transfer.Done,
                 internet != null && BackgroundAllowed && internet.State != PeerState.Unavailable,
-                identity?.LandashSignedIn ?? false, ReportPeerState(), options.ServerOnly);
+                identity?.LandashSignedIn ?? false, ReportPeerState(), options.ServerOnly, transfer.Sources);
             using var response = await tracker.PostAsJsonAsync("presence", presence, stop.Token);
             response.EnsureSuccessStatusCode();
             directory = await response.Content.ReadFromJsonAsync<DirectoryReply>(stop.Token);

@@ -474,6 +474,12 @@ static async Task TestNetwork(Connection connection, Release item, string root, 
     Check(seed.List().Count == 0 && File.Exists(seed.Archive(item)), "Vorladen ohne Installation");
     await client.Install(item, connection, false, _ => {}, default, b, true);
     Check(b.FromPeers == item.Bytes && b.FromServer == 0, $"P2P {b.FromPeers} / {item.Bytes}");
+    var seedId = status.Network.Clients.Single(x => x.Name == "TestNick").Id;
+    var consumerId = status.Network.Clients.Single(x => x.Name != "TestNick").Id;
+    async Task<TransferSources?> Contributions(Guid receiver) =>
+        (await http.GetFromJsonAsync<ServerInfo>("status"))!.Network.Clients.Single(x=>x.Id==receiver).Sources;
+    Check(await Contributions(consumerId) is { ServerBytes:0, Peers:[var fromSeed] } &&
+        fromSeed.Id==seedId && fromSeed.Bytes==item.Bytes && !fromSeed.Active, "LAN-Quelle und bestätigte Bytes pro Empfänger");
     Check((await http.GetFromJsonAsync<ServerInfo>("status"))!.Network.Saved >= item.Bytes, "Ersparnis auf Server");
     var title = await http.GetByteArrayAsync($"art/{item.Hash}/0");
     Check(title.Length > 0, "Titelgrafik aus Begleitordner");
@@ -492,6 +498,9 @@ static async Task TestNetwork(Connection connection, Release item, string root, 
     var clock = Stopwatch.StartNew();
     await resumed.Install(item, connection, false, _ => {}, default, c, true);
     Check(c.FromServer == item.Bytes - Release.BlockSize && c.FromPeers == 0, "Blockfortsetzung und Nur-Server-Modus");
+    Check((await http.GetFromJsonAsync<ServerInfo>("status"))!.Network.Clients.Single(x=>x.ServerOnly).Sources
+        is { Peers:[], ServerBytes:var serverPart } && serverPart==item.Bytes-Release.BlockSize,
+        "Quellenanteile zählen vorhandene Blöcke bei Fortsetzung nicht mit");
     Check(clock.Elapsed.TotalSeconds > 1.8, "Globales Serverlimit");
     File.Delete(resumed.Archive(item));
     await c.Announce();
@@ -500,6 +509,8 @@ static async Task TestNetwork(Connection connection, Release item, string root, 
     using (var file = File.OpenWrite(seed.Archive(item))) file.Write(new byte[24]);
     await client.Install(item, connection, false, _ => {}, default, b, true);
     Check(b.FromServer >= Release.BlockSize, "Server-Fallback bei defektem Peer");
+    Check(await Contributions(consumerId) is {} mixed && mixed.ServerBytes>=Release.BlockSize &&
+        mixed.Peers.Sum(x=>x.Bytes)+mixed.ServerBytes==item.Bytes, "Defekter Block zählt nur für die erfolgreiche Ersatzquelle");
     (await http.PostAsJsonAsync("policy", new Policy(false))).EnsureSuccessStatusCode();
     await b.Announce();
     Check(!b.Enabled, "P2P zentral abgeschaltet");
