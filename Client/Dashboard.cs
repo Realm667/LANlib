@@ -97,7 +97,7 @@ public partial class MainWindow
                     BorderThickness = new Thickness(5, 0, 0, 0), Child = name });
             }
             else ContentList.Children.Add(name);
-            if (profile.RealName != null) AddParagraph("Für die Serveransicht freigegeben · " + profile.RealName);
+            if (profile.RealName != null) AddParagraph(profile.RealName);
             AddParagraph("Dein Nickname erscheint in der Serverübersicht und in neu eingerichteten Spielvorlagen.");
             if (legacyProfile)
             {
@@ -191,6 +191,27 @@ public partial class MainWindow
         }
         catch (Exception) { Feedback.Text = "LANdash-Anmeldung fehlgeschlagen. Bitte erneut versuchen."; }
         finally { Config.IsEnabled = Sidebar.IsEnabled = true; }
+    }
+
+    async Task CompleteProfileName()
+    {
+        if (profile == null || legacyProfile || profile.RealName != null) return;
+        try
+        {
+            var current = ReadProfile();
+            if (current is not { Independent: true }) return;
+            using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+                { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 32768 };
+            var refreshed = await new DashboardApi(http).Refresh(current, default);
+            if (!IsLoaded || refreshed.Profile.RealName == null || ReadProfile() != current) return;
+            StoreSecret(ProfilePath, refreshed);
+            LoadProfile();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or
+            UnauthorizedAccessException or JsonException or CryptographicException or ProfileDisconnectedException)
+        {
+            // Offline startup keeps the saved login. Retry at the next start or manual refresh.
+        }
     }
 
     async void ConnectProfile(bool separate = false)

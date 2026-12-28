@@ -165,11 +165,17 @@ static class InternetChecks
             await seed.Install(item,one,false,_=>{},default,prepare:true);
             await using var a=new PeerSession(one,seed,new(),rtc:new InternetPeers(grid,Path.Combine(root,"web1")){LocalTest=true});
             await using var b=new PeerSession(two,target,new(),rtc:new InternetPeers(grid,Path.Combine(root,"web2")){LocalTest=true});
+            a.SetPlayer("Test1","Beispiel Spieler");
             await a.Start(catalog);
             await b.Start(catalog);
             await a.Announce();
             await b.Announce();
             Check(a.PeerCount==1&&b.PeerCount==1,"Zwei externe WebRTC-Teilnehmer");
+            var status=await admin.GetFromJsonAsync<JsonElement>("status");
+            Check(status.GetProperty("profiles").EnumerateArray().Any(p=>p.GetProperty("id").GetGuid()==id &&
+                p.GetProperty("realName").GetString()=="Beispiel Spieler") &&
+                !status.GetProperty("network").GetRawText().Contains("Beispiel Spieler"),
+                "Vollständiger Name externer Spieler nur in der lokalen Serveransicht");
             await using var local=new PeerSession(lan,seed,new());
             await local.Start(catalog,true);
             Check(local.PeerCount==0,"Getrennte Peer-Verzeichnisse");

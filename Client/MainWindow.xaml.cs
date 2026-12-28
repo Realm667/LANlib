@@ -107,6 +107,7 @@ public partial class MainWindow : Window
         Render();
         Loaded += async (_, _) =>
         {
+            _ = CompleteProfileName();
             if (prefs.Server == null) Configure(this, new());
             else await Refresh();
         };

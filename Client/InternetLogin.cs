@@ -75,7 +75,7 @@ public partial class MainWindow
         if (account is not { Independent: true }) account = await SignIn(default);
         if (account == null) return null;
         if (MessageBox.Show(this, $"Als {account.Profile.Nickname} mit {server.Address} verbinden?\n\n" +
-            "Der Server erhält deinen Nickname und deine LANlib-Profil-ID.",
+            "Der Server erhält deinen Nickname, deine LANlib-Profil-ID und deinen vollständigen Namen.",
             "LANlib · Internetzugriff", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             return null;
         using var dashboard = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })

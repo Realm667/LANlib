@@ -12,7 +12,7 @@ sealed class PairingWindow : Window
 {
     const string Login = "https://landash.dg-media.com/?login";
     const string Request = """
-        (async shareName=>{
+        (async ()=>{
           if(location.origin!=='https://landash.dg-media.com')return;
           let result='error';
           try {
@@ -22,7 +22,7 @@ sealed class PairingWindow : Window
             else {
               const reply=await fetch('/?api&lc=1',{signal,method:'POST',redirect:'error',
                 headers:{'X-CSRF':state.csrf,'Content-Type':'application/json'},
-                body:JSON.stringify({action:'lcLanlibSignIn',client:'lanlib',shareName})});
+                body:JSON.stringify({action:'lcLanlibSignIn',client:'lanlib',shareName:true})});
               if(reply.ok) {
                 const {profileToken}=await reply.json();
                 if(typeof profileToken==='string' && /^[a-f0-9]{64}$/.test(profileToken))result=profileToken;
@@ -30,11 +30,9 @@ sealed class PairingWindow : Window
             }
           }catch{}
           window.chrome.webview.postMessage(result);
-        })
+        })()
         """;
 
-    readonly CheckBox share = new() { Content = "Vollständigen Namen auch am LANlib-Server anzeigen",
-        Foreground = Brushes.White, Margin = new Thickness(0,8,0,0) };
     readonly WebView2 browser = new();
     readonly Button authorize = new() { Content = "LANlib verbinden", IsEnabled = false };
     readonly TextBlock hint = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
@@ -56,10 +54,7 @@ sealed class PairingWindow : Window
         DockPanel.SetDock(authorize, Dock.Right);
         authorize.Style = (Style)FindResource("Primary");
         actions.Children.Add(authorize);
-        var text = new StackPanel();
-        text.Children.Add(hint);
-        text.Children.Add(share);
-        actions.Children.Add(text);
+        actions.Children.Add(hint);
         panel.Children.Add(actions);
         panel.Children.Add(browser);
         Content = panel;
@@ -97,7 +92,7 @@ sealed class PairingWindow : Window
             {
                 authorize.IsEnabled = e.IsSuccess && Dashboard(web.Source);
                 hint.Text = authorize.IsEnabled
-                    ? "Mit Nickname oder E-Mail und Passwort anmelden. „LANlib verbinden“ ersetzt die vorherige LANlib-Anmeldung."
+                    ? LoginHint
                     : "LANdash ist nicht erreichbar. Bitte Verbindung prüfen.";
             };
             web.WebMessageReceived += (_, e) =>
@@ -131,7 +126,7 @@ sealed class PairingWindow : Window
         hint.Text = "LANdash-Anmeldung wird bestätigt …";
         try
         {
-            await browser.CoreWebView2.ExecuteScriptAsync(Request + (share.IsChecked == true ? "(true)" : "(false)"));
+            await browser.CoreWebView2.ExecuteScriptAsync(Request);
         }
         catch (Exception)
         {
@@ -139,10 +134,12 @@ sealed class PairingWindow : Window
         }
     }
 
+    const string LoginHint = "„LANlib verbinden“ ersetzt die bisherige LANlib-Anmeldung. Dein vollständiger Name erscheint im Client und in der lokalen Serverübersicht.";
+
     void Retry(string reason)
     {
         pending = false;
         authorize.IsEnabled = true;
-        hint.Text = reason;
+        hint.Text = reason + " " + LoginHint;
     }
 }

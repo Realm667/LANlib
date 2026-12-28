@@ -121,7 +121,7 @@ sealed partial class ExternalGateway
                     info.Offers?.Length > 4096 || info.Up < 0 || info.Down < 0) return Results.BadRequest();
                 // Never use addresses, listening ports or IDs supplied by an Internet client for routing.
                 return hub.Register(info with { Id = account.Id, Name = account.Name, Port = 0, Pin = "",
-                    Computer = null, RealName = null }, ctx.Connection.RemoteIpAddress, true);
+                    Computer = null }, ctx.Connection.RemoteIpAddress, true);
             }
         });
         app.MapPost("/signal", IResult (HttpContext ctx, RtcSignal signal) =>
