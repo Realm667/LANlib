@@ -11,7 +11,7 @@ public partial class Library
 {
     static readonly ConcurrentDictionary<(Guid Slot, int ProcessId), byte> activeScripts = new();
     readonly string root;
-    public const string DefaultFolder = "games";
+    public static string DefaultFolder => ClientProfile.Current.Games;
     public static string DefaultLocation => Path.Combine(AppContext.BaseDirectory, DefaultFolder);
     public string Location { get; }
     public string Root => root;

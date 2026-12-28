@@ -175,10 +175,17 @@ static class InternetChecks
             var catalog=await one.Catalog();
             var item=catalog.Single();
             var visibility="manage/"+item.Hash+"/visibility";
+            var tile="art/"+item.Hash+"/tile";
+            Check((await anonymous.GetAsync(tile)).StatusCode==HttpStatusCode.Unauthorized &&
+                (await client.GetAsync(tile)).Content.Headers.ContentType?.MediaType=="image/jpeg",
+                "Internetvorschau nur für angemeldete Clients");
             Check((await guest.PostAsJsonAsync(visibility,new {visible=false})).StatusCode==HttpStatusCode.Unauthorized &&
                 (await client.PostAsJsonAsync(visibility,new {visible=false})).StatusCode==HttpStatusCode.NotFound,
                 "Nur die Serververwaltung ändert die Sichtbarkeit");
             (await admin.PostAsJsonAsync(visibility,new {visible=false})).EnsureSuccessStatusCode();
+            Check((await client.GetAsync(tile)).StatusCode==HttpStatusCode.NotFound &&
+                (await admin.GetAsync(tile)).StatusCode==HttpStatusCode.NotFound,
+                "Ausgeblendete Vorschau bleibt auch nach Cache-Treffer gesperrt");
             Check((await one.Catalog()).Length==0 && (await lan.Catalog()).Length==0 &&
                 (await client.GetAsync("packages/"+item.Hash)).StatusCode==HttpStatusCode.NotFound &&
                 Package.Read<HashSet<string>>(Path.Combine(root,"hidden-games.json")).SetEquals(["lancade","sample"]),

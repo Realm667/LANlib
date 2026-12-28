@@ -1,18 +1,13 @@
-using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace LANlib;
 
 public partial class MainWindow
 {
-    readonly Dictionary<string, ImageSource> images = [];
     readonly SemaphoreSlim syncing = new(1, 1);
-    readonly SemaphoreSlim artworkSync = new(1, 1);
     PeerSession? peers;
     long sourceStart, peerStart;
 
@@ -42,7 +37,6 @@ public partial class MainWindow
                 peers = node;
             }
             peers.Catalog(catalog);
-            _ = LoadArtwork(catalog);
         }
         finally { syncing.Release(); }
     }
@@ -76,10 +70,11 @@ public partial class MainWindow
             }
         };
         tick.Start();
-        _ = LoadArtwork(catalog);
         Closed += async (_, _) =>
         {
             tick.Stop();
+            artworkClosed = true;
+            artworkHttp?.Dispose();
             if (peers != null) await peers.DisposeAsync();
         };
     }
@@ -112,91 +107,6 @@ public partial class MainWindow
     {
         Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14)
     });
-
-    static string ArtKey(Release item, string asset) => $"{item.Hash}-{item.Details?.Revision}-{asset}";
-
-    async Task LoadArtwork(Release[] games)
-    {
-        await artworkSync.WaitAsync();
-        try
-        {
-            if (games != catalog) return;
-            bool changed = false;
-            foreach (var game in games)
-            {
-                if (game.Details == null) continue;
-                async Task<bool> Load(string asset)
-                {
-                    var key = ArtKey(game, asset);
-                    if (images.ContainsKey(key) || await LoadImage(game, asset) is not { } image) return false;
-                    images[key] = image;
-                    images.Remove(ArtKey(game, "gray"));
-                    return true;
-                }
-                if (Sidecar.IsTitleArt(game.Details.TitleArt)) changed |= await Load("0");
-                if (Sidecar.IsLogo(game.Details.Logo)) changed |= await Load("logo");
-            }
-            if (changed && games == catalog) Render();
-
-            foreach (var game in games)
-            {
-                for (int i = 1; i <= (game.Details?.Screenshots.Length ?? 0); i++)
-                {
-                    if (!online || games != catalog) return;
-                    try { await ArtworkFile(game, i.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
-                    catch (Exception ex) { Debug.WriteLine(ex.Message); }
-                }
-            }
-            if (games == catalog && galleryIncomplete && GameView.IsVisible)
-            {
-                galleryKey = null;
-                Details();
-            }
-        }
-        finally { artworkSync.Release(); }
-    }
-
-    async Task<string?> ArtworkFile(Release game, string asset)
-    {
-        if (game.Details == null || !long.TryParse(game.Details.Revision, out _)) return null;
-        Connection.Validate(game);
-        var path = Path.Combine(data, ArtKey(game, asset) + ".img");
-        if (File.Exists(path)) return path;
-        if (prefs.Server == null || !online) return null;
-        using var client = prefs.Server.Open();
-        client.MaxResponseContentBufferSize = 16 * 1024 * 1024;
-        var bytes = await client.GetByteArrayAsync($"art/{game.Hash}/{asset}");
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            await File.WriteAllBytesAsync(temporary, bytes);
-            try { File.Move(temporary, path); }
-            catch (IOException) when (File.Exists(path)) { }
-        }
-        finally { File.Delete(temporary); }
-        return path;
-    }
-
-    async Task<ImageSource?> LoadImage(Release game, string asset)
-    {
-        try
-        {
-            if (await ArtworkFile(game, asset) is not { } path) return null;
-            return await Task.Run(() =>
-            {
-                using var input = File.OpenRead(path);
-                var bitmap = new BitmapImage();
-                bitmap.BeginInit();
-                bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                bitmap.DecodePixelWidth = 1000;
-                bitmap.StreamSource = input;
-                bitmap.EndInit();
-                bitmap.Freeze();
-                return bitmap;
-            });
-        }
-        catch (Exception ex) { Debug.WriteLine(ex.Message); return null; }
-    }
 
     bool checkingReadiness;
     long nextReadiness;

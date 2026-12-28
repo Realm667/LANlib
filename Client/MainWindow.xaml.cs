@@ -63,6 +63,7 @@ public partial class MainWindow : Window
         pending.RemoveAll(order => !next.Visible(order.Item.Game.Id));
         if (active != null && !next.Visible(active.Game.Id)) job?.Cancel();
         catalogRevision = revision;
+        failedTiles.Clear();
         online = true;
         catalogError = null;
     }
@@ -308,6 +309,8 @@ public partial class MainWindow : Window
     void Render()
     {
         activeOutline = null;
+        tileTargets.Clear();
+        tileQueue.Clear();
         try
         {
             installed = ClientCatalog.InstalledGames(library, cache);
@@ -409,6 +412,7 @@ public partial class MainWindow : Window
         selected ??= games.FirstOrDefault();
         Cards.Children.Clear();
         RenderLibrary(games);
+        ScheduleTiles();
         Hint.Visibility = games.Count > 0 || tab == LibraryTab.Downloads && pending.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
         Hint.Text = games.Count > 0 ? "" : tab != LibraryTab.Downloads && filter != new GameFilter() ?
             "Keine Treffer. Prüfe die Filter und die Angaben in den Spielmetadaten." : Search.Text.Length > 0 ? "Keine Treffer für diese Suche." :
@@ -429,9 +433,6 @@ public partial class MainWindow : Window
     {
         if (IsLoaded) Render();
     }
-
-    ImageSource Picture(Release game) => TileArtwork.Compose(
-        images.GetValueOrDefault(ArtKey(game, "0")), images.GetValueOrDefault(ArtKey(game, "logo")));
 
     enum GameAction { Download, Install, Play }
 
@@ -459,6 +460,7 @@ public partial class MainWindow : Window
     {
         if (e.OriginalSource != sender || e.ViewportWidth <= 0) return;
         var scroll = (ScrollViewer)sender;
+        if (scroll == LibraryScroll && (e.VerticalChange != 0 || e.ViewportWidthChange != 0)) ScheduleTiles();
         double gutter = Math.Max(0, scroll.ActualWidth - e.ViewportWidth);
         if (Math.Abs(scroll.Margin.Right + gutter) > .5) scroll.Margin = new Thickness(0, 0, -gutter, 0);
     }
@@ -501,12 +503,21 @@ public partial class MainWindow : Window
         var local = installed.GetValueOrDefault(game.Game.Id);
         var status = new TextBlock { FontSize = 13, FontWeight = FontWeights.Bold };
         ShowInstallation(status, NextAction(game), local != null);
-        var artwork = Picture(game);
+        var color = new ImageBrush { Stretch = Stretch.UniformToFill };
+        var grayscale = new ImageBrush { Stretch = Stretch.UniformToFill };
+        void SetArtwork(ImageSource artwork)
+        {
+            color.ImageSource = artwork;
+            if (local == null) grayscale.ImageSource = GrayTile(game, artwork);
+        }
+        var key = ArtKey(game, "tile");
+        if (images.TryGetValue(key, out var cached)) SetArtwork(cached);
+        tileTargets[key] = SetArtwork;
         var layers = new Grid();
         layout.Children.Add(new Border
         {
             Height = 122, CornerRadius = new CornerRadius(10, 10, 0, 0),
-            Child = layers, Background = new ImageBrush(artwork) { Stretch = Stretch.UniformToFill }
+            Child = layers, Background = color
         });
         layers.Children.Add(new Border
         {
@@ -560,12 +571,13 @@ public partial class MainWindow : Window
         if (local == null)
         {
             button.Opacity = .82;
-            var gray = new Border { CornerRadius = new CornerRadius(10, 10, 0, 0), Opacity = .3,
-                Background = new ImageBrush(GrayTile(game, artwork)) { Stretch = Stretch.UniformToFill },
+            const double desaturation = .5;
+            var gray = new Border { CornerRadius = new CornerRadius(10, 10, 0, 0), Opacity = desaturation,
+                Background = grayscale,
                 IsHitTestVisible = false };
             layers.Children.Insert(0, gray);
             button.MouseEnter += (_, _) => { Fade(button, 1, 180); Fade(gray, 0, 180); };
-            button.MouseLeave += (_, _) => { Fade(button, .82, 240); Fade(gray, .3, 240); };
+            button.MouseLeave += (_, _) => { Fade(button, .82, 240); Fade(gray, desaturation, 240); };
         }
         button.Click += (_, _) =>
         {

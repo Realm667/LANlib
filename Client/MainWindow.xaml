@@ -105,7 +105,7 @@
      </Border>
     </StackPanel></Viewbox>
    </DockPanel>
-   <ScrollViewer Grid.Row="1" ScrollChanged="ContentScrollChanged" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
+   <ScrollViewer x:Name="LibraryScroll" Grid.Row="1" ScrollChanged="ContentScrollChanged" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
     <StackPanel>
      <StackPanel Name="TransferList"/>
      <StackPanel Name="TableView"/>

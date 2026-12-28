@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Xml.Linq;
 using System.Security.Cryptography;
+using System.Windows.Media.Imaging;
 
 static void Check(bool success, string label)
 {
@@ -94,6 +95,15 @@ var serverExe = Path.Combine(runtime, staging ? "Server" : "", "LANlib.Server.ex
 var clientExe = Path.Combine(runtime, "client", "LANlib.exe");
 Check(File.Exists(serverExe) && File.Exists(clientExe), "Beide Testprogramme vorhanden");
 var content = Directory.CreateDirectory(Path.Combine(root, "fixture")).FullName;
+var profileRoot = Directory.CreateDirectory(Path.Combine(root, "profile")).FullName;
+var nextVersion = new Version(Updates.Current.Major, Updates.Current.Minor, Updates.Current.Build + 1);
+Check(ClientProfile.For(profileRoot, Updates.Current) == new ClientProfile("", "games") &&
+    ClientProfile.For(profileRoot, nextVersion) == new ClientProfile("", "games"), "Normales Profil bleibt bei Updates erhalten");
+File.WriteAllText(Path.Combine(profileRoot, "LANlib.test"), "");
+var testProfile = ClientProfile.For(profileRoot, Updates.Current);
+var nextProfile = ClientProfile.For(profileRoot, nextVersion);
+Check(testProfile.Suffix != nextProfile.Suffix && testProfile.Games != nextProfile.Games &&
+    testProfile == ClientProfile.For(profileRoot, Updates.Current), "Frisches Testprofil und leere Bibliothek nur bei Versionswechsel");
 File.WriteAllBytes(Path.Combine(content, "test.exe"), RandomNumberGenerator.GetBytes(18 * 1024 * 1024));
 Package.Write(Path.Combine(content, "lanlib.json"), new Game("probe", "Probe", "1.0.0", "test.exe"));
 Package.Pack(content, packages);
@@ -136,6 +146,17 @@ var logoFile = Path.Combine(Sidecar.Folder(probePath), "logo.png");
 File.Copy("Client/Assets/Room.png", logoFile);
 xml.SetElementValue("Logo", "logo.png");
 var withLogo = Sidecar.Parse(probePath, xml);
+using (var previews = new TilePreviews())
+{
+    var jpeg = await previews.Get(probePath, "test", withLogo, default);
+    Check(jpeg != null && ReferenceEquals(jpeg, await previews.Get(probePath, "test", withLogo, default)),
+        "Unveränderte Vorschau im Servercache");
+    var changed = withLogo with { Revision = "new", Logo = null };
+    var background = await previews.Get(probePath, "test", changed, default);
+    Check(background != null && !background.SequenceEqual(jpeg!), "Neue Bildrevision ersetzt Vorschau mit Logo");
+    Check(await previews.Get(probePath, "test", changed with { Revision = "empty", TitleArt = "" }, default) == null,
+        "Keine Kachel ohne Bilddateien");
+}
 File.SetLastWriteTimeUtc(logoFile, File.GetLastWriteTimeUtc(logoFile).AddMinutes(-1));
 Check(withLogo.Revision != Sidecar.Parse(probePath, xml).Revision, "Geändertes Logo erneuert den Bildcache");
 Check((string?)xml.Element("Status") == "Offen", "Neue Spiele starten mit Status Offen");
@@ -197,6 +218,11 @@ try
         "Katalog liefert den optionalen Hinweis nach einem Paketupdate");
     using (var artClient = connection.Open())
     {
+        var tile = await artClient.GetByteArrayAsync($"art/{probe.Hash}/tile");
+        var decoded = new JpegBitmapDecoder(new MemoryStream(tile), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        var originalBytes = new FileInfo(logoFile).Length + new FileInfo(Sidecar.Asset(probePath, "titleart.png")).Length;
+        Check(decoded.Frames[0] is { PixelWidth: 630, PixelHeight: 345 } && tile.Length < originalBytes / 4,
+            $"Kachel mit Logo als JPEG, 630 × 345, {tile.Length} statt {originalBytes} Bytes");
         Check(probe.Details?.Logo == "logo.png" && (await artClient.GetByteArrayAsync($"art/{probe.Hash}/logo"))
             .SequenceEqual(File.ReadAllBytes(logoFile)), "Logo bleibt bei Paketupdate erhalten und wird separat geladen");
         Check((await artClient.GetAsync($"art/{initial.Hash}/logo")).StatusCode == System.Net.HttpStatusCode.NotFound &&

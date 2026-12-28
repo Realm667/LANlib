@@ -10,7 +10,7 @@ public partial class MainWindow
 {
     string? galleryKey;
     int galleryGeneration;
-    bool galleryOnline, galleryIncomplete;
+    bool galleryOnline;
     readonly List<(ImageSource Image, string Caption)> gallery = [];
     int imageIndex;
 
@@ -51,7 +51,6 @@ public partial class MainWindow
         LibraryView.Visibility = Visibility.Visible;
         galleryGeneration++;
         galleryKey = null;
-        galleryIncomplete = false;
         Thumbnails.Children.Clear();
         gallery.Clear();
         Cover.Background = null;
@@ -189,7 +188,7 @@ public partial class MainWindow
         Repair.IsEnabled = Reset.IsEnabled = GameStorage.IsEnabled = job == null;
 
         var key = ArtKey(game, "0");
-        var tile = images.ContainsKey(key) || images.ContainsKey(ArtKey(game, "logo")) ? Picture(game) : room;
+        var tile = images.GetValueOrDefault(ArtKey(game, "full")) ?? images.GetValueOrDefault(ArtKey(game, "tile")) ?? room;
         Cover.Background = new ImageBrush(tile) { Stretch = Stretch.Uniform };
         if (galleryKey == key && (galleryOnline || !online))
         {
@@ -210,7 +209,7 @@ public partial class MainWindow
         gallery.Add((cover, "Titelgrafik"));
         imageIndex = 0;
         GameArt.Source = cover;
-        galleryIncomplete = false;
+        _ = LoadCover(game, generation);
         int count = game.Details?.Screenshots.Length ?? 0;
         GalleryStatus.Text = count == 0 ? "Keine Screenshots hinterlegt." : "Screenshots werden geladen …";
         GalleryStatus.Visibility = Visibility.Visible;
@@ -232,8 +231,7 @@ public partial class MainWindow
             button.Click += (_, _) => ShowImage(index);
             Thumbnails.Children.Add(button);
         }
-        galleryIncomplete = gallery.Count - 1 < count;
-        if (galleryIncomplete && gallery.Count == 1)
+        if (count > 0 && gallery.Count == 1)
             GalleryStatus.Text = online ? "Screenshots nicht verfügbar." : "Keine Screenshots lokal verfügbar.";
         int extra = gallery.Count - 1 - Thumbnails.Columns;
         if (extra > 0)

@@ -78,6 +78,16 @@ static class Hosting
             }
             catch (InvalidDataException) { return Results.NotFound(); }
         }
+        var previews = new TilePreviews();
+        app.Lifetime.ApplicationStopped.Register(previews.Dispose);
+        app.MapGet("/art/{hash}/tile", async Task<IResult> (string hash, CancellationToken cancel) =>
+        {
+            if (!catalog.Files.TryGetValue(hash, out var item) || !catalog.Visible(item.Info.Game.Id) ||
+                item.Info.Details is not { } details) return Results.NotFound();
+            var jpeg = await previews.Get(item.Path, hash, details, cancel);
+            return jpeg == null || !catalog.Visible(item.Info.Game.Id) ? Results.NotFound() :
+                Results.File(jpeg, "image/jpeg");
+        });
         app.MapGet("/art/{hash}/{asset}", (string hash, string asset) => Artwork(hash, asset, false));
         admin?.MapGet("/manage/{hash}/art/{asset}", (string hash, string asset) => Artwork(hash, asset, true));
         app.MapGet("/games", (HttpContext context) =>

@@ -6,18 +6,10 @@ namespace LANlib;
 public partial class App : Application
 {
     Mutex? instance;
-    static readonly string ProfileSuffix = TestProfileSuffix();
+    static readonly string ProfileSuffix = ClientProfile.Current.Suffix;
     internal static readonly string ClientData = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LANlib", "Client" + ProfileSuffix);
     static readonly string PipeName = "LANlib.Play." + System.Diagnostics.Process.GetCurrentProcess().SessionId + ProfileSuffix;
-
-    static string TestProfileSuffix()
-    {
-        var folder = AppContext.BaseDirectory;
-        if (!System.IO.File.Exists(System.IO.Path.Combine(folder, "LANlib.test"))) return "";
-        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(folder.ToUpperInvariant()));
-        return "-Test-" + Convert.ToHexString(hash.AsSpan(0, 8));
-    }
 
     internal static bool IsTest => ProfileSuffix.Length != 0;
     static bool ValidId(string id) => System.Text.RegularExpressions.Regex.IsMatch(id, @"\A[a-z0-9][a-z0-9_-]{0,59}\z");
