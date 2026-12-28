@@ -15,7 +15,7 @@ function drop(link){
 function create(peer,key,sender){
  if(links.size>=32||!allowed.has(peer))throw Error();
  const pc=new RTCPeerConnection({iceServers:localTest?[]:[{urls:'stun:stun.cloudflare.com:3478'}]});
- const link={pc,peer,key,sender,pending:new Map(),ice:[],last:Date.now()};
+ const link={pc,peer,key,sender,pending:new Map(),ice:[],last:Date.now(),confirmed:0,ping:0};
  links.set(key,link);
  function signal(data){host({kind:'signal',peer,data:JSON.stringify({key,...data})})}
  const candidates=[];
@@ -41,13 +41,19 @@ function create(peer,key,sender){
    if(typeof event.data!=='string'||event.data.length>15000||!allowed.has(peer))return;
    try{
     const msg=JSON.parse(event.data),id=msg.id;
+    if(!sender&&msg.ping===true){
+     link.confirmed=link.last=Date.now();
+     dc.send('{"pong":true}');return;
+    }
+    if(sender&&msg.pong===true&&link.ping){link.confirmed=link.last=Date.now();return}
     if(typeof id!=='string'||!/^[a-f0-9]{32}$/.test(id))return;
-    link.last=Date.now();
     if(sender){
      if(!link.pending.has(id))return;
+     link.confirmed=link.last=Date.now();
      if(msg.end||msg.error)link.pending.delete(id);
      host({kind:msg.error?'fail':'part',peer,id,data:msg.data,end:!!msg.end});
     }else if(typeof msg.hash==='string'&&/^[A-F0-9]{64}$/.test(msg.hash)&&Number.isSafeInteger(msg.index)){
+     link.confirmed=link.last=Date.now();
      host({kind:'request',peer,id,key,hash:msg.hash,index:msg.index});
     }
    }catch{}
@@ -78,6 +84,26 @@ async function receive(peer,json){
   if(pc.remoteDescription)await pc.addIceCandidate(candidate);
   else if(link.ice.length<40)link.ice.push(candidate);
  }
+}
+// Check an actual packages channel. Reuse it for downloads, never request a package for a test.
+let partner=null,retryAt=0;
+function checkPeer(target,initiate){
+ const now=Date.now();
+ if(target!==partner){partner=target;retryAt=0}
+ if(initiate&&allowed.has(target)){
+  let link=outgoing.get(target);
+  if(link&&!link.pending.size&&now-link.last>30000){drop(link);link=null}
+  if(!link&&now>=retryAt){
+   retryAt=now+45000;
+   try{link=create(target,crypto.randomUUID(),true)}catch{}
+  }
+  if(link?.dc.readyState==='open'&&now-link.ping>=10000&&link.dc.bufferedAmount<524288){
+   try{link.dc.send('{"ping":true}');link.ping=now}catch{}
+  }
+ }
+ const active=Array.from(links.values()).find(l=>l.dc?.readyState==='open'&&
+  l.pc.connectionState==='connected'&&now-l.confirmed<20000&&allowed.has(l.peer));
+ host({kind:'contact',peer:active?.peer??null});
 }
 // Exchange a message in both directions without contacting STUN or another PC.
 async function probeChannel(){
@@ -110,6 +136,7 @@ chrome.webview.addEventListener('message',async event=>{
   if(event.data.local)localTest=true;
   allowed=new Set(peers);
   for(const link of links.values())if(!allowed.has(link.peer))drop(link);
+  checkPeer(event.data.partner,event.data.initiate);
   return;
  }
  if(!allowed.has(peer))return;

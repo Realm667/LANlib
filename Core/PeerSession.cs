@@ -107,6 +107,7 @@ public sealed partial class PeerSession : IAsyncDisposable
             catch (Exception e) { UploadError = "Upload nicht verfügbar · " + e.GetBaseException().Message; }
         }
         await Announce();
+        if (options.Enabled && !IsExternal && port != 0) monitor = MonitorLan();
         loop = Heartbeat();
     }
 
@@ -153,7 +154,8 @@ public sealed partial class PeerSession : IAsyncDisposable
                 UploadError != "" ? UploadError : Message, InstalledHashes, ReadyHashes,
                 identity?.RealName, identity == null ? null : Environment.MachineName, identity?.Color, avatar,
                 Updates.Current.ToString(), updates?.RequiredVersion, OutdatedHashes, activeHash, Interlocked.Read(ref completedBytes),
-                internet != null && BackgroundAllowed, identity?.LandashSignedIn ?? false);
+                internet != null && BackgroundAllowed && internet.State != PeerState.Unavailable,
+                identity?.LandashSignedIn ?? false, ReportPeerState(), options.ServerOnly);
             using var response = await tracker.PostAsJsonAsync("presence", presence, stop.Token);
             response.EnsureSuccessStatusCode();
             directory = await response.Content.ReadFromJsonAsync<DirectoryReply>(stop.Token);
@@ -166,7 +168,12 @@ public sealed partial class PeerSession : IAsyncDisposable
         finally
         {
             update.Release();
-            internet?.Allow(Enabled && directory is {} current ? current.Peers.Select(p => p.Id).ToArray() : []);
+            if (internet != null)
+            {
+                if (Enabled && directory is {} current)
+                    internet.Allow(current.Peers.Select(p => p.Id).ToArray(), current.RtcProbe, current.RtcInitiator);
+                else internet.Allow([]);
+            }
         }
     }
 
@@ -212,6 +219,7 @@ public sealed partial class PeerSession : IAsyncDisposable
         stop.Cancel();
         internet?.Allow([]);
         if (loop != null) await loop;
+        if (monitor != null) await monitor;
         if (internet != null) await internet.DisposeAsync();
         if (host != null)
         {

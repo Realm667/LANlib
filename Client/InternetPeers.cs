@@ -35,6 +35,25 @@ sealed class InternetPeers(Grid parent, string folder) : IInternetPeers
     readonly ConcurrentDictionary<(Guid, string), TaskCompletionSource> sending = new();
     readonly SemaphoreSlim signalOrder = new(1,1);
     volatile Guid[] allowed = [];
+    sealed record ProbePlan(Guid? Partner, bool Initiate, long Since);
+    volatile ProbePlan plan = new(null, false, 0);
+    sealed record Contact(Guid Peer, long At);
+    volatile Contact? contact;
+    public PeerState State
+    {
+        get
+        {
+            if (ready.Task.IsFaulted) return PeerState.Unavailable;
+            if (!ready.Task.IsCompletedSuccessfully) return PeerState.Checking;
+            var peers = allowed;
+            if (peers.Length == 0) return PeerState.NoPeer;
+            long now = Environment.TickCount64;
+            if (contact is {} c && now - c.At < 7000 && peers.Contains(c.Peer)) return PeerState.Reachable;
+            var test = plan;
+            if (test.Partner == null) return PeerState.Unconfirmed;
+            return now - test.Since < 22000 ? PeerState.Checking : PeerState.Unreachable;
+        }
+    }
     long heartbeat;
     WebView2? view;
     HttpClient? client;
@@ -122,13 +141,23 @@ sealed class InternetPeers(Grid parent, string folder) : IInternetPeers
         }
     }
 
-    public void Allow(Guid[] peers)
+    public void Allow(Guid[] peers, Guid? probePeer = null, bool initiate = false)
     {
+        if (probePeer is {} target && !peers.Contains(target)) probePeer = null;
+        if (plan.Partner != probePeer || plan.Initiate != initiate)
+            plan = new(probePeer, initiate, Environment.TickCount64);
+        if (contact is {} c && !peers.Contains(c.Peer)) contact = null;
         allowed = peers;
         Interlocked.Exchange(ref heartbeat, Environment.TickCount64);
         foreach (var req in requests.Values)
             if (!peers.Contains(req.Peer)) req.Done.TrySetCanceled();
-        if (ready.Task.IsCompletedSuccessfully) Post(new { kind = "allow", peers });
+        if (ready.Task.IsCompletedSuccessfully) UpdatePeers();
+    }
+
+    void UpdatePeers()
+    {
+        var test = plan;
+        Post(new { kind = "allow", peers = allowed, local = LocalTest, partner = test.Partner, initiate = test.Initiate });
     }
 
     void Post(object message)
@@ -174,7 +203,14 @@ sealed class InternetPeers(Grid parent, string folder) : IInternetPeers
             var msg = doc.RootElement;
             string kind = msg.GetProperty("kind").GetString()!;
             if (kind == "probe") { probe?.TrySetResult(msg.GetProperty("ok").GetBoolean()); return; }
-            if (kind == "ready") { Post(new { kind = "allow", peers = allowed, local = LocalTest }); ready.TrySetResult(); return; }
+            if (kind == "ready") { ready.TrySetResult(); UpdatePeers(); return; }
+            if (kind == "contact")
+            {
+                var value = msg.GetProperty("peer");
+                contact = value.ValueKind == JsonValueKind.String && value.TryGetGuid(out var other) && allowed.Contains(other)
+                    ? new(other, Environment.TickCount64) : null;
+                return;
+            }
             var peer = msg.GetProperty("peer").GetGuid();
             if (!allowed.Contains(peer)) return;
             if (kind == "signal")

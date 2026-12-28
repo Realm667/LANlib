@@ -6,7 +6,8 @@ public interface IInternetPeers : IAsyncDisposable
 {
     void Start(Connection server, Func<Guid, string, int, CancellationToken, Task<byte[]?>> read,
         Func<Guid, int, CancellationToken, ValueTask> throttle);
-    void Allow(Guid[] peers);
+    void Allow(Guid[] peers, Guid? probePeer = null, bool initiate = false);
+    PeerState State { get; }
     Task Read(Guid peer, string hash, int block, byte[] output, CancellationToken token);
 }
 

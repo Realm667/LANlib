@@ -323,9 +323,10 @@ static class WindowChecks
                             "Kontextmenü blendet Spiel wieder ein");
                         if ((await connection.Catalog()).Single().Hash!=hash) throw new Exception("Paket nicht eingeblendet");
                         await Until($"$('version').textContent==='Server {Updates.Current}'", "Laufende Serverversion im eigenständigen Betrieb");
-                        var pc = new Presence(Guid.NewGuid(), "Spieler", 0, "", [], null, 0, 0, 0, "", LandashSignedIn: true);
-                        foreach (var client in new[] { pc, pc with { Id = Guid.NewGuid(), Name = "Alex", ClientVersion = "0.4.2", LandashSignedIn = null },
-                            pc with { Id = Guid.NewGuid(), Name = "Kim", ClientVersion = Updates.Current.ToString(), LandashSignedIn = false } })
+                        var pc = new Presence(Guid.NewGuid(), "Spieler", 0, "", [], null, 0, 0, 0, "", LandashSignedIn: true, PeerStatus: PeerState.Disabled);
+                        foreach (var client in new[] { pc, pc with { Id = Guid.NewGuid(), Name = "Alex", ClientVersion = "0.4.2", LandashSignedIn = null, PeerStatus = null },
+                            pc with { Id = Guid.NewGuid(), Name = "Kim", ClientVersion = Updates.Current.ToString(), LandashSignedIn = false,
+                                Port = 8744, Pin = new string('A',64), PeerStatus = PeerState.Reachable } })
                             (await local.PostAsJsonAsync("presence", client)).EnsureSuccessStatusCode();
                         await Until($"document.querySelector('#clients .pending')?.textContent==='Update auf {Updates.Current} ausstehend' && " +
                             "document.querySelector('#clients .current')?.textContent==='Aktuell' && $('clients').textContent.includes('Client-Version unbekannt')",
@@ -333,18 +334,32 @@ static class WindowChecks
                         await Until("['Spieler|Angemeldet','Kim|Gast','Alex|Keine Angabe'].every(pair=>Array.from($('clients').rows).some(r=>" +
                             "r.querySelector('.connectionType')?.textContent==='LAN' && r.querySelector('b').textContent+'|'+r.querySelector('.clientLogin span')?.textContent===pair))",
                             "Verbundene PCs zeigen LAN und LANdash-Status direkt in der Übersicht");
+                        await Until("['Spieler|Deaktiviert','Kim|Erreichbar','Alex|Keine Angabe'].every(pair=>Array.from($('clients').rows).some(r=>" +
+                            "r.querySelector('.peerStatus')?.textContent.includes('P2P · LAN') && r.querySelector('b').textContent+'|'+r.querySelector('.peerStatus span')?.textContent===pair))",
+                            "P2P im LAN unterscheidet deaktiviert, erreichbar und ältere Clients");
+                        await Until("""
+                            (() => {
+                              const test = (state,external=true,serverOnly=false)=>peerStatus({peerStatus:state,external,serverOnly});
+                              return test('Unreachable').querySelector('.warn')?.textContent==='Nicht erreichbar' &&
+                                     test('ServerOnly').textContent.includes('Nur Server') &&
+                                     test('Reachable',false,true).textContent.includes('Nur Upload') &&
+                                     !test('LocalOnly',false).querySelector('.ok') && !test('NoPeer').querySelector('.ok')
+                            })()
+                            """, "Fehlgeschlagener Test, Serverbezug und unbestätigte Erreichbarkeit getrennt");
                         window.Width = 940;
                         await Task.Delay(350);
                         await Until("""
                             (()=>{
                               const list=data.network.clients;
-                              list.push({...list[0],id:'external-test',name:'Sam',external:true,landashSignedIn:true,clientVersion:data.version,updateVersion:null});
+                              list.push({...list[0],id:'external-test',name:'Sam',external:true,landashSignedIn:true,clientVersion:data.version,updateVersion:null,peerStatus:'Reachable'});
                               try { clients() } finally { list.pop() }
                               const row=$('clients').lastElementChild;
                               return row.querySelector('.connectionType')?.textContent==='Internet' &&
+                                row.querySelector('.peerStatus')?.textContent.includes('WebRTC') &&
+                                row.querySelector('.peerStatus .ok')?.textContent==='Erreichbar' &&
                                 row.querySelector('.clientLogin')?.textContent==='LANdash · Angemeldet' &&
                                 row.querySelector('.profile').textContent.split('Internet').length===2 &&
-                                Array.from($('clients').rows).every(r=>r.cells[0].scrollWidth<=r.cells[0].clientWidth)
+                                Array.from($('clients').rows).every(r=>Array.from(r.cells).every(c=>c.scrollWidth<=c.clientWidth))
                             })()
                             """, "Internetkennzeichnung ohne doppelte Angabe im schmalen Serverfenster");
                         using (var image = File.Create(".test/server-connected-pcs.png"))

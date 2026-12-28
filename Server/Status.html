@@ -61,6 +61,11 @@ td b{font-weight:600}td small{font-size:12px;margin-top:3px}
 .clientVersion{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;margin-top:5px;font-size:13px;font-weight:600}
 .clientVersion .current{color:var(--green)}
 .clientVersion .pending{color:#ffda80}
+.peerStatus{margin-top:8px;font-size:12px;line-height:1.4;color:var(--muted);cursor:help}
+.peerStatus span{display:block;font-weight:600}
+.peerStatus span:before{content:'';display:inline-block;width:7px;height:7px;margin-right:5px;border-radius:50%;background:currentColor;vertical-align:1px}
+.peerStatus .ok{color:var(--green)}
+.peerStatus .waiting{color:#ffda80}
 .empty{padding:30px 12px;color:var(--muted);text-align:center}
 
 footer{padding:0 2px}#notice,#errors,#formError,#deleteError{color:#ffda80;overflow-wrap:anywhere}
@@ -532,6 +537,31 @@ function lanDashStatus(c){
  if(c.landashSignedIn==null)status.title='Dieser Client meldet keinen LANdash-Status.';
  return status
 }
+function peerStatus(c){
+ const route=c.external?'WebRTC':'LAN',box=node('div','P2P · '+route);
+ box.className='peerStatus';
+ const labels={
+  Reachable:['Erreichbar','ok',c.external?'Mit mindestens einem anderen Internet-Client wurden Daten direkt ausgetauscht.':'Der LAN-Server hat diesen PC über TCP 8744 erreicht.'],
+  Unreachable:['Nicht erreichbar','warn',c.external?'Kein Datenaustausch mit dem Testpartner. LANlib versucht es erneut.':'Der Rücktest des Servers auf TCP 8744 ist fehlgeschlagen. Prüfe den Systemcheck im Client.'],
+  Checking:['Prüfung läuft','waiting','Die direkte Verbindung wird geprüft.'],
+  NoPeer:['Kein Gegenüber','', 'Für den WebRTC-Test wird ein zweiter Internet-Client mit aktivem P2P benötigt.'],
+  LocalOnly:['Lokal bereit','waiting','Client und Server laufen auf demselben PC. Die Erreichbarkeit aus dem LAN ist ungeprüft.'],
+  Unavailable:['Nicht verfügbar','warn',c.external?'WebRTC konnte nicht gestartet werden.':'Der Client kann auf TCP 8744 keine Verbindungen annehmen.'],
+  Unconfirmed:['Unbestätigt','waiting','Es liegt kein aktuelles Prüfergebnis vor.'],
+  ServerDisabled:['Zentral aus','', 'P2P ist am Server für alle Clients deaktiviert.'],
+  Disabled:['Deaktiviert','', 'P2P ist im Client deaktiviert.'],
+  ServerOnly:['Nur Server','', 'Dieser Client lädt ausschließlich vom Server.'],
+  Paused:['Pausiert','', 'Dieser Client hat die Freigabe vorübergehend pausiert.'],
+  Unknown:['Keine Angabe','', 'Dieser Client meldet noch keinen P2P-Status.']
+ };
+ const [text,style,hint]=labels[c.peerStatus]||labels.Unknown;
+ const state=node('span',text);state.className=style;
+ box.append(state);box.title=hint;
+ if(!c.external&&c.serverOnly&&c.peerStatus==='Reachable'){
+  box.append(node('small','Nur Upload'));box.title+=' Downloads erfolgen nur vom Server.'
+ }
+ return box
+}
 function clients(){
  const list=data.network.clients;
  $('pcs').textContent=list.length;$('noClients').hidden=!!list.length;
@@ -552,7 +582,7 @@ function clients(){
   login.className='clientLogin muted';login.append(lanDashStatus(c));
   identity.append(clientProfile(c),login,version);
   const rate=n=>(n/1048576).toLocaleString('de',{maximumFractionDigits:1});
-  tr.insertCell().append(node('div',c.activity||c.status||'Verbunden'),node('small','↓ '+rate(c.down)+' ↑ '+rate(c.up)+' MB/s'));
+  tr.insertCell().append(node('div',c.activity||c.status||'Verbunden'),node('small','↓ '+rate(c.down)+' ↑ '+rate(c.up)+' MB/s'),peerStatus(c));
   tr.title=c.games.join('\n');return tr
  }))
 }

@@ -7,6 +7,12 @@ namespace LANlib;
 public record Sharing(bool Enabled = true, bool ServerOnly = false, int Download = 0, int Upload = 0,
     bool ReducePlaying = true, bool Background = true);
 public record Policy(bool Enabled = true, int ServerLimit = 0);
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<PeerState>))]
+public enum PeerState
+{
+    Unknown, Disabled, ServerDisabled, ServerOnly, Paused, Checking, LocalOnly,
+    NoPeer, Unconfirmed, Unreachable, Reachable, Unavailable
+}
 public record Stock(string Hash, byte[]? Map = null)
 {
     public bool Has(int index) => Map == null || (index / 8 < Map.Length && (Map[index / 8] & (1 << (index % 8))) != 0);
@@ -25,14 +31,15 @@ public record Presence(Guid Id, string Name, int Port, string Pin, Stock[] Offer
     string? ClientVersion = null, string? UpdateVersion = null, string[]? Outdated = null,
     string? ActiveHash = null, long CompletedBytes = 0, bool Rtc = false,
     // Display only. Older LAN clients do not report the profile state.
-    bool? LandashSignedIn = null);
+    bool? LandashSignedIn = null, PeerState? PeerStatus = null, bool ServerOnly = false);
 public record Source(Guid Id, string Address, int Port, string Pin, Stock[] Offers);
 public record DirectoryReply(bool Enabled, Source[] Peers, string Key,
-    Guid? AvatarId = null, string? CatalogRevision = null);
+    Guid? AvatarId = null, string? CatalogRevision = null, Guid? RtcProbe = null, bool RtcInitiator = false);
 public record ClientInfo(Guid Id, string Name, string Address, string[] Games, string? Activity,
     long Down, long Up, string Status, string[]? Installed = null, string[]? Ready = null, string[]? Complete = null,
     string? ClientVersion = null, string? UpdateVersion = null, string[]? Outdated = null,
-    string? ActiveHash = null, long CompletedBytes = 0, bool External = false, bool? LandashSignedIn = null)
+    string? ActiveHash = null, long CompletedBytes = 0, bool External = false, bool? LandashSignedIn = null,
+    PeerState PeerStatus = PeerState.Unknown, bool ServerOnly = false)
 {
     // Only the local server window needs these fields. The public status endpoint omits them.
     [System.Text.Json.Serialization.JsonIgnore] public string? RealName { get; init; }

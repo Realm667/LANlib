@@ -97,7 +97,8 @@ sealed class NetworkHub
                 var rtc = policy.Enabled && info.Rtc ? members.Values.Where(m => m.External && m.Info.Rtc &&
                     m.Info.Id != info.Id && m.Seen > DateTime.UtcNow.AddSeconds(-8))
                     .Select(m => new Source(m.Info.Id, "", 0, "", m.Info.Offers)).ToArray() : [];
-                return Results.Json(new DirectoryReply(policy.Enabled, rtc, "", avatar?.Id, catalog.Revision));
+                var (partner, initiate) = ProbePartner(info, rtc);
+                return Results.Json(new DirectoryReply(policy.Enabled, rtc, "", avatar?.Id, catalog.Revision, partner, initiate));
             }
             Source[] peers = policy.Enabled ? members.Values
                 .Where(m => !m.External && m.Info.Id != info.Id && m.Info.Port > 0 && m.Info.Offers.Length > 0 &&
@@ -105,6 +106,36 @@ sealed class NetworkHub
                 .Select(m => new Source(m.Info.Id, m.Address, m.Info.Port, m.Info.Pin, m.Info.Offers)).ToArray() : [];
             return Results.Json(new DirectoryReply(policy.Enabled, peers, key, avatar?.Id, catalog.Revision));
         }
+    }
+
+    // Pair compatible clients for a single data channel per pair, even without any shared packages.
+    // A final unpaired client initiates one additional link to the first client.
+    (Guid? Target, bool Initiate) ProbePartner(Presence info, Source[] peers)
+    {
+        if (peers.Length == 0 || info.PeerStatus is null or PeerState.Unavailable) return (null, false);
+        var ids = peers.Where(p => members[p.Id].Info.PeerStatus is not (null or PeerState.Unavailable))
+            .Select(p => p.Id).Append(info.Id).Order().ToArray();
+        if (ids.Length < 2) return (null, false);
+        int index = Array.IndexOf(ids, info.Id);
+        if (index % 2 == 1) return (ids[index - 1], false);
+        return (ids[(index + 1) % ids.Length], true);
+    }
+
+    PeerState PeerStatus(Member member, int rtcCount, DateTime cutoff)
+    {
+        var info = member.Info;
+        if (!policy.Enabled) return PeerState.ServerDisabled;
+        if (info.PeerStatus is not { } state || !Enum.IsDefined(state)) return PeerState.Unknown;
+        if (state is PeerState.Disabled or PeerState.Paused or PeerState.Unavailable) return state;
+        if (member.Seen < cutoff) return PeerState.Unconfirmed;
+        if (member.External)
+        {
+            if (info.ServerOnly) return PeerState.ServerOnly;
+            if (!info.Rtc || state == PeerState.LocalOnly) return PeerState.Unconfirmed;
+            if (rtcCount < 2) return PeerState.NoPeer;
+        }
+        else if (info.Port == 0 || info.Pin.Length != 64) return PeerState.Unavailable;
+        return state;
     }
 
     // Only the calling LAN client's registered listener. Never take a destination from the request.
@@ -153,6 +184,8 @@ sealed class NetworkHub
         lock (sync)
         {
             Expire();
+            var cutoff = DateTime.UtcNow.AddSeconds(-8);
+            int rtcCount = members.Values.Count(m => m.External && m.Info.Rtc && m.Seen >= cutoff);
             return new(policy, saved, members.Values.Select(m =>
             {
                 var info = m.Info;
@@ -162,7 +195,7 @@ sealed class NetworkHub
                     info.Status,
                     info.Installed, info.Ready, info.Offers.Where(o => o.Map == null).Select(o => o.Hash).ToArray(),
                     info.ClientVersion, info.UpdateVersion, info.Outdated, info.ActiveHash, info.CompletedBytes, m.External,
-                    m.External ? true : info.LandashSignedIn)
+                    m.External ? true : info.LandashSignedIn, PeerStatus(m, rtcCount, cutoff), info.ServerOnly)
                     { RealName = info.RealName, Computer = info.Computer, PlayerColor = info.PlayerColor, Avatar = info.Avatar };
             }).ToArray());
         }

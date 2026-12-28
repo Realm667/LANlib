@@ -219,6 +219,12 @@ Das Windows-Programm verwendet dieselbe Oberfläche wie **https://RECHNERNAME:87
 
 Unter **Übersicht → Verbundene PCs** steht neben dem Spielernamen **LAN** oder **Internet**. Die Zeile **LANdash** zeigt **Angemeldet**, **Gast** oder **Keine Angabe**, wenn der Client keinen Anmeldestatus meldet. Das gilt im Serverfenster und im Browser.
 
+Ab 0.4.42 zeigt die Spalte **Aktivität** unter der Übertragungsrate den P2P-Status. Fahre für eine Erklärung mit der Maus über die Anzeige.
+
+- **P2P · LAN** meldet **Erreichbar**, wenn der Server den Client über TCP 8744 erreicht hat. Der Client fordert den Rücktest beim Verbinden und danach etwa alle 45 Sekunden an. **Lokal bereit** bedeutet, dass beide Programme auf demselben PC laufen und der Empfang aus dem LAN noch ungeprüft ist.
+- **P2P · WebRTC** meldet **Erreichbar** nach einem direkten Datenaustausch mit mindestens einem anderen Internet-Client. Der Server bildet dafür bei aktivem P2P Testpaare. Sie tauschen auch ohne Download kurze Nachrichten über den Datenkanal aus. Eine erfolgreiche Prüfung gilt für diese Verbindung. **Kein Gegenüber** bedeutet, dass ein zweiter Client mit aktivem WebRTC fehlt.
+- **Nicht erreichbar** weist auf einen fehlgeschlagenen Test hin. Auch eine Pause, deaktiviertes P2P und der reine Serverbezug sind erkennbar. Ältere Clients ohne Statusmeldung zeigen **Keine Angabe**.
+
 Außerdem siehst du die laufende Client-Version, den Update-Status und die Übertragungsraten. **Aktuell** bedeutet, dass weder der Server noch der Client eine neuere Version gemeldet hat. **Update auf … ausstehend** nennt die höhere Version aus dem LAN oder der Updateprüfung des Clients. Die Meldung bleibt bis zum Start der neuen Version sichtbar. Clients vor 0.4.17 melden ihre Version noch nicht. Bei ihnen steht **Client-Version unbekannt**.
 
 Für die Anmeldung über **landash.dg-media.com** verwendest du den Nickname oder die E-Mail-Adresse und das Passwort eines LANdash-Admins. Prüfe vor der Passworteingabe den Zertifikat-Fingerabdruck am Server. Im eigenständigen Programm zeigt der Online-Status beim Überfahren mit der Maus den Fingerabdruck. Im Dienstbetrieb findest du ihn unter **%ProgramData%\LANlib\Server\Fingerprint.txt**. LANlib prüft die Anmeldung über HTTPS bei LANdash und speichert das Passwort nicht. Für die Anmeldung braucht der Server eine Internetverbindung.

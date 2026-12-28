@@ -11,6 +11,35 @@ public enum LanPeerState
 public sealed partial class PeerSession
 {
     public const int LanPort = 8744;
+    Task? monitor;
+    volatile PeerState lanStatus = PeerState.Checking;
+    long lastCheck;
+
+    PeerState ReportPeerState()
+    {
+        if (!options.Enabled) return PeerState.Disabled;
+        if (!BackgroundAllowed) return PeerState.Paused;
+        if (IsExternal) return options.ServerOnly ? PeerState.ServerOnly : internet?.State ?? PeerState.Unavailable;
+        if (port == 0) return PeerState.Unavailable;
+        return Enabled && Environment.TickCount64 - Interlocked.Read(ref lastCheck) < 60000
+            ? lanStatus : PeerState.Checking;
+    }
+
+    // Keep probes independent of presence updates and package transfers.
+    async Task MonitorLan()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        try
+        {
+            do
+            {
+                if (!Enabled) lanStatus = PeerState.Checking;
+                else if (lanStatus == PeerState.Checking || Environment.TickCount64 - Interlocked.Read(ref lastCheck) >= 45000)
+                    await CheckLan();
+            } while (await timer.WaitForNextTickAsync(stop.Token));
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+    }
 
     internal static async Task<bool> VerifyListener(IPAddress address, int port, Guid id, string pin, string key,
         CancellationToken token)
@@ -38,6 +67,22 @@ public sealed partial class PeerSession
     };
 
     public async Task<LanPeerState> CheckLan()
+    {
+        var result = await TestLan();
+        lanStatus = result switch
+        {
+            LanPeerState.Reachable => PeerState.Reachable,
+            LanPeerState.LocalOnly => PeerState.LocalOnly,
+            LanPeerState.Paused or LanPeerState.ServerDisabled or LanPeerState.Offline => PeerState.Checking,
+            LanPeerState.ListenerFailed => PeerState.Unavailable,
+            LanPeerState.Unreachable => PeerState.Unreachable,
+            _ => PeerState.Unconfirmed
+        };
+        Interlocked.Exchange(ref lastCheck, Environment.TickCount64);
+        return result;
+    }
+
+    async Task<LanPeerState> TestLan()
     {
         if (!options.Enabled) return LanPeerState.Disabled;
         if (IsExternal) return LanPeerState.InternetMode;

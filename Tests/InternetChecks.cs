@@ -277,8 +277,24 @@ static class InternetChecks
             await seed.Install(item,one,false,_=>{},default,prepare:true);
             await using var a=new PeerSession(one,seed,new(),rtc:new InternetPeers(grid,Path.Combine(root,"web1")){LocalTest=true});
             await using var b=new PeerSession(two,target,new(),rtc:new InternetPeers(grid,Path.Combine(root,"web2")){LocalTest=true});
+            async Task<ClientInfo[]> ConnectedPcs()
+            {
+                var response=await admin.GetFromJsonAsync<JsonElement>("status");
+                return response.GetProperty("network").Deserialize<Snapshot>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!.Clients;
+            }
+            async Task<bool> WaitForPeers(Func<ClientInfo[],bool> test)
+            {
+                for(int i=0;i<60;i++)
+                {
+                    if(test(await ConnectedPcs())) return true;
+                    await Task.Delay(400);
+                }
+                return false;
+            }
             a.SetPlayer("Test1","Beispiel Spieler");
             await a.Start(catalog);
+            Check((await ConnectedPcs()).Single(c=>c.Id==id).PeerStatus==PeerState.NoPeer,
+                "Ohne zweiten WebRTC-Client ist keine Erreichbarkeit bestätigt");
             await b.Start(catalog);
             await a.Announce();
             await b.Announce();
@@ -294,15 +310,26 @@ static class InternetChecks
             await using var local=new PeerSession(lan,seed,new());
             await using var disabled=new PeerSession(lan,seed,new Sharing(false));
             Check(await disabled.CheckLan()==LanPeerState.Disabled, "Deaktiviertes P2P ohne Verbindungsversuch erkannt");
+            await disabled.Start(catalog,true);
+            Check((await ConnectedPcs()).Any(c=>!c.External && c.PeerStatus==PeerState.Disabled),
+                "Client meldet deaktiviertes P2P explizit an den LAN-Server");
             await local.Start(catalog,true);
             Check(local.PeerCount==0,"Getrennte Peer-Verzeichnisse");
+            Check(await WaitForPeers(list=>list.Any(c=>!c.External && c.PeerStatus==PeerState.LocalOnly)),
+                "Automatischer LAN-Rücktest meldet den lokalen Server als nur lokal geprüft");
             Check(await local.CheckLan()==LanPeerState.LocalOnly, "Erreichbarer lokaler P2P-Listener ist kein Nachweis aus dem LAN");
             Check(await a.CheckLan()==LanPeerState.InternetMode, "Internetverbindung öffnet keinen LAN-Prüfport");
             local.BackgroundAllowed=false;
+            await local.Announce();
+            Check((await ConnectedPcs()).Any(c=>!c.External && c.PeerStatus==PeerState.Paused),
+                "Pausierter LAN-Client in der Serverübersicht");
             Check(await local.CheckLan()==LanPeerState.Paused, "Pausierte Freigabe im Systemcheck erkannt");
             local.BackgroundAllowed=true;
             Check((await guest.PostAsync("peer-check/"+Guid.NewGuid(),null)).StatusCode==HttpStatusCode.BadRequest,
                 "Keine Rückverbindung für unbekannte Clients");
+            Check(await WaitForPeers(list=>list.Count(c=>c.External && c.PeerStatus==PeerState.Reachable)==2)
+                && a.FromPeers==0 && b.FromPeers==0 && b.FromServer==0,
+                "Beide Clients bestätigen WebRTC vor dem ersten Download, ohne Paketdaten zu übertragen");
             await target.Install(item,two,false,_=>{},default,b,true);
             Console.WriteLine($"WebRTC {b.FromPeers} / Server {b.FromServer}");
             Check(b.FromPeers==item.Bytes&&b.FromServer==0,"Paket vollständig über WebRTC geladen und verifiziert");
@@ -311,9 +338,14 @@ static class InternetChecks
             Check((await old.GetAsync("access")).IsSuccessStatusCode,"Anderer PC desselben Kontos bleibt angemeldet");
             await b.Announce();
             Check(b.PeerCount==0,"Gesperrter Peer entfernt");
+            Check((await ConnectedPcs()).Single(c=>c.Id==secondId).PeerStatus==PeerState.NoPeer,
+                "Nach Abmeldung des Gegenübers erlischt die WebRTC-Bestätigung");
             File.Delete(target.Archive(item));
             await target.Install(item,two,false,_=>{},default,b,true);
             Check(b.FromServer==item.Bytes,"Server-Fallback");
+            (await admin.PostAsJsonAsync("policy",new Policy(false))).EnsureSuccessStatusCode();
+            Check((await ConnectedPcs()).All(c=>c.PeerStatus==PeerState.ServerDisabled),
+                "Serverweit deaktiviertes P2P überschreibt frühere Prüfergebnisse");
             (await admin.PostAsJsonAsync("policy",new Policy(true,1))).EnsureSuccessStatusCode();
             using var external=two.Open();
             using var transfer=await external.GetAsync("packages/"+item.Hash,HttpCompletionOption.ResponseHeadersRead);
