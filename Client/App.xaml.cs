@@ -7,8 +7,7 @@ public partial class App : Application
 {
     Mutex? instance;
     static readonly string ProfileSuffix = ClientProfile.Current.Suffix;
-    internal static readonly string ClientData = System.IO.Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LANlib", "Client" + ProfileSuffix);
+    internal static readonly string ClientData = PortableData.Client;
     static readonly string PipeName = "LANlib.Play." + System.Diagnostics.Process.GetCurrentProcess().SessionId + ProfileSuffix;
 
     internal static bool IsTest => ProfileSuffix.Length != 0;
@@ -55,13 +54,22 @@ public partial class App : Application
         }
         Connection? server = null;
         var path = PortableSettings.ClientFile;
+        try { PortableData.InitializeClient(); }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Clientdaten konnten nicht übernommen werden. Bitte Speicherplatz und Schreibrechte prüfen.\n" +
+                ex.Message, "LANlib");
+            Shutdown();
+            return;
+        }
         try
         {
-            PortableSettings.InitializeClient(path, ClientData, Library.DefaultFolder);
-            server = LANlib.MainWindow.LoadSettings(path).Server;
+            if (System.IO.File.Exists(path)) server = LANlib.MainWindow.LoadSettings(path).Server;
         }
         catch (Exception) { } // MainWindow reports damaged settings.
         if (!StartupUpdate.Allow(Updates.Client, e.Args, server)) { Shutdown(); return; }
+        try { PortableSettings.InitializeClient(path, ClientData, Library.DefaultFolder); }
+        catch (Exception) { } // MainWindow reports damaged settings.
         try { ClientProfile.CleanPreviousTests(); }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {

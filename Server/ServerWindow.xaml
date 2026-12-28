@@ -64,6 +64,10 @@
      </StackPanel>
      <TextBlock Name="ServiceProgress" Foreground="#BFC2E5" FontSize="13" TextAlignment="Center" Margin="0,8,0,0"/>
     </StackPanel>
+    <StackPanel Name="IdentityActions" Visibility="Collapsed" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,12">
+     <Button Name="ExportKey" Click="TransferIdentity" Content="Identität exportieren" Margin="0,0,10,0"/>
+     <Button Click="TransferIdentity" Content="Identität importieren"/>
+    </StackPanel>
     <Button Name="CheckUpdates" Content="Nach Updates suchen" HorizontalAlignment="Center"
             ToolTip="Neue Serverversionen werden direkt installiert."/>
     <TextBlock Name="UpdateFeedback" Visibility="Collapsed" Foreground="#5BF4EA" Margin="0,10,0,0" TextWrapping="Wrap" TextAlignment="Center"/>

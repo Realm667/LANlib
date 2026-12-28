@@ -13,13 +13,13 @@ LANlib verteilt eigene Spielepakete im lokalen Netzwerk und optional über das I
 
 Die Suche verwendet UDP 8743 im privaten IPv4-Subnetz und auf dem eigenen PC. Der Dienst legt beim Einrichten die passende Firewallregel an. Im Desktopbetrieb den Server im privaten Netzwerk zulassen. Falls Broadcasts zwischen VLANs gesperrt sind, verwende den Rechnernamen oder die IP-Adresse. Ist ein bestätigter Server nach einem IP-Wechsel nicht erreichbar, sucht LANlib erneut und übernimmt die neue Adresse erst nach Prüfung des gespeicherten TLS-Fingerabdrucks.
 
-**Leeres Testprofil** · Liegt neben der Client-EXE die Datei `LANlib.test`, startet jede neue Version mit einem eigenen leeren Profil unter `%LOCALAPPDATA%\LANlib\Client-Test-…-<Version>` und einer leeren Bibliothek unter `games\<Version>`. Im Fenstertitel steht „Testprofil“. Innerhalb derselben Version bleiben Einstellungen, Katalog, Anmeldungen und Spiele erhalten. Eine neue Anmeldung mit demselben LANdash-Konto ersetzt auch im Testprofil die bisherige LANlib-Kopplung bei LANdash.
+**Leeres Testprofil** · Liegt neben der Client-EXE die Datei `LANlib.test`, startet jede neue Version mit einem eigenen leeren Profil unter `data\client-test-<Version>` und einer leeren Bibliothek unter `games\<Version>`. Im Fenstertitel steht „Testprofil“. Innerhalb derselben Version bleiben Einstellungen, Katalog, Anmeldungen und Spiele erhalten. Eine neue Anmeldung mit demselben LANdash-Konto ersetzt auch im Testprofil die bisherige LANlib-Kopplung bei LANdash.
 
 **Alte Testdaten löschen** · Enthält `LANlib.test` die Zeile `cleanup-previous-versions`, löscht der Client beim Start ältere versionierte Testprofile dieses Programmordners und die zugehörigen Ordner `games\<Version>` einschließlich Downloads, Installationen und lokaler Spielstände. Beende vorher laufende Testspiele. Eine leere Markierungsdatei behält frühere Teststände. Andere Profile und separat gewählte Speicherorte bleiben unberührt.
 
 ## Portable Einstellungen ab 0.4.33
 
-Starte LANlib in einem beschreibbaren Ordner. Beim ersten Start übernimmt jede Anwendung die vorhandenen Einstellungen aus dem bisherigen Windows-Profil. Eine vorhandene portable Datei hat Vorrang. Beende die Anwendung vor dem Bearbeiten und speichere die Datei als UTF-8. Die Dateien mit der Endung `.exe.json` sind Updateinformationen und bleiben unverändert.
+Starte LANlib in einem beschreibbaren Ordner. Die Desktop-Programme verwenden die Einstellungen neben ihrer EXE. Eine einzeln in ein leeres Verzeichnis kopierte EXE startet ohne gespeicherte Anmeldung oder Einstellungen. Beende die Anwendung vor dem Bearbeiten und speichere die Datei als UTF-8. Die Dateien mit der Endung `.exe.json` sind Updateinformationen und bleiben unverändert.
 
 | Datei neben der EXE | Inhalt |
 |---|---|
@@ -27,13 +27,36 @@ Starte LANlib in einem beschreibbaren Ordner. Beim ersten Start übernimmt jede 
 | `LANlib.Server.json` | Paketordner, P2P, Serverlimit, Internetfreigabe, externer Link und ausgeblendete Spiele |
 | `LANlib.Client.window.json` und `LANlib.Server.window.json` | Fensterposition und Größe beim Schließen |
 
-Kopiere beim Umzug die JSON-Dateien und die Spieleordner zusammen mit den Programmen. `games` und andere Unterordner beziehen sich auf das Verzeichnis der jeweiligen EXE. Pfade außerhalb bleiben absolut. Prüfe vor dem Start auf einem anderen PC die Serveradresse und die Internetfreigabe. Die Einstellungen können persönliche Angaben wie den Spielernamen enthalten.
+Kopiere beim Umzug die JSON-Dateien, den Ordner `data` und die Spieleordner zusammen mit den Programmen. Sichere die Serveridentität vorab wie unten beschrieben. `games` und andere Unterordner beziehen sich auf das Verzeichnis der jeweiligen EXE. Pfade außerhalb bleiben absolut. Prüfe vor dem Start auf einem anderen PC die Serveradresse und die Internetfreigabe. Die Einstellungen können persönliche Angaben wie den Spielernamen enthalten.
+
+### Portable Daten ab 0.4.36
+
+| Ordner neben dem Programm | Inhalt |
+|---|---|
+| `data\client` | Favoriten, Spielverlauf, Kataloge, Bilder und lokale WebView2-Daten für Videos und P2P |
+| `data\server` | Katalog, Versionsindex, Bewertungen, Ereignisse, Sicherungen, Fingerabdruck und verschlüsselte Identität des eigenständigen Servers |
+| `data\updates` | Signierte Updateinformationen und zwischengespeicherte Programmupdates |
+| `profile` | Windows-gebundene Sitzungen und Browserprofil der Serveroberfläche |
+| `games` | Standardordner des Clients für Spielpakete und Installationen |
+
+Eine Installation mit vorhandener Einstellungsdatei übernimmt beim ersten Start ohne eigenen Datenordner die passenden Bibliotheks- oder Serverdaten aus `%LOCALAPPDATA%\LANlib`. Alte Browserprofile und zentrale Sitzungen werden ausgelassen. Die bisherigen Dateien bleiben erhalten. Schütze auch den alten Serverordner, da dort noch der frühere private Schlüssel in `server.pfx` liegen kann. Gib nur die vorgesehenen Programmdateien weiter.
+
+Der Windows-Dienst verwendet weiterhin `%ProgramData%\LANlib\Server`. Windows verwaltet temporäre .NET-Dateien, Schlüsselcontainer und installierte Systemkomponenten selbst. Externe Browser, Desktop-Verknüpfungen, eigene Speicherorte und von Spielen genutzte Profilordner können weitere Dateien außerhalb des Programmordners enthalten.
+
+### Eigenständigen Server umziehen
+
+1. Stoppe den Server im Programmfenster. Klicke auf **Identität exportieren** und wähle ein Passwort mit mindestens zwölf Zeichen. Die PFX-Datei enthält den privaten Schlüssel. Bewahre sie getrennt vom Passwort auf.
+2. Notiere den SHA-256-Fingerabdruck aus `data\server\Fingerprint.txt`. Beende LANlib und kopiere den Programmordner und ggf. externe Spieleordner auf den neuen PC.
+3. Öffne dort die Oberfläche. Wähle vor dem Serverstart **Identität importieren**, öffne die PFX-Datei und prüfe den angezeigten Fingerabdruck. Bestätige nur bei Übereinstimmung. LANlib schützt den Schlüssel erneut für das aktuelle Windows-Konto.
+4. Prüfe den Paketpfad und die Internetfreigabe, dann starte den Server. Die Clients behalten den bisherigen Fingerabdruck. Passe geänderte Adressen an und melde dich bei einem Wechsel des Windows-Kontos erneut an.
+
+Die normale ZIP-Sicherung enthält keinen privaten Schlüssel. Export und Import sind ausschließlich im lokalen Startfenster des eigenständigen Servers verfügbar.
 
 ### Anmeldungen ab 0.4.35
 
 Client und Server speichern ihre Sitzungen verschlüsselt im Unterordner `profile\<Windows-SID>\` neben der jeweiligen EXE. Die SID ist die Kennung des Windows-Kontos. Der Windows-Datenschutz (DPAPI) bindet die Dateien an dieses Konto. Kopiere für eine neue Installation nur die EXE. Beim Update im selben Ordner bleibt die Anmeldung erhalten. Gib den Ordner `profile` nicht weiter.
 
-Beim Wechsel von 0.4.34 oder älter ist eine neue Anmeldung nötig. LANlib ignoriert frühere zentrale Sitzungen. Die alten Dateien bleiben für ältere Installationen erhalten. Private Schlüssel, Kataloge, Bewertungen, Favoriten und Spielverlauf bleiben im Windows-Datenverzeichnis. Bei einer neuen Serveridentität den Fingerabdruck erneut prüfen.
+Beim Wechsel von 0.4.34 oder älter ist eine neue Anmeldung nötig. LANlib ignoriert frühere zentrale Sitzungen. Die alten Dateien bleiben für ältere Installationen erhalten. Bei einer neuen Serveridentität den Fingerabdruck erneut prüfen.
 
 - Der Client verwendet `landash.bin` und `internet.bin`. Das isolierte Testprofil hat innerhalb des Profilordners einen eigenen Unterordner `test-<Version>`.
 - Das Serverfenster speichert die Anmeldung am Windows-Dienst in `server-window.bin`. Die eigene lokale Serverinstanz lässt sich weiterhin direkt offline verwalten.
@@ -56,7 +79,7 @@ Der Server kombiniert Titelgrafik und Logo zu einer JPEG-Vorschau mit 630 × 345
 - Vor der Aktion zeigt LANlib den voraussichtlich verbleibenden Speicherplatz an. Für teilweise geladene P2P-Pakete rechnet die Vorschau vorsichtshalber mit der vollen Größe. Die Fortschrittsanzeige nennt Transferrate, geschätzte Restzeit und den Anteil von Server und P2P.
 - **Liste** schaltet die Bibliothek auf eine sortierbare Tabelle um. Klicke erneut auf denselben Spaltenkopf, um die Sortierung umzukehren.
 - Über **☆ ⋯** neben dem Titel verwaltest du persönliche Favoriten, siehst Spielzeit und letzten Start und kannst eine Desktop-Verknüpfung anlegen. Diese startet LANlib mit der Spiel-ID und nutzt auch bei bereits geöffnetem Client die normalen Update-, Profil- und Systemprüfungen. Serverfavoriten stehen unter **Empfohlen**.
-- **Zuletzt gespielt** zeigt die letzten fünf über LANlib gestarteten Spiele. Die Zeit zählt, solange LANlib und der Spielprozess oder ein im Paket deklarierter Folgeprozess laufen. Favoriten und Spielstatistik liegen im Windows-Benutzerprofil unter **%LOCALAPPDATA%\\LANlib\\Client\\library.json** und werden nicht übertragen.
+- **Zuletzt gespielt** zeigt die letzten fünf über LANlib gestarteten Spiele. Die Zeit zählt, solange LANlib und der Spielprozess oder ein im Paket deklarierter Folgeprozess laufen. Favoriten und Spielstatistik liegen unter `data\client\library.json` und werden nicht übertragen.
 
 ## Spiele bewerten
 
@@ -78,17 +101,17 @@ Lege fertige Pakete im Spieleordner ab. Bereits vorhandene Pakete unter **import
 
 Unter **Einstellungen → Verteilung** kannst du P2P und das Serverlimit in MB/s ändern. P2P ist bei der Ersteinrichtung aktiv. Gespeicherte Einstellungen bleiben beim Update erhalten. Ein Serverlimit von 0 erlaubt unbegrenzten Upload.
 
-**Sicherungen** bietet tägliche ZIP-Dateien und einen manuellen Lauf. LANlib behält sieben Tagesstände unter **backups** im Server-Datenverzeichnis. Die Archive enthalten die XML-Dateien, Bilder, Servereinstellungen sowie den Versionsindex. Spielearchive, Zertifikate, Anmeldesitzungen und Spielstände sind ausgeschlossen. Lade wichtige Stände zusätzlich auf einen anderen Datenträger. Zur manuellen Wiederherstellung den Server stoppen und die passenden Side-Ordner unter **games** neben die vorhandenen Pakete zurückkopieren. Ab 0.4.33 die gesicherte **server.json** als **LANlib.Server.json** neben die Server-EXE legen und Paketordner sowie Internetfreigabe prüfen. Bei älteren Sicherungen die Werte aus **network.json** in das Feld **network** übernehmen. **versions.json** gehört in das Server-Datenverzeichnis.
+**Einstellungen → Sicherungen** bietet tägliche ZIP-Dateien und einen manuellen Lauf. LANlib behält sieben Tagesstände unter **backups** im Server-Datenverzeichnis. Die Archive enthalten die XML-Dateien, Bilder, Servereinstellungen sowie den Versionsindex. Spielearchive, Zertifikate, Anmeldesitzungen und Spielstände sind ausgeschlossen. Lade wichtige Stände zusätzlich auf einen anderen Datenträger. Zur manuellen Wiederherstellung den Server stoppen und die passenden Side-Ordner unter **games** neben die vorhandenen Pakete zurückkopieren. Ab 0.4.33 die gesicherte **server.json** als **LANlib.Server.json** neben die Server-EXE legen und Paketordner sowie Internetfreigabe prüfen. Bei älteren Sicherungen die Werte aus **network.json** in das Feld **network** übernehmen. **versions.json** gehört in das Server-Datenverzeichnis.
 
 ## Programmupdates
 
-Im Client steht die laufende Version neben dem LANlib-Logo und in den Einstellungen. Im Dienstbetrieb vergleicht das Serverfenster unten die Version der Oberfläche mit der des laufenden Serverprozesses. Grün bedeutet Übereinstimmung. Bei einer Abweichung zeigt die gelbe Meldung, welche Seite älter ist. Ab Dienstversion 0.4.10 funktioniert die Anzeige schon vor der Anmeldung über die geprüfte lokale HTTPS-Verbindung. Bei älteren Diensten liest das Fenster die Version nach der Anmeldung aus der Webverwaltung. Fehlt die Angabe, bleibt der Vergleich offen. Im Browser steht die Serverversion neben dem Logo.
+Client und Server zeigen links das LANlib-Logo, die Version und **Nach Updates suchen**. Rechts stehen Verbindungsstatus und **Einstellungen**. Die Links zum Kopieren und die Abmeldung liegen beim Server in der Navigationszeile darunter. Im Dienstbetrieb vergleicht das Serverfenster unten die Version der Oberfläche mit der des laufenden Serverprozesses. Grün bedeutet Übereinstimmung. Bei einer Abweichung zeigt die gelbe Meldung, welche Seite älter ist. Ab Dienstversion 0.4.10 funktioniert die Anzeige schon vor der Anmeldung über die geprüfte lokale HTTPS-Verbindung. Bei älteren Diensten liest das Fenster die Version nach der Anmeldung aus der Webverwaltung. Fehlt die Angabe, bleibt der Vergleich offen. Im Browser steht die Serverversion neben dem Logo.
 
 Wenn der installierte Windows-Dienst älter ist oder keine Version meldet, erscheint unten im lokalen Serverfenster **Dienst aktualisieren**. Aktualisiere zunächst die Oberfläche und beende laufende Übertragungen. Nach Bestätigung und Windows-Rechteabfrage prüft LANlib das signierte Serverpaket der laufenden Oberfläche, stoppt den Dienst kurz und startet ihn mit dem Update wieder. Die Funktion ist auch ohne Lesezugriff auf **Fingerprint.txt** erreichbar. Bei Bedarf erneut als LANdash-Admin anmelden.
 
 Startet der Dienst unter **LocalService** direkt über **LANlib.Server.exe**, richtet die Oberfläche ab 0.4.12 beim Dienstupdate einen separaten Starter unter **%ProgramData%\LANlib\Server\LANlib.Service.exe** ein. Dienstkonto, Paketpfad und bisherige EXE bleiben erhalten. Falls Windows die alte EXE sperrt, lade die aktuelle **LANlib.Server.exe** mit der zugehörigen **LANlib.Server.exe.json** in einen separaten Ordner auf dem Server-PC, starte diese Kopie und wähle **Dienst aktualisieren**.
 
-Server und Client speichern beim Schließen ihre Fensterposition, Größe und Maximierung getrennt im Windows-Benutzerprofil. Ein minimiertes Fenster öffnet beim nächsten Start wieder sichtbar.
+Server und Client speichern beim Schließen ihre Fensterposition, Größe und Maximierung getrennt neben ihrer EXE. Ein minimiertes Fenster öffnet beim nächsten Start wieder sichtbar.
 
 Server und Client prüfen beim Start und alle zehn Minuten im Betrieb die neueste stabile [GitHub-Veröffentlichung](https://github.com/Realm667/LANlib/releases/latest). Version 0.3.0 holt diese Funktion beim nächsten Start. Bei älteren Installationen die EXE-Dateien einmalig ersetzen. Die Spieleordner bleiben bestehen.
 
@@ -96,7 +119,7 @@ Mit **Nach Updates suchen** kannst du die Prüfung sofort starten. Im Client ste
 
 Der Client fragt auch den gekoppelten LAN-Server ab und prüft das Angebot bei der ersten Verbindung. Der Server enthält den signierten Client seines Releases. LANlib wählt die höchste gültige Version, lädt bevorzugt aus dem LAN und verwendet bei Bedarf GitHub. Eine ältere Version wird nicht installiert. Spielepakete werden nicht an GitHub gesendet.
 
-Eine erkannte neuere Programmversion ist Pflicht. Nach Prüfung von Signatur, Dateigröße und SHA-256 wird die Anwendung ersetzt und neu gestartet. Während eines Pflichtupdates sperrt der Client neue Spielstarts. Der Neustart wartet auf laufende Spiele und Übertragungen. Ein aktiver Desktop-Server startet wieder mit demselben Paketordner. Scheitert der Download im Betrieb, wiederholt LANlib die Prüfung nach einer Minute. Das Pflichtupdate bleibt auch beim nächsten Start vorgemerkt. Ohne Internet funktioniert der LAN-Betrieb weiter, wenn keine unerfüllte Updatepflicht vorliegt. Die gespeicherten Updateinformationen liegen unter **%LOCALAPPDATA%\LANlib\Updates**. Laufende Partien werden nicht für Programmupdates beendet.
+Eine erkannte neuere Programmversion ist Pflicht. Nach Prüfung von Signatur, Dateigröße und SHA-256 wird die Anwendung ersetzt und neu gestartet. Während eines Pflichtupdates sperrt der Client neue Spielstarts. Der Neustart wartet auf laufende Spiele und Übertragungen. Ein aktiver Desktop-Server startet wieder mit demselben Paketordner. Scheitert der Download im Betrieb, wiederholt LANlib die Prüfung nach einer Minute. Das Pflichtupdate bleibt auch beim nächsten Start vorgemerkt. Ohne Internet funktioniert der LAN-Betrieb weiter, wenn keine unerfüllte Updatepflicht vorliegt. Die gespeicherten Updateinformationen liegen unter `data\updates`. Laufende Partien werden nicht für Programmupdates beendet.
 
 Der Dienst verwendet einen festen Windows-Dienststarter und eine aktualisierbare Serverkopie im Verzeichnis **%ProgramData%\LANlib\Server\Updates\Runtime**. Fehler beim Start protokolliert der Starter dort in **Updatefehler.txt**. Für die automatische Aktualisierung im laufenden Dienst muss der Dienststarter mindestens Version 0.4.0 haben. Die Desktop-EXE lässt sich bei getrenntem Starter unabhängig vom Dienst ersetzen.
 
@@ -162,12 +185,12 @@ Standardmäßig ist **Nur LAN** aktiv. LANlib verwendet für externe Clients ein
 
 1. Installiere Server und Client ab 0.4.27. Prüfe bei einem Windows-Dienst auch die laufende Dienstversion.
 2. Öffne am Server **Einstellungen → Erreichbarkeit**. Wähle **LAN + Internet** und anschließend **Speichern**. Mit **Nur LAN** schaltest du den externen Zugang wieder aus. Unter 0.4.22 heißt der Reiter **Internet**. Falls nach dem Update noch die bisherige Ansicht erscheint, öffne das Dienstfenster erneut oder lade im Browser die Seite neu. Vergleiche den dort angezeigten SHA-256-Fingerabdruck mit dem des Clients über einen zweiten vertrauenswürdigen Weg.
-3. Beim Einschalten im lokalen Dienstfenster bietet LANlib die Einrichtung der Windows-Firewall an. Bestätige den Dialog und die Windows-Administratorabfrage. Das Programm enthält die passende Dienst.ps1 und ruft nur die Firewall-Funktion auf. Bei aktivem Zugang lässt sich der Vorgang unter **Einstellungen → Windows-Firewall einrichten** wiederholen. Alternativ kannst du im Ordner der aktuellen **Dienst.ps1** als Administrator **.\Dienst.ps1 -InternetFirewall An** ausführen. Die Regel erlaubt eingehend nur TCP 8745 für die Server-EXE des Dienstes bzw. ohne Dienst für die EXE neben dem Skript. **.\Dienst.ps1 -InternetFirewall Aus** entfernt die Regel. Updates und der Zugriff über den Browser ändern keine Firewall-Regeln. Beim Ausschalten stoppt der externe HTTPS-Zugang, die Regel bleibt erhalten.
+3. Beim Einschalten im lokalen Dienstfenster bietet LANlib die Einrichtung der Windows-Firewall an. Bestätige den Dialog und die Windows-Administratorabfrage. Das Programm enthält die passende Dienst.ps1 und ruft nur die Firewall-Funktion auf. Bei aktivem Zugang lässt sich der Vorgang unter **Einstellungen → Erreichbarkeit → Windows-Firewall einrichten** wiederholen. Alternativ kannst du im Ordner der aktuellen **Dienst.ps1** als Administrator **.\Dienst.ps1 -InternetFirewall An** ausführen. Die Regel erlaubt eingehend nur TCP 8745 für die Server-EXE des Dienstes bzw. ohne Dienst für die EXE neben dem Skript. **.\Dienst.ps1 -InternetFirewall Aus** entfernt die Regel. Updates und der Zugriff über den Browser ändern keine Firewall-Regeln. Beim Ausschalten stoppt der externe HTTPS-Zugang, die Regel bleibt erhalten.
 4. Am Serverstandort mit öffentlicher IPv4 in der FRITZ!Box unter **Internet → Freigaben → Portfreigaben** für den Server-PC eine IPv4-Freigabe anlegen. Extern und intern **TCP 8745** wählen. Keine Weiterleitung für 8743, 8744 oder UDP einrichten. Keinen Reverse Proxy vor den LAN-Port setzen.
 5. Unter **Einstellungen** den externen Link einfügen und für die erste Verbindung **Nur Internet** auswählen. Öffne **Mit LANdash anmelden**, vergleiche beim ersten Mal den angezeigten Fingerabdruck und gib Benutzername oder E-Mail und Passwort ein. Mit **LANlib verbinden** übernimmt der Client den Nickname und öffnet die Bibliothek. Bei einer vorhandenen Anmeldung genügt **Verbinden**. Wechselt ein bekannter Server sein Zertifikat, prüfe die Sicherheitsabfrage. LANlib verwendet für die Internetanmeldung einen einmaligen, 60 Sekunden gültigen Nachweis für diesen Server.
 6. Der Katalog öffnet sich ohne separate PC-Freigabe. Bei einer offenen Anfrage aus einer älteren Version klicke nach dem Update noch einmal auf **Verbinden**. Wechsle bei Bedarf zurück auf **Automatisch**.
 
-Die Zugangsdaten liegen auf dem Client mit Windows-Benutzerschutz. Der Server speichert die Anmeldung mit Profilkennung, Nickname und einem Hash des zufälligen Zugriffsschlüssels. Anmeldungen bleiben beim Abschalten gespeichert. Unter **Einstellungen → LANdash-Anmeldungen → PC abmelden** beendest du den Zugang dieses PCs und laufende Übertragungen. Das ist bei Geräteverlust, Offline-Abmeldung oder nach dem Trennen des Profils auf der LANdash-Website nötig. Der Server übernimmt Änderungen der LANdash-Kopplung nicht automatisch. Mit gültigem LANdash-Konto ist eine neue Anmeldung möglich.
+Die Zugangsdaten liegen auf dem Client mit Windows-Benutzerschutz. Der Server speichert die Anmeldung mit Profilkennung, Nickname und einem Hash des zufälligen Zugriffsschlüssels. Anmeldungen bleiben beim Abschalten gespeichert. Unter **Einstellungen → LANdash-Konten → PC abmelden** beendest du den Zugang dieses PCs und laufende Übertragungen. Das ist bei Geräteverlust, Offline-Abmeldung oder nach dem Trennen des Profils auf der LANdash-Website nötig. Der Server übernimmt Änderungen der LANdash-Kopplung nicht automatisch. Mit gültigem LANdash-Konto ist eine neue Anmeldung möglich.
 
 **Nur LAN** stoppt den HTTPS-Zugang samt laufenden Serverdownloads. Externe LANlib-Clients stellen die Direktübertragung nach Verlust der Serverfreigabe innerhalb weniger Sekunden ein. Bereits übertragene Daten bleiben auf den PCs. Der LAN-Betrieb läuft weiter.
 
@@ -198,7 +221,7 @@ Kopiere den Ordner **Server** an einen festen, für das Dienstkonto lesbaren Ort
 .\Dienst.ps1 -Paketordner 'D:\LANlib\Pakete'
 ~~~
 
-Das Skript registriert **LANlib** mit automatischem Start als **LocalService**, erteilt dem Konto Leserechte am Paketordner und Rechte zum Anlegen und Pflegen der Metadaten in Unterordnern und erlaubt TCP und UDP 8743 aus dem lokalen Subnetz im privaten Windows-Netzwerkprofil. Der PC muss für Downloads wach sein. Der Dienst legt seine eigene Identität, den Katalog und den Fingerabdruck unter **%ProgramData%\LANlib\Server** ab. Beim Start im Fenster liegt das entsprechende Verzeichnis unter **%LOCALAPPDATA%\LANlib\Server**. Bei einem Wechsel des Zertifikats verbindest du den Client über **Einstellungen** erneut und vergleichst den neuen Wert mit **Fingerprint.txt**.
+Das Skript registriert **LANlib** mit automatischem Start als **LocalService**, erteilt dem Konto Leserechte am Paketordner und Rechte zum Anlegen und Pflegen der Metadaten in Unterordnern und erlaubt TCP und UDP 8743 aus dem lokalen Subnetz im privaten Windows-Netzwerkprofil. Der PC muss für Downloads wach sein. Der Dienst legt seine eigene Identität, den Katalog und den Fingerabdruck unter **%ProgramData%\LANlib\Server** ab. Beim Start im Fenster liegt das entsprechende Verzeichnis unter `data\server`. Bei einem Wechsel des Zertifikats verbindest du den Client über **Einstellungen** erneut und vergleichst den neuen Wert mit **Fingerprint.txt**.
 
 Beim Öffnen erkennt die Serveroberfläche den lokalen Windows-Dienst **LANlib**. Ist er aktiv, öffnet sie die geschützte Verwaltung direkt im Programmfenster. Sie startet keine zweite Instanz. Das Schließen des Fensters lässt den Dienst weiterlaufen. Bei gestopptem oder fehlendem Dienst steht der eigenständige Desktopbetrieb zur Verfügung.
 

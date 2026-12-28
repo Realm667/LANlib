@@ -42,11 +42,11 @@ public sealed record ClientProfile(string Suffix, string Games)
     public static void CleanPreviousTests()
     {
         if (Current.Suffix.Length == 0) return;
-        CleanPreviousTests(AppContext.BaseDirectory, Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LANlib"), Updates.Current);
+        CleanPreviousTests(AppContext.BaseDirectory, PortableData.Root, Updates.Current, portable: true);
+        CleanPreviousTests(AppContext.BaseDirectory, PortableData.Legacy, Updates.Current);
     }
 
-    internal static void CleanPreviousTests(string folder, string data, Version current)
+    internal static void CleanPreviousTests(string folder, string data, Version current, bool portable = false)
     {
         var marker = new FileInfo(Path.Combine(folder, "LANlib.test"));
         var profiles = new DirectoryInfo(data);
@@ -55,7 +55,7 @@ public sealed record ClientProfile(string Suffix, string Games)
             File.ReadAllText(marker.FullName).Trim() != "cleanup-previous-versions") return;
 
         // Only a matching profile identifies an old test library. Never read a configured install path.
-        var prefix = "Client" + TestPrefix(folder);
+        var prefix = portable ? "client-test-" : "Client" + TestPrefix(folder);
         foreach (var profile in profiles.GetDirectories(prefix + "*"))
         {
             if (!profile.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
@@ -65,7 +65,7 @@ public sealed record ClientProfile(string Suffix, string Games)
 
             var games = new DirectoryInfo(Path.Combine(folder, "games", name));
             if (!DirectPath(profile) || (games.Parent!.Exists && !DirectPath(games.Parent))) continue;
-            if (Mutex.TryOpenExisting(@"Local\LANlib.Desktop" + profile.Name["Client".Length..], out var active))
+            if (Mutex.TryOpenExisting(@"Local\LANlib.Desktop" + TestPrefix(folder) + name, out var active))
             {
                 active.Dispose();
                 continue;

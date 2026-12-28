@@ -2,4 +2,5 @@
   <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="../Client/Assets/Room.png" LogicalName="Default.png"/></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="Checks"/></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="LANlib.Server"/></ItemGroup>
 </Project>

@@ -26,18 +26,18 @@
      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
       <Path Fill="#FF77C9" VerticalAlignment="Center" Data="M0 5H8V31H0Z M12 1H20V31H12Z M23 6L30 4 38 29 31 31Z" Margin="0,0,12,0"/>
       <TextBlock Style="{StaticResource Heading}" FontSize="40"><TextBlock.LayoutTransform><TransformGroup><SkewTransform AngleX="-10"/><ScaleTransform ScaleX="1.08"/></TransformGroup></TextBlock.LayoutTransform><Run Foreground="#5BF4EA">LAN</Run>lib</TextBlock>
-      <Border VerticalAlignment="Center" CornerRadius="6" Background="#22223F" Margin="20,3,0,0" Padding="9,4">
+      <Border VerticalAlignment="Center" CornerRadius="6" Background="#22223F" Margin="20,0,0,0" Padding="9,4">
        <TextBlock Name="HeaderVersion" FontSize="14" Foreground="{StaticResource Muted}" ToolTip="Laufende Clientversion"/>
       </Border>
      </StackPanel>
-     <Button Name="CheckUpdates" Content="Nach Updates suchen" Margin="12,0,0,0" Padding="14,9" MinWidth="186"
+     <Button Name="CheckUpdates" Content="Nach Updates suchen" Margin="12,0,0,0" Padding="14,9" MinWidth="186" Height="46"
              ToolTip="Neue Clientversionen werden direkt installiert."/>
      <Button Name="BackButton" Click="BackClick" Margin="18,0,0,0" Padding="12,8" ToolTip="Zurück zur Bibliothek (Esc)"
              Visibility="{Binding Visibility, ElementName=GameView}">
       <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE72B;" VerticalAlignment="Center" Margin="0,0,9,0"/><TextBlock Text="Bibliothek"/></StackPanel>
      </Button>
-     <Button DockPanel.Dock="Right" Content="Einstellungen" Click="Configure" x:Name="SettingsButton"/>
-     <Button x:Name="Network" Click="RefreshClick" HorizontalAlignment="Right" Background="#102D32" BorderBrush="#245153" FontSize="14" Padding="12,8" Foreground="{StaticResource Muted}" Margin="10,0" ToolTip="Katalog aktualisieren">
+     <Button DockPanel.Dock="Right" Content="Einstellungen" Click="Configure" x:Name="SettingsButton" Height="46" Padding="16,8"/>
+     <Button x:Name="Network" Click="RefreshClick" HorizontalAlignment="Right" Height="46" Background="#102D32" BorderBrush="#245153" FontSize="14" Padding="12,8" Foreground="{StaticResource Muted}" Margin="12,0" ToolTip="Katalog aktualisieren">
       <TextBlock Name="NetworkLabel" TextTrimming="CharacterEllipsis"/>
      </Button>
     </DockPanel>

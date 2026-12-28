@@ -43,8 +43,9 @@ public sealed class Updates
     string Required => Path.Combine(data, product + ".required.json");
     public string Download => Path.Combine(data, product + ".download");
     public string Component => product == Client ? "Client" : "Server";
-    public static string Storage(bool service = false) => Path.Combine(Environment.GetFolderPath(service
-        ? Environment.SpecialFolder.CommonApplicationData : Environment.SpecialFolder.LocalApplicationData), "LANlib", service ? "Server" : "", "Updates");
+    public static string Storage(bool service = false) => service
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "LANlib", "Server", "Updates")
+        : Path.Combine(PortableData.Root, "updates");
 
     public Updates(string product, Connection? server = null, bool service = false) :
         this(product, Storage(service), Current, () => new HttpClient(new HttpClientHandler
@@ -107,6 +108,21 @@ public sealed class Updates
 
     // Only signed requirements can persist across restarts. A failed transfer must never
     // turn a known mandatory upgrade into an optional one when the PC goes offline.
+    public void ImportLegacy(string legacyStorage)
+    {
+        // Preserve a previously verified pending obligation even on the first offline start.
+        if (File.Exists(Required)) return;
+        var previous = Path.Combine(legacyStorage, Path.GetFileName(Required));
+        if (!File.Exists(previous)) return;
+        using var file = File.OpenRead(previous);
+        var legacy = Read(file, product);
+        if (Version.Parse(legacy.Version) <= installed) return;
+        Directory.CreateDirectory(data);
+        Package.Write(Required, legacy);
+        var download = Path.Combine(legacyStorage, Path.GetFileName(Download));
+        if (!File.Exists(Download) && legacy.Matches(download)) File.Copy(download, Download);
+    }
+
     internal async Task<UpdateInfo?> Resolve(Action<UpdateInfo>? mandatory = null)
     {
         lanVerified = githubVerified = false;

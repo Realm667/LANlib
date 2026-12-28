@@ -125,6 +125,8 @@ internal static class StartupUpdate
     internal static bool Allow(string name, string[] args, Connection? server = null)
     {
         var updates = new Updates(name, server);
+        var config = name == Updates.Client ? PortableSettings.ClientFile : Path.Combine(AppContext.BaseDirectory, "LANlib.Server.json");
+        var initialized = Path.Combine(Updates.Storage(), name + ".initialized");
         var label = new TextBlock { Text = "Updates werden geprüft …", FontSize = 15, Foreground = Brushes.White };
         var dialog = new Window
         {
@@ -145,7 +147,16 @@ internal static class StartupUpdate
             {
                 try
                 {
-                    var next = await Task.Run(() => updates.Prepare(progress));
+                    var next = await Task.Run(() =>
+                    {
+                        if (!File.Exists(initialized))
+                        {
+                            if (File.Exists(config)) updates.ImportLegacy(Path.Combine(PortableData.Legacy, "Updates"));
+                            Directory.CreateDirectory(Updates.Storage());
+                            File.WriteAllText(initialized, Updates.Current.ToString());
+                        }
+                        return updates.Prepare(progress);
+                    });
                     if (next != null)
                     {
                         label.Text = "Update wird installiert. LANlib startet neu …";

@@ -221,6 +221,9 @@ static class UpdateChecks
             catch (IOException) { Check(!File.Exists(offline.Download), "Bekannte Version bleibt auch offline Pflicht"); }
             Check(await updates.Prepare() == c && c.Matches(updates.Download), "Eingebetteter Client vollständig via LAN übertragen");
             Check(await offline.Prepare() == c, "Bereits geprüften Download offline verwenden");
+            var portable = new Updates(Updates.Client, Path.Combine(root, "portable"), previous, Offline, null);
+            portable.ImportLegacy(root);
+            Check(await portable.Prepare() == c && c.Matches(portable.Download), "Pflichtversion und geprüfter Download nach Umzug offline verfügbar");
             Check(await new Updates(Updates.Client, root, new(99, 0, 0), Offline, () => connection.Open()).Resolve() == null,
                 "Keine Rückstufung");
             foreach (var item in new[] { c, s })

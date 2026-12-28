@@ -9,8 +9,7 @@ public partial class ServerWindow : Window
 {
     static readonly Uri Origin = new("https://127.0.0.1:8743/");
     static readonly string Url = $"https://{Environment.MachineName}:8743/";
-    readonly string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "LANlib", "Server");
+    readonly string data = PortableData.Server;
     CancellationTokenSource? run;
     Catalog? catalog;
     NetworkHub? hub;
@@ -31,7 +30,7 @@ public partial class ServerWindow : Window
         Folder.Text = Path.Combine(AppContext.BaseDirectory, "games");
         try
         {
-            if (ServiceStatus.Read() == null) Folder.Text = ServerSettings.Open(AppContext.BaseDirectory, data).Folder;
+            if (ServiceStatus.Read() == null) Folder.Text = ServerSettings.Open(AppContext.BaseDirectory, Identity.InitializeDesktop()).Folder;
         }
         catch (Exception ex) { MessageBox.Show(ex.Message, "LANlib Server"); }
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -172,6 +171,8 @@ public partial class ServerWindow : Window
     void Controls()
     {
         Launcher.Visibility = managed ? Visibility.Collapsed : Visibility.Visible;
+        IdentityActions.Visibility = !managed && run == null ? Visibility.Visible : Visibility.Collapsed;
+        ExportKey.IsEnabled = File.Exists(Identity.FileName(data));
         Power.Visibility = managed ? Visibility.Collapsed : Visibility.Visible;
         Power.IsEnabled = run == null || online;
         Power.Content = run == null ? "Server starten" : "Server stoppen";

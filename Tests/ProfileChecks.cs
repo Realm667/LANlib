@@ -59,7 +59,57 @@ static class ProfileChecks
         check(!File.Exists(oldLogin) && !File.Exists(oldAccess), "Alte Testsitzungen entfernt");
         Cleanup();
         check(preserved.All(File.Exists), "Aktuelle, neuere und fremde Profile sowie andere Spieleordner bleiben erhalten");
+        var oldPortable = Touch(Path.Combine(test, "data", "client-test-" + previous, "library.json"));
+        var keepPortable = Touch(Path.Combine(test, "data", "client", "library.json"));
+        Touch(archive);
+        ClientProfile.CleanPreviousTests(test, Path.Combine(test, "data"), current, portable: true);
+        check(!File.Exists(oldPortable) && !File.Exists(archive) && File.Exists(keepPortable), "Testbereinigung trennt portable Daten nach Version");
         Portable(root, check);
+        Migration(root, check);
+    }
+
+    static void Migration(string root, Action<bool, string> check)
+    {
+        var old = Directory.CreateDirectory(Path.Combine(root, "old-data")).FullName;
+        var client = Path.Combine(root, "data", "client");
+        var fresh = Path.Combine(root, "fresh-client");
+        var config = Path.Combine(root, "existing.json");
+        foreach (var name in new[] { "library.json", "catalog-test.json", "cover.img", "landash.bin", "ratings.json", "events.json", "versions.json" })
+            File.WriteAllText(Path.Combine(old, name), "old");
+        PortableData.InitializeClient(fresh, config, old);
+        File.WriteAllText(config, "{}");
+        PortableData.InitializeClient(fresh, config, old);
+        PortableData.InitializeClient(client, config, old);
+        check(!Directory.EnumerateFiles(fresh).Any() && Directory.GetFiles(client).Length == 3 &&
+            File.Exists(Path.Combine(client, "cover.img")) && !File.Exists(Path.Combine(client, "landash.bin")),
+            "Nur bestehende Clients übernehmen Bibliothek, Katalog und Bilder");
+        File.WriteAllText(Path.Combine(client, "library.json"), "new");
+        PortableData.InitializeClient(client, config, old);
+        check(File.ReadAllText(Path.Combine(client, "library.json")) == "new", "Portable Bibliothek hat Vorrang");
+
+        var server = Path.Combine(root, "data", "server");
+        var target = Path.Combine(root, "second-server");
+        var zip = Path.Combine("backups", "LANlib-2026-01-03.zip");
+        Directory.CreateDirectory(Path.Combine(old, "backups"));
+        File.WriteAllText(Path.Combine(old, zip), "backup");
+        using var original = Identity.ServiceCertificate(old);
+        Identity.Initialize(target, config + ".missing", old);
+        check(!Directory.EnumerateFileSystemEntries(target).Any(), "Frischer Server übernimmt keine fremde Identität");
+        Identity.Initialize(server, config, old);
+        using var migrated = Identity.Load(server);
+        check(migrated.Thumbprint == original.Thumbprint && migrated.HasPrivateKey &&
+            File.Exists(Path.Combine(server, zip)) && File.Exists(Path.Combine(server, "ratings.json")) &&
+            !File.Exists(Path.Combine(server, "server.pfx")), "Identität geschützt übernommen, Sicherungen und Bewertungen erhalten");
+        const string password = "synthetic export password";
+        var bytes = Identity.Export(server, password);
+        try { Identity.ReadExport(bytes, "wrong").Dispose(); throw new Exception("Falsches Passwort akzeptiert"); }
+        catch (System.Security.Cryptography.CryptographicException) { check(true, "Falsches Importpasswort abgelehnt"); }
+        try { Identity.ReadExport(File.ReadAllBytes(Path.Combine(old, "server.pfx")), password).Dispose(); throw new Exception("Offene PFX akzeptiert"); }
+        catch (InvalidDataException) { check(true, "Ungeschützte PFX abgelehnt"); }
+        using var imported = Identity.ReadExport(bytes, password);
+        Identity.Store(target, imported);
+        using var reopened = Identity.Load(target);
+        check(reopened.HasPrivateKey && reopened.Thumbprint == original.Thumbprint, "Export und Import erhalten den Fingerabdruck");
     }
 
     static void Portable(string root, Action<bool, string> check)

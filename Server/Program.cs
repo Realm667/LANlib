@@ -147,10 +147,9 @@ static class Hosting
         var root = Path.GetFullPath(folder);
         bool testRun = args is [_, "--local", _];
         var data = testRun ? Path.GetFullPath(args[2]) :
-            Path.Combine(Environment.GetFolderPath(service ? Environment.SpecialFolder.CommonApplicationData :
-            Environment.SpecialFolder.LocalApplicationData), "LANlib", "Server");
+            service ? ServiceStatus.Data : Identity.InitializeDesktop();
         Directory.CreateDirectory(data);
-        using var certificate = Identity.Load(data);
+        using var certificate = service ? Identity.ServiceCertificate(data) : Identity.Load(data, forHosting: true);
         var pin = certificate.GetCertHashString(HashAlgorithmName.SHA256);
         if (service) ServiceStatus.PublishFingerprint(data, pin);
         else File.WriteAllText(Path.Combine(data, "Fingerprint.txt"), pin);
@@ -545,22 +544,27 @@ partial class Catalog(string root, string data, TimeSpan interval, ServerSetting
     }
 }
 
-static class Identity
+static partial class Identity
 {
-    public static X509Certificate2 Load(string data)
+    static X509Certificate2 Generate()
+    {
+        using var rsa = RSA.Create(3072);
+        var request = new CertificateRequest("CN=" + Environment.MachineName, rsa,
+            HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddDnsName(Environment.MachineName);
+        names.AddDnsName("localhost");
+        names.AddIpAddress(IPAddress.Loopback);
+        request.CertificateExtensions.Add(names.Build());
+        return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(5));
+    }
+
+    public static X509Certificate2 ServiceCertificate(string data)
     {
         var path = Path.Combine(data, "server.pfx");
         if (!File.Exists(path))
         {
-            using var rsa = RSA.Create(3072);
-            var request = new CertificateRequest("CN=" + Environment.MachineName, rsa,
-                HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-            var names = new SubjectAlternativeNameBuilder();
-            names.AddDnsName(Environment.MachineName);
-            names.AddDnsName("localhost");
-            names.AddIpAddress(IPAddress.Loopback);
-            request.CertificateExtensions.Add(names.Build());
-            using var cert = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(5));
+            using var cert = Generate();
             File.WriteAllBytes(path + ".tmp", cert.Export(X509ContentType.Pfx));
             File.Move(path + ".tmp", path);
         }

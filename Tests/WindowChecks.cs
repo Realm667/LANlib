@@ -357,8 +357,23 @@ static class WindowChecks
                         await Js("$('limit').value='4';$('limit').dispatchEvent(new Event('input'));refresh()");
                         await Task.Delay(250);
                         await Until("dirty && $('limit').value==='4'", "Serverlimit bleibt bis zur Übernahme erhalten");
+                        await Js("document.querySelector('[aria-controls=history]').click()");
+                        await Until("!$('history').hidden && $('distribution').hidden && !$('tools').textContent.includes('Sicherungen')", "Sicherungen nur innerhalb der Einstellungen");
+                        await Js("$('backupNow').click()");
+                        await Until("!!$('backupFiles').querySelector('a') && !$('backupNow').disabled", "Sicherung über Einstellungen abrufbar");
+                        await Js("document.querySelector('[aria-controls=accountsPage]').click()");
+                        await Until("!$('accountsPage').hidden && $('history').hidden", "LANdash-Konten separat erreichbar");
+                        await Js("document.querySelector('[aria-controls=distribution]').click()");
+                        await Until("dirty && $('limit').value==='4' && !$('distribution').hidden", "Seitenwechsel behält ungespeichertes Limit");
+                        window.Width = 940;
+                        await Task.Delay(350);
+                        await Until("document.querySelector('header').scrollWidth<=innerWidth && $('settings').getBoundingClientRect().right<=innerWidth", "Kopfzeile passt ins schmale Fenster");
+                        using (var image = File.Create(".test/server-settings.png"))
+                            await page.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, image);
+                        window.Width = 1200;
                         await Js("$('save').click()");
                         await Until("!dirty && data.network.policy.serverLimit===4", "Serverlimit übernommen");
+                        await Js("document.querySelector('[aria-controls=reachPage]').click()");
                         await Until("$('localOnly').checked && !$('localOnly').disabled && $('internetSwitch').disabled && $('externalPin').textContent.length===64",
                             "Einstellungen zeigen Nur LAN und Fingerabdruck");
                         await Js("$('allowExternal').click(); renderPanel()");
