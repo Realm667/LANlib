@@ -52,7 +52,12 @@ th:first-child,td:first-child{padding-left:14px}
 td button{padding:2px 7px;font-size:17px}
 td b{font-weight:600}td small{font-size:12px;margin-top:3px}
 #search{width:clamp(110px,16vw,245px);padding:6px 10px}
-.profile canvas{border-radius:50%;width:35px;height:35px}
+.profile canvas{border-radius:50%;width:35px;height:35px;flex:none}
+.profile>div{min-width:0}
+.playerName{display:flex;align-items:center;gap:3px 7px;flex-wrap:wrap}
+.connectionType{font-size:12px;font-weight:700;border-radius:5px;padding:2px 6px;background:#103033;color:var(--mint)}
+.connectionType.external{background:#33284c;color:#e0bbff}
+.clientLogin{margin-top:5px;font-size:13px;font-weight:600}
 .clientVersion{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;margin-top:5px;font-size:13px;font-weight:600}
 .clientVersion .current{color:var(--green)}
 .clientVersion .pending{color:#ffda80}
@@ -184,8 +189,6 @@ th{font-size:14px}
 .accountRows :is(th,td){padding-block:6px}
 .accountRows th:first-child{width:42%}
 .accountRows tr:last-child td{border-bottom:0}
-.accountRows .profile>div{min-width:0}
-.accountRows .profile canvas{flex:none}
 #accountsPage>div+div{padding-top:14px;border-top:1px solid var(--line)}
 #externalAccounts button{font-size:14px;padding:7px;margin:2px}
 #reach{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -527,9 +530,14 @@ function games(){
  }));
  refreshReady()
 }
-function clientProfile(c,showConnection=true){
+function clientProfile(c,showConnection=false){
   const p=data.profiles?.find(x=>x.id===c.id),who=node('div'),text=node('div'),name=node('b',c.name);
-  who.className='profile';text.append(name);
+  who.className='profile';
+  if(showConnection){
+   const line=node('div'),badge=node('span',c.external?'Internet':'LAN');
+   line.className='playerName';badge.className=c.external?'connectionType external':'connectionType';
+   line.append(name,badge);text.append(line)
+  }else text.append(name);
   if(p?.playerColor)name.style.color=p.playerColor;
   if(p?.avatar?.pixels){
    const canvas=node('canvas');canvas.width=canvas.height=64;
@@ -538,8 +546,14 @@ function clientProfile(c,showConnection=true){
    ctx.putImageData(img,0,0);who.append(canvas)
   }
   if(p?.realName)text.append(node('small',p.realName));
-  text.append(node('small',[c.external&&showConnection?'Internet':p?.computer,c.address].filter(Boolean).join(' · ')));
+  text.append(node('small',[p?.computer,c.address].filter(Boolean).join(' · ')));
   who.append(text);return who
+}
+function lanDashStatus(c){
+ const status=node('span',c.landashSignedIn==null?'Keine Angabe':c.landashSignedIn?'Angemeldet':'Gast');
+ status.className=c.landashSignedIn?'accent':'muted';
+ if(c.landashSignedIn==null)status.title='Dieser Client meldet keinen LANdash-Status.';
+ return status
 }
 function clients(){
  const list=data.network.clients;
@@ -557,7 +571,9 @@ function clients(){
    version.append(node('small','Client-Version unbekannt'));
    version.title='Dieser Client meldet keine Version. Der Update-Status ist unbekannt.'
   }
-  identity.append(clientProfile(c),version);
+  const login=node('div','LANdash · ');
+  login.className='clientLogin muted';login.append(lanDashStatus(c));
+  identity.append(clientProfile(c,true),login,version);
   const rate=n=>(n/1048576).toLocaleString('de',{maximumFractionDigits:1});
   tr.insertCell().append(node('div',c.activity||c.status||'Verbunden'),node('small','↓ '+rate(c.down)+' ↑ '+rate(c.up)+' MB/s'));
   tr.title=c.games.join('\n');return tr
@@ -889,12 +905,9 @@ function livePlayers(){
  $('liveCount').textContent=list.length;$('noPlayers').hidden=!!list.length;
  $('livePlayers').replaceChildren(...list.map(c=>{
   const tr=node('tr');
-  tr.insertCell().append(clientProfile(c,false));
+  tr.insertCell().append(clientProfile(c));
   tr.insertCell().textContent=c.external?'Internet':'LAN';
-  const status=tr.insertCell();
-  status.textContent=c.landashSignedIn==null?'Keine Angabe':c.landashSignedIn?'Angemeldet':'Gast';
-  status.className=c.landashSignedIn?'accent':'muted';
-  if(c.landashSignedIn==null)status.title='Dieser Client meldet keinen LANdash-Status.';
+  tr.insertCell().append(lanDashStatus(c));
   return tr
  }))
 }
